@@ -126,20 +126,35 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_checklists` | `06_transfer_checklists/` | Federated Fig 6: transfer checklists, plus one panel per landmark x horizon |
 | `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,180}_h1825/` | Notebook 07: five-year analyses at days 0/180, local Gleason/TSG augmentation, four-group risk |
 | `ihc_validation` (enabled by default) | `main/ihc_validation/` | Notebook 11: paired raw/LR binary AUC, full-population Cox HR with p-values, raw-score time-dependent AUC; days 0/180 |
-| `nepc_tier_specificity` (enabled by default) | `supplement/nepc_tier_specificity/` | Notebook 04: tiers 2+3 excluding tier 1, and tier 3 excluding tiers 1/2, each versus non-NEPC; raw-score AUC(t) and Cox HR at days 0/180 |
+| `nepc_tier_specificity` (enabled by default) | `supplement/nepc_tier_specificity/` | Notebook 04: tiers 1–3, tiers 2+3 excluding tier 1, and each individual tier excluding both others; mean AUC(t) and Cox HR at days 0/180 |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
-score export. It reuses the frozen no-DFCI XGBoost risk scores for the union-NEPC
-endpoint, without fitting new prediction models. Higher-tier disease **anywhere in
-the recorded history** excludes a patient. Non-NEPC controls require broad NEPC=0
-and tier-1/2/3 union=0; missing labels and untiered broad NEPC are excluded. These
-are retrospective, overlapping sensitivity cohorts, not deployable subgroups.
+score export. It reuses frozen no-DFCI XGBoost scores for the union-NEPC endpoint.
+Five contrasts versus non-NEPC are shown: all tiers 1–3, tiers 2+3 excluding tier 1,
+tier 1 only, tier 2 only, and tier 3 only. Each individual-tier analysis excludes
+patients ever positive for either other tier, including mixed-tier histories.
 
-The figure shows full-population score-only Cox HRs per SD with 95% Wald CIs and
-nominal p-values, plus raw-score time-dependent AUC at 1/2/3/5 years after ADT
-landmarks 0/180 with patient-bootstrap CIs. Follow-up ends at last contact, death
-or ADT +3650 days. Exported source tables include cohort exclusions and horizon
-case/control counts. Patient audits remain in the protected data directory.
+The original `nepc_t1/nepc_t2/nepc_t3` flags are required because cumulative unions
+cannot recover overlaps. Notebook 04 reads `primary_subtype_labels.parquet` from
+`/data/gusev/USERS/jpconnor/data/LLM_annotations/LLM_primary_subtype/` by default;
+`COMPASS_PRIMARY_SUBTYPE_LABELS` overrides the file. Flags are checked against the
+Stage-2 unions; mismatches require matching label exports or a Stage-1/2 rebuild.
+Missing individual flags/rows and untiered broad NEPC are excluded from controls.
+Non-NEPC controls require broad NEPC=0 and tier-1/2/3 union=0. Exclusions use the
+entire recorded history: these are overlapping retrospective sensitivity cohorts.
+
+Panel a retains full-population score-only Cox HRs per SD, 95% Wald CIs and nominal
+p-values. Panel b shows one **mean AUC(t)** per contrast and ADT landmark (0/180),
+with patient-bootstrap 95% CIs. It uses the existing federated survival-weighted
+IPCW estimator on a week grid between event-time quartiles (at most 25 points),
+requiring at least two supported horizons and 50% grid coverage. It is not an
+arithmetic average of four fixed-horizon AUCs. Integration windows can differ
+across cohorts; `auc.csv` records start/end days, valid horizons and bootstrap
+counts. Bootstrap samples re-estimate censoring/support on a fixed cohort grid;
+at least ten valid draws are required for a CI. No C-index is plotted.
+Follow-up ends at last contact, death or ADT +3650 days. Patient audits remain
+in the protected data directory. Rerun notebook 04's tier section and R preparation
+after this schema change (manifest version 2).
 
 `COMPASS_NEPC_TIER_ROOT` overrides the input directory (default:
 `<COMPASS_FEDERATED_TRANSFER_NO_DFCI>/nepc_tier_specificity`). The R group has its own

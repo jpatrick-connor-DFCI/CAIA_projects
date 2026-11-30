@@ -19,6 +19,9 @@ def fixture():
               (1, 0, 0, 1, None), (1, 0, 0, 1, 100), (1, 1, 1, 1, 100),
               (1, 0, 0, 1, 200), (1, 0, 0, 1, 3651), (0, 0, 0, 0, None)]
     local = pd.DataFrame(labels, columns=[*nts.FLAGS, "NEPC_T1_T2_T3_DATE"])
+    local["nepc_t1"] = local.NEPC_T1
+    local["nepc_t2"] = (local.NEPC_T1_T2.eq(1) & local.NEPC_T1.eq(0)).astype(int)
+    local["nepc_t3"] = (local.NEPC_T1_T2_T3.eq(1) & local.NEPC_T1_T2.eq(0)).astype(int)
     local["DFCI_MRN"] = np.arange(1, len(local)+1)
     local["NEPC_T1_T2_T3_DATE"] = ANCHOR+pd.to_timedelta(local.NEPC_T1_T2_T3_DATE, unit="D")
     local["TREATMENT_ANCHOR_DATE"] = ANCHOR
@@ -39,9 +42,9 @@ def test_exact_contrasts_and_full_history_exclusions():
     a = audit.query("landmark_days == 0 and outcome == 't2_t3_no_t1'").set_index("person_id")
     b = audit.query("landmark_days == 0 and outcome == 't3_no_t1_t2'").set_index("person_id")
     assert a.loc[2, "event"] == a.loc[3, "event"] == b.loc[3, "event"] == 1
-    assert b.loc[2, "exclusion_reason"] == "higher_tier"
+    assert b.loc[2, "exclusion_reason"] == "other_tier"
     for frame in (a, b):
-        assert frame.loc[[1, 9], "exclusion_reason"].eq("higher_tier").all()
+        assert frame.loc[[1, 9], "exclusion_reason"].eq("other_tier").all()
         assert frame.loc[4, "eligible"] and frame.loc[4, "non_nepc_control"]
         assert frame.loc[4, "event"] == 0  # a non-event's backfilled date is ignored
         assert frame.loc[5, "exclusion_reason"] == "untiered_nepc"
@@ -52,10 +55,11 @@ def test_exact_contrasts_and_full_history_exclusions():
         assert frame.loc[11, "duration_days"] == 3650 and frame.loc[11, "event"] == 0
         assert frame.loc[12, "exclusion_reason"] == "missing_followup"
     later = audit.query("landmark_days == 180 and person_id == 8")
-    assert later.exclusion_reason.eq("prior_event").all()
+    assert later.loc[later.case_history, "exclusion_reason"].eq("prior_event").all()
+    assert later.loc[~later.case_history, "exclusion_reason"].eq("other_tier").all()
     local.loc[local.DFCI_MRN.eq(10), "t_death"] = 200
     tied = nts.build_audit(scores, local, load_followup(local)).query("person_id == 10")
-    assert tied.event.eq(1).all()  # event wins the same-day death/censor tie
+    assert tied.loc[tied.eligible, "event"].eq(1).all()  # event wins the same-day death/censor tie
     assert audit.loc[~audit.eligible, "duration_days"].isna().all()
 
 
@@ -75,6 +79,42 @@ def test_rejects_conflicts_duplicates_and_non_nested_tiers():
         nts.build_audit(scores.query("landmark_days == 0"), local, load_followup(local))
 
 
+def test_individual_tiers_exclude_mixed_histories_not_just_higher_tiers():
+    scores, local = fixture()
+    local.loc[local.DFCI_MRN.eq(1), "nepc_t2"] = 1  # t1+t2, union columns unchanged
+    local.loc[local.DFCI_MRN.eq(2), "nepc_t3"] = 1  # t2+t3, union columns unchanged
+    audit = nts.build_audit(scores, local, load_followup(local)).query("landmark_days == 0")
+    cases = lambda outcome: set(audit.query("outcome == @outcome and event == 1").person_id)
+    assert {1, 2, 3, 9} <= cases("t1_t2_t3")
+    assert {2, 3} <= cases("t2_t3_no_t1") and 1 not in cases("t2_t3_no_t1")
+    assert cases("t1_only") == {9}  # patient 1 cannot be inferred to be pure t1 from cumulative flags
+    assert not cases("t2_only")      # patient 2 must be excluded despite having no t1
+    assert 3 in cases("t3_no_t1_t2") and 2 not in cases("t3_no_t1_t2")
+    assert audit.query("person_id == 4").eligible.all()
+    with pytest.raises(ValueError, match="Individual tier flags are required"):
+        nts.patient_labels(local.drop(columns=nts.TIER_FLAGS))
+    mismatched = local[["DFCI_MRN", *nts.TIER_FLAGS]].copy()
+    mismatched.loc[mismatched.DFCI_MRN.eq(4), "nepc_t2"] = 1
+    with pytest.raises(ValueError, match="disagree with Stage-2"):
+        nts.patient_labels(local, mismatched)
+    local.loc[local.DFCI_MRN.eq(4), "nepc_t2"] = np.nan
+    missing = nts.build_audit(scores, local, load_followup(local)).query("person_id == 4")
+    assert missing.exclusion_reason.eq("missing_labels").all()
+
+
+def test_no_events_and_empty_cohorts_keep_unavailable_mean_auc_rows():
+    scores, local = fixture()
+    for col in nts.FLAGS + nts.TIER_FLAGS:
+        local[col] = 0
+    result = nts.run(scores, local, load_followup(local), n_bootstrap=2)
+    assert len(result["auc"]) == 10
+    assert result["auc"].mean_auc.isna().all()
+    assert result["auc"].auc_bootstrap_valid.eq(0).all()
+    local["nepc_t2"] = np.nan
+    result = nts.run(scores, local, load_followup(local), n_bootstrap=0)
+    assert result["summary"].n.eq(0).all() and result["auc"].mean_auc.isna().all()
+
+
 def simulated():
     rng = np.random.default_rng(32)
     n = 350
@@ -87,6 +127,8 @@ def simulated():
         "NEPC_T1_T2_T3": (tier>0).astype(int),
         "NEPC_T1_T2_T3_DATE": ANCHOR+pd.to_timedelta(event_time, unit="D"),
         "TREATMENT_ANCHOR_DATE": ANCHOR, "LAST_CONTACT_DATE": ANCHOR+pd.to_timedelta(rng.uniform(600,4000,n),unit="D"), "DEATH": 0})
+    for t in (1, 2, 3):
+        local[f"nepc_t{t}"] = (tier == t).astype(int)
     scores = pd.DataFrame({"person_id": np.repeat(np.arange(n),2), "landmark_days": np.tile([0,180],n),
         "risk_score": np.repeat(risk,2), "endpoint": nts.SCORE_ENDPOINT,"model_family":"xgboost_cox","config":"both"})
     return scores, local
@@ -104,11 +146,18 @@ def test_raw_auc_and_full_population_cox_match_direct_estimates():
     row = result["summary"].query("landmark_days == 0 and outcome == 't3_no_t1_t2'").iloc[0]
     assert row.n == len(a) and row.hr_per_sd == pytest.approx(expected["exp(coef)"])
     assert row.p_wald == pytest.approx(expected["p"])
-    y = Surv.from_arrays(a.event.astype(bool), a.duration_days)
-    auc = cumulative_dynamic_auc(y,y,a.risk_score,np.array([365.,730.,1095.,1825.]))[0]
-    got = result["auc"].query("landmark_days == 0 and outcome == 't3_no_t1_t2'")
-    np.testing.assert_allclose(got.raw_auc,auc)
-    assert got.auc_bootstrap_valid.ge(10).all()
+    fet = nts.fet
+    grid = fet.auc_horizon_grid(a.duration_days, a.event)
+    valid = fet.valid_horizons(a.duration_days, grid)
+    y = Surv.from_arrays(a.event.astype(bool), fet.to_auc_units(a.duration_days))
+    expected_auc = cumulative_dynamic_auc(y,y,a.risk_score,valid)[1]
+    got = result["auc"].query("landmark_days == 0 and outcome == 't3_no_t1_t2'").iloc[0]
+    assert got.mean_auc == pytest.approx(expected_auc)
+    assert got.auc_bootstrap_valid >= 10
+    draws = fet.bootstrap_mean_auc(a.duration_days, a.event, {"raw": a.risk_score}, grid, 12, 0)["raw"]
+    np.testing.assert_allclose([got.mean_auc_lo, got.mean_auc_hi], fet._ci(draws))
+    assert got.auc_start_days == valid.min()*7 and got.auc_end_days == valid.max()*7
+    assert len(result["auc"]) == 10 and "horizon_days" not in result["auc"]
     counts = result["counts"]
     exclusions = counts.filter(regex="^excluded_").sum(axis=1)
     assert (counts.n+exclusions).equals(counts.n_scored)
@@ -116,19 +165,23 @@ def test_raw_auc_and_full_population_cox_match_direct_estimates():
     assert not any(c.startswith("raw_c") for c in result["summary"])
 
 
-def test_notebook_section_executes_and_exports_only_aggregates_in_manifest(tmp_path):
+def test_notebook_section_executes_and_exports_only_aggregates_in_manifest(tmp_path, monkeypatch):
     scores, local = simulated()
+    tier_path = tmp_path / "primary_subtype_labels.parquet"
+    local[["DFCI_MRN", *nts.TIER_FLAGS]].to_parquet(tier_path, index=False)
+    monkeypatch.setenv("COMPASS_PRIMARY_SUBTYPE_LABELS", str(tier_path))
     data_path = tmp_path / "local.csv"
     local.to_csv(data_path,index=False)
     scores.to_csv(tmp_path / "transfer_scores.csv",index=False)
     notebook = json.loads((Path(__file__).resolve().parents[1]/"COMPASS/notebooks/manuscript/04_federated_transfer.ipynb").read_text())
     code = next("".join(c["source"]) for c in notebook["cells"] if c.get("id")=="nepc_tier_run")
     import os
-    ns = dict(Path=Path,os=os,OUTPUT_DIR=tmp_path,ALL_MODELS_DIR=tmp_path,DATA_PATH=data_path,
+    ns = dict(pd=pd,Path=Path,os=os,OUTPUT_DIR=tmp_path,ALL_MODELS_DIR=tmp_path,DATA_PATH=data_path,
               reviewer_scores=scores,local=local,LANDMARKS=(0,180),N_BOOTSTRAP=0,SEED=0,display=lambda *_:None)
     exec(compile(code,"nepc_tier_run","exec"),ns)
     output = tmp_path / "nepc_tier_specificity"
     manifest = json.loads((output / "figure_manifest.json").read_text())
+    assert manifest["schema_version"] == 2
     assert manifest["landmarks"] == [0,180]
     assert set(manifest["contrasts"]) == set(nts.CONTRASTS)
     assert set(x["name"] for x in manifest["files"]) == {"summary.csv","auc.csv","counts.csv"}

@@ -1,6 +1,6 @@
 """Retrospective NEPC tier-restricted validation of the frozen no-DFCI score.
 
-Higher tiers are excluded over the entire recorded history, not just at the
+Unwanted tiers are excluded over the entire recorded history, not just at the
 landmark. This conditions on future ascertainment and is a sensitivity analysis.
 The cumulative tier dates isolate the requested events after these exclusions.
 """
@@ -12,17 +12,45 @@ import numpy as np
 import pandas as pd
 
 from COMPASS.multivariable_models import ihc_survival as survival
+from survival_common import federated_endpoint_transfer as fet
 
 CONTRASTS = {
-    "t2_t3_no_t1": ("NEPC_T1", "Tiers 2+3 vs non-NEPC; exclude tier 1"),
-    "t3_no_t1_t2": ("NEPC_T1_T2", "Tier 3 vs non-NEPC; exclude tiers 1/2"),
+    "t1_t2_t3": ((1, 2, 3), "Tiers 1–3 vs non-NEPC"),
+    "t2_t3_no_t1": ((2, 3), "Tiers 2+3 vs non-NEPC; exclude tier 1"),
+    "t1_only": ((1,), "Tier 1 only vs non-NEPC; exclude tiers 2/3"),
+    "t2_only": ((2,), "Tier 2 only vs non-NEPC; exclude tiers 1/3"),
+    "t3_no_t1_t2": ((3,), "Tier 3 only vs non-NEPC; exclude tiers 1/2"),
 }
+TIER_FLAGS = ["nepc_t1", "nepc_t2", "nepc_t3"]
+DEFAULT_TIER_LABELS = Path("/data/gusev/USERS/jpconnor/data/LLM_annotations/LLM_primary_subtype/primary_subtype_labels.parquet")
 FLAGS = ["NEPC", "NEPC_T1", "NEPC_T1_T2", "NEPC_T1_T2_T3"]
 LABEL_COLUMNS = ["DFCI_MRN", *FLAGS, "NEPC_T1_T2_T3_DATE"]
 SCORE_ENDPOINT = "nepc_t1_t2_t3"
 
 
-def patient_labels(local):
+def read_tier_labels(source):
+    """Read original flags: cumulative unions cannot identify overlapping tiers."""
+    columns = ["DFCI_MRN", *TIER_FLAGS]
+    if isinstance(source, pd.DataFrame):
+        d = source.copy()
+    elif str(source).endswith((".parquet", ".pq")):
+        d = pd.read_parquet(source, columns=columns)
+    else:
+        d = pd.read_csv(source, usecols=columns)
+    if set(columns)-set(d):
+        raise ValueError("Individual tier flags are required; use primary_subtype_labels.parquet, not cumulative unions")
+    d = d[columns].copy()
+    d["DFCI_MRN"] = pd.to_numeric(d.DFCI_MRN, errors="raise").astype(int)
+    if d.DFCI_MRN.duplicated().any():
+        raise ValueError("Duplicate primary-subtype patient labels")
+    for col in TIER_FLAGS:
+        d[col] = pd.to_numeric(d[col], errors="raise").astype(float)
+        if not d[col].dropna().isin([0, 1]).all():
+            raise ValueError(f"Nonbinary individual tier flag: {col}")
+    return d.rename(columns={"DFCI_MRN": "person_id"})
+
+
+def patient_labels(local, tier_labels=None):
     missing = set(LABEL_COLUMNS) - set(local)
     if missing:
         raise ValueError(f"Tier validation requires Stage-2 columns: {sorted(missing)}")
@@ -41,10 +69,20 @@ def patient_labels(local):
     d = d.drop_duplicates("DFCI_MRN").rename(columns={"DFCI_MRN": "person_id"})
     if ((d.NEPC_T1 > d.NEPC_T1_T2) | (d.NEPC_T1_T2 > d.NEPC_T1_T2_T3)).any():
         raise ValueError("NEPC tier unions are not nested")
+    if tier_labels is None:
+        if not set(TIER_FLAGS).issubset(local):
+            raise ValueError("Individual tier flags are required; supply primary-subtype tier_labels")
+        tier_labels = local[["DFCI_MRN", *TIER_FLAGS]].drop_duplicates()
+    d = d.merge(read_tier_labels(tier_labels), on="person_id", how="left", validate="one_to_one")
+    known = d[TIER_FLAGS+FLAGS].notna().all(axis=1)
+    for col, flags in (("NEPC_T1", TIER_FLAGS[:1]), ("NEPC_T1_T2", TIER_FLAGS[:2]),
+                       ("NEPC_T1_T2_T3", TIER_FLAGS)):
+        if (d.loc[known, col] != d.loc[known, flags].eq(1).any(axis=1).astype(int)).any():
+            raise ValueError("Individual tier labels disagree with Stage-2 unions; use matching label exports or rebuild Stage 1/2")
     return d
 
 
-def build_audit(scores, local, followup, landmarks=(0, 180), max_days=3650):
+def build_audit(scores, local, followup, landmarks=(0, 180), max_days=3650, tier_labels=None):
     """Re-use raw frozen union-endpoint scores; rebuild target-specific follow-up.
 
     Non-NEPC means broad NEPC=0 AND pathology-tier union=0. Untiered broad
@@ -64,7 +102,7 @@ def build_audit(scores, local, followup, landmarks=(0, 180), max_days=3650):
     d["risk_score"] = pd.to_numeric(d.risk_score, errors="raise")
     if d.duplicated(["person_id", "landmark_days"]).any() or followup.person_id.duplicated().any():
         raise ValueError("Duplicate score/follow-up identities")
-    d = d.merge(patient_labels(local), on="person_id", how="left", validate="many_to_one")
+    d = d.merge(patient_labels(local, tier_labels), on="person_id", how="left", validate="many_to_one")
     d = d.merge(followup, on="person_id", how="left", validate="many_to_one")
     d["landmark_date"] = d.anchor_date + pd.to_timedelta(d.landmark_days, unit="D")
     d["admin_end_date"] = d.anchor_date + pd.Timedelta(days=max_days)
@@ -74,18 +112,21 @@ def build_audit(scores, local, followup, landmarks=(0, 180), max_days=3650):
     d.loc[d.censor_date.eq(d.death_date), "censor_reason"] = "death"
     d["target_date"] = d.NEPC_T1_T2_T3_DATE.where(d.NEPC_T1_T2_T3.eq(1))
     rows = []
-    for outcome, (higher, _) in CONTRASTS.items():
+    for outcome, (included, _) in CONTRASTS.items():
         a = d.copy()
         a["outcome"] = outcome
-        a["case_history"] = a.NEPC_T1_T2_T3.eq(1) & a[higher].eq(0)
+        selected = [f"nepc_t{x}" for x in included]
+        excluded = [c for c in TIER_FLAGS if c not in selected]
+        other_tier = a[excluded].eq(1).any(axis=1)
+        a["case_history"] = a[selected].eq(1).any(axis=1) & ~other_tier
         a["non_nepc_control"] = a.NEPC.eq(0) & a.NEPC_T1_T2_T3.eq(0)
         a["exclusion_reason"] = np.select([
-            a[FLAGS].isna().any(axis=1), a[higher].eq(1),
+            a[FLAGS+TIER_FLAGS].isna().any(axis=1), other_tier,
             ~(a.case_history | a.non_nepc_control), ~np.isfinite(a.risk_score),
             a.anchor_date.isna() | a.last_contact_date.isna(),
             a.censor_date.le(a.landmark_date), a.case_history & a.target_date.isna(),
             a.case_history & a.target_date.le(a.landmark_date),
-        ], ["missing_labels", "higher_tier", "untiered_nepc", "missing_score", "missing_followup",
+        ], ["missing_labels", "other_tier", "untiered_nepc", "missing_score", "missing_followup",
             "no_followup_after_landmark", "undated_event", "prior_event"], default="")
         a["eligible"] = a.exclusion_reason.eq("")
         a["event_after_censor"] = a.case_history & a.target_date.gt(a.censor_date)
@@ -96,16 +137,20 @@ def build_audit(scores, local, followup, landmarks=(0, 180), max_days=3650):
     return pd.concat(rows, ignore_index=True)
 
 
-def run(scores, local, followup, *, landmarks=(0, 180), n_bootstrap=200, seed=0):
-    audit = build_audit(scores, local, followup, landmarks)
-    summary, auc, counts = survival.run_survival(
+def run(scores, local, followup, *, landmarks=(0, 180), n_bootstrap=200, seed=0, tier_labels=None):
+    if n_bootstrap < 0:
+        raise ValueError("Bootstrap count must be nonnegative")
+    audit = build_audit(scores, local, followup, landmarks, tier_labels=tier_labels)
+    # Reuse Cox/count calculations; discrimination is evaluated separately on
+    # the manuscript's week grid, not by averaging four fixed-horizon AUCs.
+    summary, _, counts = survival.run_survival(
         audit, {"all": None}, horizons_days=survival.HORIZONS_DAYS,
-        min_events=1, n_bootstrap=n_bootstrap, seed=seed, alpha=.05)
+        min_events=1, n_bootstrap=0, seed=seed, alpha=.05)
     summary = summary.drop(columns=["raw_c", "raw_c_lo", "raw_c_hi", "c_bootstrap_valid"])
     # The shared survival engine also supports specimen-IHC exclusions; those
     # are not part of these diagnosis-tier populations.
     counts = counts.drop(columns=["excluded_nepc_before_ar_low"], errors="ignore")
-    for reason in ("missing_labels", "higher_tier", "untiered_nepc"):
+    for reason in ("missing_labels", "other_tier", "untiered_nepc"):
         extra = audit.assign(excluded=audit.exclusion_reason.eq(reason)).groupby(
             ["landmark_days", "outcome"]).excluded.sum()
         counts[f"excluded_{reason}"] = [int(extra.loc[(r.landmark_days, r.outcome)]) for r in counts.itertuples()]
@@ -113,7 +158,24 @@ def run(scores, local, followup, *, landmarks=(0, 180), n_bootstrap=200, seed=0)
                        ("n_non_nepc_controls", audit.eligible & audit.non_nepc_control)):
         extra = audit.assign(value=mask).groupby(["landmark_days", "outcome"]).value.sum()
         counts[name] = [int(extra.loc[(r.landmark_days, r.outcome)]) for r in counts.itertuples()]
-    return {"summary": summary, "auc": auc, "counts": counts, "patient_audit": audit}
+    auc = []
+    for (lm, outcome), candidate in audit.groupby(["landmark_days", "outcome"], sort=False):
+        pop = candidate[candidate.eligible]
+        duration, event, risk = (pop[c].to_numpy() for c in ("duration_days", "event", "risk_score"))
+        grid = fet.auc_horizon_grid(duration, event)
+        valid = fet.valid_horizons(duration, grid)
+        value = fet.mean_auc(duration, event, risk, grid)
+        draws = (fet.bootstrap_mean_auc(duration, event, {"raw": risk}, grid, n_bootstrap, seed)["raw"]
+                 if np.isfinite(value) else np.full(n_bootstrap, np.nan))
+        lo, hi = fet._ci(draws)
+        auc.append(dict(cohort="all", landmark_days=lm, outcome=outcome, n=len(pop), events=int(event.sum()),
+                        mean_auc=value, mean_auc_lo=lo, mean_auc_hi=hi,
+                        auc_bootstrap_valid=int(np.isfinite(draws).sum()),
+                        n_auc_horizons_requested=len(grid), n_auc_horizons_valid=len(valid),
+                        auc_start_days=float(valid.min()*fet.DEFAULT_AUC_TIME_UNIT_DAYS) if len(valid) else np.nan,
+                        auc_end_days=float(valid.max()*fet.DEFAULT_AUC_TIME_UNIT_DAYS) if len(valid) else np.nan,
+                        note="" if np.isfinite(value) else "mean AUC unavailable: no events, insufficient horizon support or IPCW failure"))
+    return {"summary": summary, "auc": pd.DataFrame(auc), "counts": counts, "patient_audit": audit}
 
 
 def export(result, directory, *, n_bootstrap, seed, sources=()):
@@ -130,18 +192,21 @@ def export(result, directory, *, n_bootstrap, seed, sources=()):
                 digest.update(block)
         return digest.hexdigest()
     metadata = {
-        "schema_version": 1, "status": "complete", "model_family": "xgboost_cox", "config": "both",
+        "schema_version": 2, "status": "complete", "model_family": "xgboost_cox", "config": "both",
         "score_endpoint": SCORE_ENDPOINT, "landmarks": sorted(result["summary"].landmark_days.unique().tolist()),
         "contrasts": {key: label for key, (_, label) in CONTRASTS.items()},
         "exclusion_window": "entire recorded history; retrospective sensitivity",
         "controls": "NEPC=0 and NEPC_T1_T2_T3=0; missing/untiered NEPC excluded",
-        "event_date": "NEPC_T1_T2_T3_DATE after excluding higher tiers",
+        "event_date": "NEPC_T1_T2_T3_DATE after excluding all unwanted tiers",
+        "tier_membership": "original individual flags; mixed-tier patients excluded from each single-tier comparison",
         "population": "union-NEPC endpoint scored patients at risk at each ADT landmark",
         "censoring": "min(last contact, death, ADT +3650 days); event wins same-day ties",
-        "horizons_days": list(survival.HORIZONS_DAYS), "n_bootstrap": int(n_bootstrap), "seed": int(seed),
+        "auc_method": "KM-weighted IPCW mean AUC(t), manuscript federated week grid (event-time quartiles, at most 25 points); cohort-specific windows",
+        "auc_bootstrap": "fixed full-sample grid; censoring/support gates re-estimated per patient resample; >=10 valid draws for CI",
+        "n_bootstrap": int(n_bootstrap), "seed": int(seed),
         "cox": "full eligible population; score only, HR per SD; nominal Wald p<0.05",
         "analysis_code": [{"name": Path(p).name, "sha256": checksum(p, "sha256")}
-                          for p in (__file__, survival.__file__)],
+                          for p in (__file__, survival.__file__, fet.__file__)],
         "sources": [{"name": Path(p).name, "sha256": checksum(p, "sha256")} for p in sources],
         "files": [{"name": f"{name}.csv", "md5": checksum(directory/f"{name}.csv", "md5")}
                   for name in ("summary", "auc", "counts")],

@@ -1,20 +1,21 @@
-# Notebook 04: raw-score validation after excluding higher NEPC tiers.
-NEPC_TIER_CONTRASTS <- c(t2_t3_no_t1="Tiers 2+3; no tier 1",t3_no_t1_t2="Tier 3; no tiers 1/2")
+# Notebook 04: raw-score validation of union and exclusive NEPC tiers.
+NEPC_TIER_CONTRASTS <- c(t1_t2_t3="Tiers 1–3", t2_t3_no_t1="Tiers 2+3; no tier 1",
+  t1_only="Tier 1 only", t2_only="Tier 2 only", t3_no_t1_t2="Tier 3 only")
 
 nepc_tier_tables <- function(tables) {
   columns <- list(summary=c("n","events","hr_per_sd","hr_lo","hr_hi","p_wald","cox_note"),
-    auc=c("horizon_days","n","n_cases","n_controls","raw_auc","raw_auc_lo","raw_auc_hi","note"),
-    counts=c("n_scored","n","events","n_case_history","n_non_nepc_controls","excluded_higher_tier",
+    auc=c("n","events","mean_auc","mean_auc_lo","mean_auc_hi","auc_bootstrap_valid",
+      "n_auc_horizons_requested","n_auc_horizons_valid","auc_start_days","auc_end_days","note"),
+    counts=c("n_scored","n","events","n_case_history","n_non_nepc_controls","excluded_other_tier",
       "excluded_missing_labels","excluded_untiered_nepc"))
   for(name in names(columns)) {
     d <- tables[[name]]
-    keys <- c("cohort","landmark_days","outcome",if(name=="auc") "horizon_days")
+    keys <- c("cohort","landmark_days","outcome")
     if(!all(c(keys,columns[[name]]) %in% names(d))) stop("Missing columns in tier-specificity ",name)
     if(anyNA(d[keys]) || anyDuplicated(d[keys])) stop("Invalid tier-specificity analysis keys: ",name)
     if(any(d$cohort!="all") || any(!d$landmark_days %in% c(0,180)) ||
        any(!d$outcome %in% names(NEPC_TIER_CONTRASTS))) stop("Unexpected tier-specificity population")
-    if(name=="auc" && any(!d$horizon_days %in% c(365,730,1095,1825))) stop("Unexpected AUC horizon")
-    if(nrow(d)!=(if(name=="auc") 16L else 4L)) stop("Incomplete tier-specificity exports; rerun notebook 04")
+    if(nrow(d)!=2L*length(NEPC_TIER_CONTRASTS)) stop("Incomplete tier-specificity exports; rerun notebook 04")
     if(any(!is.finite(d$n) | d$n<0)) stop("Invalid tier-specificity counts")
   }
   keys <- c("cohort","landmark_days","outcome")
@@ -22,16 +23,16 @@ nepc_tier_tables <- function(tables) {
   if(any(m$n.x!=m$n.y | m$events.x!=m$events.y | m$n_case_history+m$n_non_nepc_controls!=m$n.x))
     stop("Tier-specificity counts disagree")
   m <- merge(tables$summary,tables$auc,by=keys)
-  if(any(m$n.x!=m$n.y)) stop("Tier-specificity AUC population disagrees")
+  if(any(m$n.x!=m$n.y | m$events.x!=m$events.y)) stop("Tier-specificity AUC population disagrees")
   d <- tables$summary
   if(any(!is.finite(d$events) | d$events<0 | d$events>d$n) ||
      any(d$p_wald<0 | d$p_wald>1,na.rm=TRUE)) stop("Invalid event counts or p-values")
-  for(spec in list(list(d=tables$auc,lo="raw_auc_lo",hi="raw_auc_hi"),
+  for(spec in list(list(d=tables$auc,lo="mean_auc_lo",hi="mean_auc_hi"),
                   list(d=tables$summary,lo="hr_lo",hi="hr_hi"))) {
     lo <- spec$d[[spec$lo]]; hi <- spec$d[[spec$hi]]
     if(any(is.finite(lo)!=is.finite(hi)) || any(lo>hi,na.rm=TRUE)) stop("Invalid confidence interval")
   }
-  for(col in c("raw_auc","raw_auc_lo","raw_auc_hi"))
+  for(col in c("mean_auc","mean_auc_lo","mean_auc_hi"))
     if(any(tables$auc[[col]]<0 | tables$auc[[col]]>1,na.rm=TRUE)) stop("AUC outside [0,1]")
   for(col in c("hr_per_sd","hr_lo","hr_hi"))
     if(any(!is.na(tables$summary[[col]]) & (!is.finite(tables$summary[[col]]) | tables$summary[[col]]<=0)))
@@ -61,35 +62,33 @@ nepc_tier_scene <- function(tables) {
     ggplot2::geom_point(size=2.5,na.rm=TRUE) +
     ggplot2::scale_x_log10() + ggplot2::expand_limits(x=c(.8,1.25)) +
     ggplot2::scale_y_continuous(breaks=d$y,labels=paste0(NEPC_TIER_CONTRASTS[d$outcome],"; ADT +",d$landmark_days,
-      "\n",d$events," events / ",d$n," patients; HR ",estimate),limits=c(.5,4.5)) +
+      "\n",d$events," events / ",d$n," patients; HR ",estimate),limits=c(.5,nrow(d)+.5)) +
     ggplot2::scale_color_manual(values=colors,guide="none") +
     ggplot2::scale_shape_manual(values=shapes,guide="none") +
     ggplot2::labs(title="a  Full-population Cox associations",x="Hazard ratio per SD (95% CI; log scale)",y=NULL) + theme
   d <- tables$auc
   d$landmark <- factor(paste0("ADT +",d$landmark_days," days"))
-  d$outcome <- factor(d$outcome,levels=names(NEPC_TIER_CONTRASTS),labels=unname(NEPC_TIER_CONTRASTS))
-  d$year <- d$horizon_days/365
-  d <- d[order(d$outcome,d$landmark,d$year),]
-  d$segment <- ave(!is.finite(d$raw_auc),interaction(d$outcome,d$landmark),FUN=cumsum)
-  missing <- d[!is.finite(d$raw_auc),,drop=FALSE]
-  missing$missing_y <- .03+.05*(as.integer(missing$landmark)-1)
-  no_ci <- d[is.finite(d$raw_auc) & !is.finite(d$raw_auc_lo),,drop=FALSE]
-  auc <- ggplot2::ggplot(d,ggplot2::aes(x=year,y=raw_auc,color=landmark,shape=landmark)) +
-    ggplot2::geom_hline(yintercept=.5,linetype=2,color="grey70") +
-    ggplot2::geom_line(ggplot2::aes(group=interaction(landmark,segment)),linewidth=.5,na.rm=TRUE) +
-    ggplot2::geom_errorbar(ggplot2::aes(ymin=raw_auc_lo,ymax=raw_auc_hi),width=.08,na.rm=TRUE) +
+  d$y <- length(NEPC_TIER_CONTRASTS)+1-match(d$outcome,names(NEPC_TIER_CONTRASTS))+
+    ifelse(d$landmark_days==0,.13,-.13)
+  missing <- d[!is.finite(d$mean_auc),,drop=FALSE]
+  no_ci <- d[is.finite(d$mean_auc) & !is.finite(d$mean_auc_lo),,drop=FALSE]
+  auc <- ggplot2::ggplot(d,ggplot2::aes(x=mean_auc,y=y,color=landmark,shape=landmark)) +
+    ggplot2::geom_vline(xintercept=.5,linetype=2,color="grey70") +
+    ggplot2::geom_errorbar(ggplot2::aes(xmin=mean_auc_lo,xmax=mean_auc_hi),orientation="y",width=.08,na.rm=TRUE) +
     ggplot2::geom_point(size=2.4,na.rm=TRUE) +
-    ggplot2::geom_text(data=missing,ggplot2::aes(y=missing_y,label="NA"),size=3,family=FIGURE_FONT,show.legend=FALSE) +
+    ggplot2::geom_text(data=missing,ggplot2::aes(x=.02,label="not estimable"),hjust=0,
+      size=3,family=FIGURE_FONT,show.legend=FALSE) +
     ggplot2::geom_text(data=no_ci,ggplot2::aes(label="†"),vjust=-.7,size=3,family=FIGURE_FONT,show.legend=FALSE) +
-    ggplot2::facet_wrap(~outcome,nrow=1) + ggplot2::scale_color_manual(values=colors) +
-    ggplot2::scale_shape_manual(values=shapes) +
-    ggplot2::scale_x_continuous(breaks=c(1,2,3,5),limits=c(.8,5.2)) +
-    ggplot2::scale_y_continuous(limits=c(0,1),breaks=seq(0,1,.25)) +
-    ggplot2::labs(title="b  Time-dependent discrimination of the raw risk score",
-      x="Years after landmark",y="AUC (95% CI)",caption="NA: estimate unavailable; †: CI unavailable. * Nominal Wald p < 0.05.") + theme
-  gridExtra::arrangeGrob(figure_plot_grob(hr),figure_plot_grob(auc),ncol=1,heights=c(3.7,4.2),
-    top=grid::textGrob("NEPC tier specificity after excluding higher-tier disease",gp=figure_text_gpar("title")),
-    bottom=grid::textGrob("Both contrasts use non-NEPC controls. Exclusions use the entire recorded history: retrospective sensitivity analysis.",
+    ggplot2::scale_color_manual(values=colors) + ggplot2::scale_shape_manual(values=shapes) +
+    ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25)) +
+    ggplot2::scale_y_continuous(breaks=rev(seq_along(NEPC_TIER_CONTRASTS)),
+      labels=unname(NEPC_TIER_CONTRASTS),limits=c(.5,length(NEPC_TIER_CONTRASTS)+.5)) +
+    ggplot2::labs(title="b  Mean AUC(t) of the raw risk score",
+      x="Mean AUC(t) (95% CI)",y=NULL,
+      caption="Survival-weighted mean on each cohort's supported week grid. † CI unavailable; * nominal Wald p < 0.05.") + theme
+  gridExtra::arrangeGrob(figure_plot_grob(hr),figure_plot_grob(auc),ncol=1,heights=c(7,4.5),
+    top=grid::textGrob("NEPC tier sensitivity of the transferred risk score",gp=figure_text_gpar("title")),
+    bottom=grid::textGrob("All contrasts use non-NEPC controls. Individual-tier comparisons exclude all other tiers over the entire recorded history.",
       gp=figure_text_gpar("caption")))
 }
 
@@ -111,7 +110,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
     path <- file.path(input,"figure_manifest.json")
     if(!file.exists(path)) stop("Run the NEPC tier-specificity section of 04_federated_transfer.ipynb first: ",path)
     manifest <- jsonlite::fromJSON(path)
-    if(manifest$schema_version!=1L || !identical(manifest$status,"complete") ||
+    if(manifest$schema_version!=2L || !identical(manifest$status,"complete") ||
        !setequal(manifest$landmarks,c(0,180)) || !setequal(names(manifest$contrasts),names(NEPC_TIER_CONTRASTS)))
       stop("Invalid NEPC tier manifest")
     if(!identical(manifest$model_family,"xgboost_cox") || !identical(manifest$config,"both") ||
@@ -135,6 +134,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
   }
   if(!file.exists(snapshot)) stop("No prepared NEPC tier figure; run final_figure_data_prep.R first")
   prepared <- readRDS(snapshot)
+  if(prepared$manifest$schema_version!=2L) stop("Stale tier figure; rerun notebook 04 and figure preparation")
   if(stage!="prepare") {
     dir.create(output,recursive=TRUE,showWarnings=FALSE)
     path <- file.path(output,"nepc_tiers_excluding_higher.pdf")
@@ -144,23 +144,24 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
     unchanged <- file.exists(path) && identical(previous$pdf,unname(tools::md5sum(path)))
     if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
       temporary <- tempfile(".nepc-tier-",tmpdir=output,fileext=".pdf")
-      ggplot2::ggsave(temporary,prepared$plot,width=11.5,height=8.5,dpi=dpi,device=figure_pdf_device,bg="white")
+      ggplot2::ggsave(temporary,prepared$plot,width=12,height=12.5,dpi=dpi,device=figure_pdf_device,bg="white")
       if(!file.rename(temporary,path)) stop("Cannot publish NEPC tier figure")
     }
     data_out <- file.path(output,"data"); dir.create(data_out,showWarnings=FALSE)
     for(name in names(prepared$tables)) utils::write.csv(prepared$tables[[name]],file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
     jsonlite::write_json(prepared$manifest,file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)
     writeLines(c("NEPC tier specificity of the frozen platinum-trained no-DFCI XGBoost risk score.",
-      "Tiers 2+3 versus non-NEPC after excluding anyone with tier 1; tier 3 versus non-NEPC after excluding anyone with tier 1 or 2.",
-      "Higher-tier exclusion uses the entire recorded history, including diagnoses after the landmark or target event. These are retrospective conditional analyses, not deployable risk groups.",
+      "Five contrasts versus non-NEPC: tiers 1–3; tiers 2+3 excluding tier 1; tier 1 only; tier 2 only; tier 3 only. Individual tiers exclude anyone ever positive for either other tier, including mixed-tier patients.",
+      "Excluded-tier status uses original individual flags, checked against Stage-2 cumulative unions, over the entire recorded history including after the target event. These are retrospective conditional analyses, not deployable risk groups.",
       "Controls have no recorded broad NEPC or pathology-tier NEPC. Missing labels and untiered broad NEPC are excluded; absence of a recorded diagnosis does not prove biological absence.",
       "Raw frozen union-NEPC endpoint scores are reused for patients at risk at ADT days 0/180. No score training, LR, train/validation split or cutoff optimization.",
-      "Event date is the first dated pathology-tier NEPC union event after higher-tier exclusion. Prior/undated target events are excluded.",
+      "Event date is the first dated pathology-tier NEPC union event after excluding unwanted tiers. Prior/undated target events are excluded.",
       "Follow-up ends at the earliest of last contact, death or ADT +3650 days. Events on the censor date count; later target events remain censored, not diagnosed negatives.",
       "a. Full-population score-only Cox HR per population SD, 95% Wald CI and nominal two-sided Wald p; * p<0.05 without multiplicity correction.",
-      "b. Raw-score IPCW cumulative/dynamic AUC at 1/2/3/5 years after the landmark, with patient-bootstrap 95% CIs and censoring re-estimated in each resample.",
+      "b. Raw-score survival-weighted IPCW mean AUC(t), using the existing federated week-grid estimator: event-time quartiles, at most 25 grid points, at least two supported horizons and >=50% grid coverage. This is not the arithmetic mean of four fixed-horizon AUCs.",
+      "Patient-bootstrap 95% CIs use a fixed full-cohort grid, with censoring and support re-estimated per resample; at least ten valid draws required. Each cohort may have a different integration window; start/end times, valid horizons and bootstrap counts are exported.",
       "The contrasts share controls and overlap in cases; they are not independent. Horizon controls include patients still event-free at that horizon, including later target cases.",
-      "Missing estimates/CIs are labeled. Source tables give exclusion counts, events/patients, horizon cases/controls and fit/bootstrap diagnostics. No C-index is plotted."),file.path(data_out,"caption.txt"))
+      "Missing estimates/CIs are labeled. Source tables give exclusion counts, events/patients, integration windows and fit/bootstrap diagnostics. No C-index is plotted."),file.path(data_out,"caption.txt"))
     figure_atomic_rds(list(signature=signature,pdf=unname(tools::md5sum(path))),receipt)
     message("NEPC tier supplement: ",path)
   }
