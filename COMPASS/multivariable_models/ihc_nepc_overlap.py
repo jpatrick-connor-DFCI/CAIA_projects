@@ -70,6 +70,7 @@ def enrich_specimens(specimens, raw):
     out["ne_negative"] = out["ne_tested"] & ~out["ne_pos"] & only_negative
     out["ne_unresolved"] = out["ne_tested"] & ~out["ne_pos"] & ~out["ne_negative"]
     out["ne_ar_positive"] = out["ne_pos"] & out["ARaxis_any_pos"]
+    out["ne_ar_unresolved"] = out["ne_pos"] & ~out["nepc_like"] & ~out["ne_ar_positive"]
     return out
 
 
@@ -101,8 +102,8 @@ def _patient_frame(base, specimens, labels):
     out = base.merge(labels, on=il.ID_COL, how="left", validate="many_to_one")
     grouped = specimens.groupby(il.LOCAL_ID_COL)
     out["n_specimens_in_scope"] = out[il.ID_COL].map(grouped.size()).fillna(0).astype(int)
-    flags = ("path_matched", "ihc_any", "ne_tested", "ne_pos", "ne_negative", "ne_unresolved",
-             "ne_ar_positive")
+    flags = ("path_matched", "ihc_any", "ne_tested", "ne_pos", "nepc_like", "ar_low", "ne_negative",
+             "ne_unresolved", "ne_ar_positive", "ne_ar_unresolved")
     for flag in flags:
         out[flag] = out[il.ID_COL].map(grouped[flag].any()).eq(True).fillna(False).astype(bool)
     out["ihc_state"] = np.select(
@@ -173,7 +174,10 @@ def summarize(linked):
             "any_IHC": pop["ihc_any"],
             "NE_tested": pop["ne_tested"],
             "NE_positive": pop["ne_pos"],
+            "NEPC_like_IHC": pop["nepc_like"],
+            "AR_low_IHC": pop["ar_low"],
             "NE_positive_AR_axis_positive": pop["ne_ar_positive"],
+            "NE_positive_AR_axis_unresolved": pop["ne_ar_unresolved"],
             "IHC_and_definitive_or_explicit_dx": pop["ihc_any"] & pop["definitive_or_explicit_dx"],
             "IHC_without_definitive_or_explicit_dx": pop["ihc_any"] & no_dx,
             "IHC_with_T2_T3_without_dx": pop["ihc_any"] & ne_features & no_dx,

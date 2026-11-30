@@ -36,7 +36,7 @@ def labels():
 
 
 def inputs():
-    # 1 has prior and future NE-positive specimens.
+    # 1 has a prior NE-positive specimen and a future NEPC-like one.
     # 2 has negative then positive samples; 3 has equivocal testing;
     # 4 is unmatched; 5 has undated positive IHC; 6 has no label row.
     specs = [(1, "a", 0, "positive"), (1, "b", 150, "positive"),
@@ -46,8 +46,9 @@ def inputs():
     raw, lng = [], []
     for pid, sid, dt, call in specs:
         raw.append({"MRN_INT": pid, "UNIQUE_SAMPLE_ID": sid, "path_matched": pid != 4,
-                    "NE_any_pos": call == "positive",
+                    "NE_any_pos": call == "positive", "NEPC_ihc": sid == "b",
                     "NE_stained": call is not None, "ARaxis_any_pos": sid == "d",
+                    "ARaxis_any_neg": sid == "b",
                     "ihc_phenotype": "unused", "collection_date": day(dt or 0),
                     **{m: call if m == "Synaptophysin" else None for m in ino.NE_MARKERS}})
         if pid != 4:
@@ -118,7 +119,6 @@ def test_validation_and_group_denominators():
     assert g.loc["missing_labels", "n"] == 1
     assert g.loc["all_patients", "n"] == 6
     assert g.loc["all_patients", "n_scored"] == 0
-    assert not {"NEPC_like_IHC", "AR_low_IHC"} & set(groups["group"])
 
 
 def test_empty_lr_population_and_cohort_membership():
@@ -126,7 +126,8 @@ def test_empty_lr_population_and_cohort_membership():
     _, lr = ino.build_linkage(frame, ino.enrich_specimens(spec, raw), ino.load_labels(labels()),
                               anchors, {"single": {1}, "empty": {999}})
     assert set(lr["person_id"]) == {1}
-    assert set(lr["population"]) == {"ihc_any"}  # prior NE-positive excludes 1 from ne_pos
+    assert set(lr["population"]) == {"ihc_any", "ar_low"}  # NE prior and AR prior differ
+    assert set(lr.loc[lr["population"].eq("ar_low"), "landmark_days"]) == {0}
 
 
 def test_notebook_runs_with_synthetic_inputs(tmp_path, monkeypatch):
@@ -152,16 +153,33 @@ def test_notebook_runs_with_synthetic_inputs(tmp_path, monkeypatch):
     monkeypatch.setenv("COMPASS_IHC_EXTRACTION_ROOT", str(results.parent))
     monkeypatch.delenv("COMPASS_RHINO_ROOT", raising=False)
     monkeypatch.delenv("COMPASS_SUBTYPE_LABELS_PATH", raising=False)
-    nb = json.loads((ROOT / "COMPASS/notebooks/text_interpretability/post_landmark/11_LR_for_IHC.ipynb").read_text())
-    ns = {}
-    old_path = sys.path.copy()
-    try:
-        for cell in nb["cells"]:
-            if cell["cell_type"] == "code":
-                exec(compile("".join(cell["source"]), f"cell_{cell['id']}", "exec"), ns)
-    finally:
-        sys.path[:] = old_path
     out = data / "ihc_extraction" / "lr"
+    out.mkdir(parents=True)
+    (out / "lr_models.csv").write_text("stale\n")         # existing output: overwritten by default
+    (out / "ihc_nepc_timing.csv").write_text("stale\n")   # retired output: removed
+    (out / "unrelated.txt").write_text("keep\n")          # not a notebook output: untouched
+    nb = json.loads((ROOT / "COMPASS/notebooks/text_interpretability/post_landmark/11_LR_for_IHC.ipynb").read_text())
+    code = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+
+    def run(overwrite=None):
+        ns = {}
+        old_path = sys.path.copy()
+        try:
+            for i, src in enumerate(code):
+                if i == 0 and overwrite is not None:
+                    src = src.replace("OVERWRITE   = True", f"OVERWRITE   = {overwrite}")
+                exec(compile(src, f"cell_{i}", "exec"), ns)
+        finally:
+            sys.path[:] = old_path
+        return ns
+
+    ns = run()
+    assert ns["OVERWRITE"] is True
+    assert (out / "lr_models.csv").read_text() != "stale\n"
+    assert not (out / "ihc_nepc_timing.csv").exists()
+    assert (out / "unrelated.txt").read_text() == "keep\n"
+    with pytest.raises(FileExistsError, match="OVERWRITE"):
+        run(overwrite=False)
     assert (out / "lr_models.csv").exists()
     assert set(ns["models"]["outcome"]) == set(il.OUTCOMES)
     assert set(ns["lr_linkage"]["population"]) == set(il.OUTCOMES)
