@@ -26,7 +26,11 @@ def labels():
                "nepc_status": "nepc" if pid in (1, 2) else "non_nepc" if pid == 3 else None,
                "has_stated_nepc_dx": pid == 1 if pid != 4 else None,
                "stated_nepc_dx_date": day(200) if pid == 1 else None,
-               "stated_nepc_dx_date_precision": "day" if pid == 1 else None}
+               "stated_nepc_dx_date_precision": "day" if pid == 1 else None,
+               "nepc_date": day(200) if pid in (1, 2) else None,
+               # 2: AVPC at day 100 (future at landmark 0, prior at 180); 3: undated AVPC-adjacent.
+               "is_avpc": pid == 2 if pid != 4 else None, "avpc_date": day(100) if pid == 2 else None,
+               "is_avpc_adjacent": pid == 3 if pid != 4 else None, "avpc_adjacent_date": None}
         for t in ino.TIERS:
             row[f"nepc_{t}"] = t == tier if pid != 4 else None
             row[f"nepc_{t}_date"] = day(200) if t == tier else None
@@ -36,7 +40,7 @@ def labels():
 
 
 def inputs():
-    # 1 has a prior NE-positive specimen and a future NEPC-like one.
+    # 1 has a prior NE-positive specimen and a future NE-positive one.
     # 2 has negative then positive samples; 3 has equivocal testing;
     # 4 is unmatched; 5 has undated positive IHC; 6 has no label row.
     specs = [(1, "a", 0, "positive"), (1, "b", 150, "positive"),
@@ -59,7 +63,8 @@ def inputs():
     scores = pd.DataFrame([{"person_id": pid, "landmark_days": lm, "risk_score": pid / 10}
                            for lm in (0, 180) for pid in range(1, 8)])
     anchors = pd.Series(ANCHOR, index=range(1, 8))
-    frame = il.build_ihc_frame(scores, spec, (0, 180), anchors=anchors)
+    frame = il.build_ihc_frame(scores, spec, (0, 180), anchors=anchors,
+                               labels=il.load_label_events(labels()))
     return raw, lng, spec, scores, anchors, frame
 
 
@@ -126,8 +131,20 @@ def test_empty_lr_population_and_cohort_membership():
     _, lr = ino.build_linkage(frame, ino.enrich_specimens(spec, raw), ino.load_labels(labels()),
                               anchors, {"single": {1}, "empty": {999}})
     assert set(lr["person_id"]) == {1}
-    assert set(lr["population"]) == {"ihc_any", "ar_low"}  # NE prior and AR prior differ
-    assert set(lr.loc[lr["population"].eq("ar_low"), "landmark_days"]) == {0}
+    assert set(lr["population"]) == {"ihc_any", *il.LABEL_OUTCOMES}  # prior NE+ removes 1 from ne_pos only
+
+
+def test_label_outcomes_in_frame_and_linkage():
+    *_, frame = inputs()
+    f = frame.set_index(["landmark_days", "person_id"])
+    assert f.loc[0, "nepc_llm_future"].to_dict() == {1: 1, 2: 1, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0}
+    assert f.loc[0, "avpc_future"].to_dict() == {1: 0, 2: 1, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0}
+    assert f.loc[180, "prior_avpc"].to_dict() == {1: 0, 2: 1, 3: 0, 4: 0, 5: 0, 6: 0, 7: 0}
+    assert f.loc[0, "undated_avpc_or_adjacent"].to_dict() == {1: 0, 2: 0, 3: 1, 4: 0, 5: 0, 6: 0, 7: 0}
+    _, lr = linkage()
+    pop = lambda o, lm: set(lr.query("population == @o and landmark_days == @lm")["person_id"])  # noqa: E731
+    assert pop("avpc", 0) == set(range(1, 8)) and pop("avpc", 180) == set(range(1, 8)) - {2}
+    assert pop("avpc_or_adjacent", 0) == set(range(1, 8)) - {3}
 
 
 def test_notebook_runs_with_synthetic_inputs(tmp_path, monkeypatch):
