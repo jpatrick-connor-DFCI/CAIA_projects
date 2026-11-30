@@ -9,8 +9,10 @@ fit, in four unpenalized LRs:
                    all at-risk patients.
 * ``ne_pos``    -- a future sequenced specimen that is NE-positive (``NE_any_pos``: synaptophysin,
                    chromogranin, INSM1 or CD56 positive); at-risk patients without a prior NE-positive one.
-* ``nepc_like`` -- a future sequenced specimen that is NEPC-like (``NEPC_ihc``: NE-positive, AR axis
-                   negative, no AR-axis marker positive); same population as ``ne_pos``.
+* ``nepc_like`` -- a future sequenced specimen that is NE-positive OR strictly NEPC-like
+                   (``NE_any_pos | NEPC_ihc``); same population as ``ne_pos``. Strict NEPC-like
+                   is already a subset of NE-positive, so the two LR outcomes are equivalent.
+                   The specimen-level ``nepc_like`` audit flag remains the strict ``NEPC_ihc`` call.
 * ``ar_low``    -- a future sequenced specimen that is AR-axis low (``ARaxis_any_neg & ~ARaxis_any_pos``:
                    >=1 of AR, PSA, NKX3.1, PSAP, PSMA, prostein negative and none positive), whatever the NE
                    stains show; at-risk patients without a prior AR-low specimen.
@@ -22,8 +24,8 @@ pathology report (``path_matched``) can be events; unmatched ones are counted fo
 findings are used. The CSV flags are used as written (a discordant marker counts as neither positive nor
 negative, as in the original scripts).
 
-**Population.** Notebook 11 restricts the scored patients to the prostate OncoPanel cohort of the step-2
-output (``load_oncopanel_patients``: every ``MRN_INT`` in the specimen CSV, matched or not).
+**Population.** Notebook 11 uses all scored patients by default. ``ONCOPANEL_ONLY=True`` optionally restricts
+them to the prostate OncoPanel cohort (every ``MRN_INT`` in the specimen CSV, matched or not).
 
 **Timing.** A specimen is dated by its pathology ``specimen_date``: the earliest lesional-stain
 ``specimen_date`` in the long table for that ``UNIQUE_SAMPLE_ID``. "Future" = ADT + landmark < date <=
@@ -248,6 +250,9 @@ def build_ihc_frame(scores: pd.DataFrame, specimens: pd.DataFrame, landmarks, *,
     (NE-positive / AR-low specimen dated at or before ADT + landmark), plus attrition: ``unmatched_specimen_future`` (an unmatched sequenced
     specimen collected in the window) and ``undated_ihc_specimen`` (a stained specimen with no
     pathology date, never counted).
+
+    ``nepc_like_future`` is the union of specimen ``ne_pos`` and strict ``nepc_like``;
+    the strict specimen flag is preserved for auditing. Both NE outcomes exclude prior NE positivity.
     """
     validate_anchor_coverage(scores, anchors)
     s = add_days_from_adt(specimens, anchors)
@@ -268,7 +273,7 @@ def build_ihc_frame(scores: pd.DataFrame, specimens: pd.DataFrame, landmarks, *,
         flags = {
             "ihc_future": ids(fut[fut["ihc_any"]]),
             "ne_pos_future": ids(fut[fut["ne_pos"]]),
-            "nepc_like_future": ids(fut[fut["nepc_like"]]),
+            "nepc_like_future": ids(fut[fut["ne_pos"] | fut["nepc_like"]]),
             "ar_low_future": ids(fut[fut["ar_low"]]),
             "prior_ne_pos": ids(prior[prior["ne_pos"]]),
             "prior_ar_low": ids(prior[prior["ar_low"]]),

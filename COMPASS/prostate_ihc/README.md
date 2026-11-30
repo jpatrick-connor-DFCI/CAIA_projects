@@ -52,12 +52,14 @@ and `PROFILE_DATA/parquet/` (`CDM_SPEC_CON_ids`, `IDM_CARG_DIAGNOSIS`). Override
 `specimen_date`:
 - `ihc_any`: >=1 lesional row in the long CSV, so Ki-67-only workups count;
 - `ne_pos`: `NE_any_pos`;
-- `nepc_like`: `NEPC_ihc`;
+- `nepc_like`: `NE_any_pos | NEPC_ihc` (union LR outcome). Strict `NEPC_ihc` is a subset of
+  `NE_any_pos`, so this has the same events and population as `ne_pos`. The specimen audit retains
+  the strict `NEPC_ihc` flag;
 - `ar_low`: `ARaxis_any_neg & ~ARaxis_any_pos`, i.e. >=1 AR-axis marker negative and none positive, whatever the NE
   stains show. A prior AR-low specimen excludes the patient from this fit, as a prior NE-positive one does from the
   two NE fits.
 
-By default (`ONCOPANEL_ONLY = True`) the LR analyses only scored patients in the prostate OncoPanel cohort, i.e. the
+By default (`ONCOPANEL_ONLY = False`) the LR analyses all scored patients. Setting it to `True` restricts to the
 `MRN_INT`s of `oncopanel_prostate_specimen_ihc.csv`, matched to a report or not.
 
 The two modules are the original scripts, logic unchanged, wrapped in `run()` functions with configurable paths.

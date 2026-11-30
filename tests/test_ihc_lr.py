@@ -135,7 +135,8 @@ def test_flags_prior_ne_and_attrition():
     assert f["prior_ne_pos"].to_dict() == {1: 1, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
     assert f["ihc_future"].to_dict() == {1: 1, 2: 1, 3: 1, 4: 0, 5: 0, 6: 0}
     assert f["ne_pos_future"].to_dict() == {1: 1, 2: 1, 3: 1, 4: 0, 5: 0, 6: 0}
-    assert f["nepc_like_future"].to_dict() == {1: 1, 2: 1, 3: 0, 4: 0, 5: 0, 6: 0}
+    # The LR outcome is NE-positive OR strict NEPC-like; NE-positive-only patient 3 is included.
+    assert f["nepc_like_future"].to_dict() == {1: 1, 2: 1, 3: 1, 4: 0, 5: 0, 6: 0}
     assert f["unmatched_specimen_future"].to_dict() == {1: 0, 2: 0, 3: 0, 4: 1, 5: 0, 6: 0}
     assert f["undated_ihc_specimen"].to_dict() == {1: 0, 2: 0, 3: 0, 4: 0, 5: 1, 6: 0}
 

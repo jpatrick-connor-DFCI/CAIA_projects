@@ -203,7 +203,8 @@ def test_step2_csvs_feed_ihc_lr(inputs):
     anchors = pd.Series(pd.Timestamp("2020-01-01"), index=[1, 2, 4])
     frame = il.build_ihc_frame(scores, spec, [0], anchors=anchors).set_index("person_id")
     assert frame["ar_low_future"].to_dict() == {1: 1, 2: 0, 4: 0}
-    assert frame["nepc_like_future"].to_dict() == {1: 1, 2: 0, 4: 0}
+    # U2 is not strictly NEPC-like above, but its NE-positive IHC belongs to the union LR outcome.
+    assert frame["nepc_like_future"].to_dict() == {1: 1, 2: 1, 4: 0}
     assert frame["unmatched_specimen_future"].to_dict() == {1: 0, 2: 0, 4: 0}   # U4 collected 2019, before ADT
 
 
