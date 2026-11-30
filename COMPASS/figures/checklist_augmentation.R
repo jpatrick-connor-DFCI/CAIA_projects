@@ -164,7 +164,7 @@ run_checklist_augmentation_cell <- function(config, stage, script_dir,
     receipt <- file.path(cache,"rendered.rds")
     signature <- list(prepared=prepared$signature,output=absolute(output),dpi=dpi)
     previous <- if(file.exists(receipt)) readRDS(receipt) else NULL
-    for(name in names(prepared$plots)) for(format in c("pdf","svg")) {
+    for(name in names(prepared$plots)) for(format in "pdf") {
       plot <- prepared$plots[[name]]
       path <- file.path(output,paste0(name,".",format))
       complete <- figure_render_complete(path)
@@ -173,7 +173,7 @@ run_checklist_augmentation_cell <- function(config, stage, script_dir,
       if(!render_overwrite && identical(previous$signature,signature) && unchanged) next
       temporary <- tempfile(".augmentation-",tmpdir=output,fileext=paste0(".",format))
       ggplot2::ggsave(temporary,plot$plot,width=plot$width,height=plot$height,dpi=dpi,bg="white",
-        device=if(format=="pdf") figure_pdf_device else figure_svg_device,limitsize=FALSE)
+        device=figure_pdf_device,limitsize=FALSE)
       if(!file.rename(temporary,path)) stop("Could not publish ",path)
     }
     data_out <- file.path(output,"data")
@@ -188,7 +188,7 @@ run_checklist_augmentation_cell <- function(config, stage, script_dir,
       "Negative genes require assessability evidence. Candidate N+1/N+2-item scores remain investigational.",
       "Probabilities are net event risks. Competing-death CIF is labeled separately when available.",
       "NEPC is exploratory, with frozen scores and optional platinum-trained transfer only."),file.path(data_out,"methods.txt"))
-    files <- unlist(lapply(names(prepared$plots),function(name) file.path(output,paste0(name,c(".pdf",".svg")))))
+    files <- unlist(lapply(names(prepared$plots),function(name) file.path(output,paste0(name,".pdf"))))
     saveRDS(list(signature=signature,files=as.list(stats::setNames(unname(tools::md5sum(files)),basename(files)))),receipt)
     message("Augmentation figures: ",output)
   }

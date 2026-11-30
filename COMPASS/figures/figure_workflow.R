@@ -122,8 +122,7 @@ federated_output_path <- function(arm_root, stem, extension = "") {
 MANUSCRIPT_SECTIONS <- c(`01_cohort_overview` = "cohort", `02_llm_nepc_avpc` = "llm",
   `03_cohort_sensitivity_supplement` = "cohort_sensitivity",
   federated_03_univariable = "univariate_federated", federated_04_multivariable = "multivariate_federated",
-  federated_05_transfer_no_dfci = "transfer", federated_06_checklist_no_dfci = "transfer_checklists",
-  federated_06_checklist_guideline_no_dfci = "transfer_checklists")
+  federated_05_transfer_no_dfci = "transfer", federated_06_checklist_no_dfci = "transfer_checklists")
 manuscript_base_key <- function(key) sub("__.*$", "", key)
 manuscript_folder <- function(arm_root, key) {
   base <- manuscript_base_key(key)
@@ -423,17 +422,11 @@ manuscript_renders_plan <- function() {
       "federated_04_multivariable__full_features","federated_05_transfer_no_dfci__no_d"))
   grid <- vapply(seq_len(nrow(FEDERATED_CHECKLIST_GRID)),function(i) federated_checklist_grid_key(
     federated_checklist_cell(FEDERATED_CHECKLIST_GRID$landmark_days[i],FEDERATED_CHECKLIST_GRID$horizon_days[i])),character(1))
-  guideline <- vapply(seq_len(nrow(FEDERATED_CHECKLIST_GRID)),function(i) federated_guideline_grid_key(
-    federated_checklist_cell(FEDERATED_CHECKLIST_GRID$landmark_days[i],FEDERATED_CHECKLIST_GRID$horizon_days[i])),character(1))
-  extension <- vapply(FEDERATED_CHECKLIST_EXTENSION_LANDMARKS,federated_checklist_extension_key,character(1))
   plan <- rbind(
     data.frame(source=vapply(keys$main,manuscript,character(1)),
       target=file.path("main",paste0(c("02_llm_phenotyping","03_federated_lab_associations",
         "04_federated_predictions","05_federated_transfer_to_DFCI",
         "06_federated_checklist_transfer_to_DFCI"),".pdf"))),
-    # Alternative Figure 5 with the Cox hazard-ratio forest as panel b.
-    data.frame(source=manuscript("federated_05_transfer_no_dfci__cox_hr"),
-      target=file.path("main","alternative_05","05_federated_transfer_to_DFCI_cox_hr.pdf")),
     data.frame(source=file.path(FIGURE_SECTIONS[["multivariate_federated"]],"checklist_supplement__platinum.pdf"),
       target=file.path("supplement","S4_checklist_supplement_platinum.pdf")),
     data.frame(source=vapply(keys$supplement,manuscript,character(1)),
@@ -446,11 +439,7 @@ manuscript_renders_plan <- function() {
     data.frame(source=vapply(grid,manuscript,character(1)),
       target=file.path("supplement","federated_checklist_transfer",paste0(grid,".pdf"))),
     data.frame(source=file.path(FIGURE_SECTIONS[["cohort_sensitivity"]],"adt_vs_llm__platinum__all__incl.pdf"),
-      target=file.path("supplement","S2_llm_metastatic_vs_adt_intent.pdf")),
-    data.frame(source=vapply(guideline,manuscript,character(1)),
-      target=file.path("supplement",FEDERATED_GUIDELINE_SUPPLEMENT_DIR,paste0(guideline,".pdf"))),
-    data.frame(source=vapply(extension,manuscript,character(1)),
-      target=file.path("supplement",FEDERATED_CHECKLIST_EXTENSION_SUPPLEMENT_DIR,paste0(extension,".pdf"))))
+      target=file.path("supplement","S2_llm_metastatic_vs_adt_intent.pdf")))
   rownames(plan) <- NULL
   plan
 }
@@ -1340,6 +1329,10 @@ FEDERATED_TRANSFER_ENDPOINTS_SHORT <- c(platinum="Platinum",nepc_t1="NEPC (t1)",
 FEDERATED_TRANSFER_ENDPOINTS <- FEDERATED_TRANSFER_ENDPOINTS_SHORT
 FEDERATED_TRANSFER_ENDPOINTS[["platinum"]] <- "Platinum (training endpoint)"
 FEDERATED_TRANSFER_DEFAULT_ENDPOINTS <- setdiff(names(FEDERATED_TRANSFER_ENDPOINTS),"nepc")
+# Main Figures 5 and 6 show a subset: mean AUC(t) / checklist accuracy for these endpoints,
+# and KM curves, Cox HRs and 5-year probabilities for the narrower set.
+MANUSCRIPT_TRANSFER_AUC_ENDPOINTS <- c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc")
+MANUSCRIPT_TRANSFER_KM_ENDPOINTS <- c("platinum","nepc_t1_t2_t3","avpc")
 
 # Select the expected grid for new or historical exports; do not let missing
 # endpoint rows make an incomplete grid look complete.
@@ -2280,32 +2273,6 @@ FEDERATED_GUIDELINE_ITEMS_FILE <- "transfer_checklist_guideline_items.csv"
 FEDERATED_GUIDELINE_TABLES <- c(items="transfer_checklist_items_guideline_no_dfci",
   comparison="transfer_checklist_comparison_guideline_no_dfci",
   curves="transfer_checklist_km_curves_guideline_no_dfci",summary="transfer_checklist_km_summary_guideline_no_dfci")
-FEDERATED_GUIDELINE_SUPPLEMENT_DIR <- "generalized_federated_checklist_transfer"
-federated_guideline_grid_key <- function(f)
-  paste0("federated_06_checklist_guideline_no_dfci",sub("^_","__",federated_checklist_cell_suffix(f)))
-# Figure 6 v2 (panels c-e on the panel b population, sequencing clock) at the later landmarks, both horizons.
-FEDERATED_GUIDELINE_V2_GRID <- dplyr::filter(FEDERATED_CHECKLIST_GRID,landmark_days %in% c(180L))
-FEDERATED_GUIDELINE_V2_SUPPLEMENT_DIR <- "generalized_federated_checklist_transfer_v2"
-federated_guideline_v2_key <- function(f) paste0(federated_guideline_grid_key(f),"__v2")
-# Reviewer extension (Supplementary Figure 8): the transferred generalized checklist's flag as one item of internal
-# checklists with Gleason and/or TP53/RB1/PTEN items, learned on Dana-Farber platinum with 5-fold cross-fitting and
-# scored out of fold (04 writes
-# checklist_extension/ through federated_models/checklist_extension.py). One page per landmark, 5-year horizon.
-FEDERATED_CHECKLIST_EXTENSION_DIR <- "checklist_extension"
-FEDERATED_CHECKLIST_EXTENSION_FILES <- c(comparison="transfer_checklist_extension_comparison.csv",
-  rules="transfer_checklist_extension_rules.csv")
-FEDERATED_CHECKLIST_EXTENSION_TABLES <- c(comparison="transfer_checklist_extension_no_dfci",
-  rules="transfer_checklist_extension_rules_no_dfci")
-FEDERATED_CHECKLIST_EXTENSION_SUPPLEMENT_DIR <- "S8_checklist_extension"
-FEDERATED_CHECKLIST_EXTENSION_LANDMARKS <- c(0L,180L)
-FEDERATED_CHECKLIST_EXTENSION_RULES <- c(checklist="Labs checklist (transferred)",
-  gleason_ge8="Gleason ≥8",gleason="Internal: Gleason",tsg_any="≥1 TSG altered",tsg="Internal: TSG",
-  gleason_tsg="Internal: Gleason + TSG",checklist_gleason="Labs + Gleason",checklist_tsg="Labs + TSG",
-  checklist_gleason_tsg="Labs + Gleason + TSG")
-FEDERATED_CHECKLIST_EXTENSION_COHORTS <- c(gleason="Gleason available\n(ADT clock)",
-  somatic="Sequenced\n(sequencing clock)",combined="Sequenced with Gleason\n(sequencing clock)")
-federated_checklist_extension_key <- function(landmark)
-  paste0("federated_06_checklist_no_dfci__extension_lm",as.integer(landmark))
 
 load_federated_checklist_patients <- function(directory, file=FEDERATED_CHECKLIST_PATIENTS_FILE, optional=FALSE) {
   path <- file.path(directory,file)
@@ -2472,28 +2439,6 @@ write_federated_checklist_guideline_tables <- function(root, federated_path, dir
     write_federated_checklist_tables(root,federated_path,grid_directory,
       federated_checklist_cell(FEDERATED_CHECKLIST_GRID$landmark_days[i],FEDERATED_CHECKLIST_GRID$horizon_days[i]),
       grid=TRUE,guideline=TRUE)
-}
-
-# Copies the extension comparison and rules tables into the figure tables; absent in exports before the reviewer cell.
-write_federated_checklist_extension_tables <- function(root, directory) {
-  extension <- file.path(directory,FEDERATED_CHECKLIST_EXTENSION_DIR)
-  paths <- file.path(extension,FEDERATED_CHECKLIST_EXTENSION_FILES)
-  if(!all(file.exists(paths))) {
-    message("Skipping checklist extension tables: missing ",paste(paths[!file.exists(paths)],collapse=", "),
-      " (run the last cell of 04_federated_transfer.ipynb)")
-    return(invisible(NULL))
-  }
-  tables <- setNames(lapply(paths,readr::read_csv,show_col_types=FALSE),names(FEDERATED_CHECKLIST_EXTENSION_FILES))
-  required <- c("endpoint","cohort","landmark_days","horizon_days","rule","n_patients","n_events_horizon",
-    "auc","auc_lo","auc_hi","delta_auc_vs_checklist","delta_auc_lo","delta_auc_hi","note")
-  missing <- setdiff(required,names(tables$comparison))
-  if(length(missing)) stop(FEDERATED_CHECKLIST_EXTENSION_FILES[["comparison"]]," is missing ",paste(missing,collapse=", "))
-  unknown <- setdiff(c(tables$comparison$rule,tables$rules$rule),names(FEDERATED_CHECKLIST_EXTENSION_RULES))
-  if(length(unknown)) stop("Unknown checklist extension rule(s): ",paste(unique(unknown),collapse=", "))
-  unknown <- setdiff(tables$comparison$cohort,names(FEDERATED_CHECKLIST_EXTENSION_COHORTS))
-  if(length(unknown)) stop("Unknown checklist extension cohort(s): ",paste(unique(unknown),collapse=", "))
-  for(name in names(tables)) write_federated_transfer_table(root,tables[[name]],FEDERATED_CHECKLIST_EXTENSION_TABLES[[name]])
-  invisible(tables)
 }
 
 # Text lines of the Figure 6a card; `y` needs the panel height, so it is left to the caller.
@@ -2793,7 +2738,6 @@ render_federated_supplement <- function(data_root, fig_root, federated_path,
       write_federated_checklist_tables(root, federated_path, transfer_no_dfci_dir)
       write_federated_checklist_grid_tables(root, federated_path, transfer_no_dfci_dir)
       write_federated_checklist_guideline_tables(root, federated_path, transfer_no_dfci_dir)
-      write_federated_checklist_extension_tables(root, transfer_no_dfci_dir)
     }
   }
   invisible(d)
@@ -2911,43 +2855,24 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
   caption
 }
 
-# Main Figure 5: the 20% XGBoost caption with probability panels for all three endpoints (e-g).
-manuscript_transfer_all_endpoints_caption <- function()
-  # fixed=TRUE: the pattern is literal (an escaped regex here would never match).
-  gsub("(e) Probability of platinum treatment within 5 years",
-    "(e-g) Probability of platinum treatment, AVPC, and NEPC, respectively, within 5 years",
-    gsub("platinum-free probability", "endpoint-free probability",
-      gsub("among sequenced patients in e;", "among sequenced patients in e-g;",
-        gsub("all groups in e use", "all groups in e-g use",
-          gsub("For e,", "For e-g,", manuscript_transfer_xgboost_caption(20L), fixed=TRUE), fixed=TRUE), fixed=TRUE), fixed=TRUE),
-    fixed=TRUE)
-
-# Alternative Figure 5: main Figure 5 with the Cox hazard-ratio forest as panel b,
-# displayed below the c-e KM row; the probability panels are f-h. Every relabel must
-# match exactly once, so an edit to the main caption fails here instead of
-# silently leaving stale letters.
-manuscript_transfer_cox_hr_caption <- function() {
-  caption <- manuscript_transfer_all_endpoints_caption()
-  relabel <- c(
-    "with time-to-event risk separation"="with Cox hazard ratios, time-to-event risk separation",
-    "(b-d) Kaplan-Meier platinum-free (b), AVPC-free (c), and NEPC-free (d) survival"=paste0(
-      "(b) Hazard ratios from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, AVPC, and NEPC from the 0- and 180-day landmarks, using three analysis sets within each endpoint: the transferred XGBoost score per standard deviation in the full scored ADT cohort, with the matching landmark model and laboratory values before that ADT landmark; Gleason score per 1-point increase in the full cohort with a valid Gleason score available before that ADT landmark; and the number of altered TSGs (TP53, RB1, and PTEN; 0–3), per additional altered gene, in the sequenced cohort with known status for all three genes, with follow-up from the sequencing report date plus the landmark. Each predictor is fit in a separate univariable model; points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale, the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval), the two-sided Wald P value, and patients/events. ",
-      "(c-e) Kaplan-Meier platinum-free (c), AVPC-free (d), and NEPC-free (e) survival"),
-    "(e-g) Probability of"="(f-h) Probability of",
-    "among sequenced patients in e-g;"="among sequenced patients in f-h;",
-    "they are not federated training cutoffs."=paste("they are not federated training cutoffs.",
-      "For b, the continuous score was standardized among the full scored ADT cohort at risk for each endpoint at each landmark; the score analysis includes the middle three quintiles. Neither the score nor Gleason analysis requires sequencing, and missing Gleason does not exclude patients from the score or gene analyses. The HR row is displayed below panels c-e."),
-    "Panels b-d use the ADT-initiation clock; all groups in e-g use the sequencing-date clock from day 180."=paste(
-      "Panels c-e use the ADT-initiation clock; in panel b, score and Gleason use ADT landmarks and TSG count uses sequencing landmarks,",
-      "and all groups in f-h use the sequencing-date clock from day 180."),
-    "For e-g,"="For f-h,",
-    "the 0-day landmark,"="the 0-day landmark for panels c-h,")
-  for(old in names(relabel)) {
-    hits <- lengths(regmatches(caption,gregexpr(old,caption,fixed=TRUE)))
-    if(hits!=1L) stop("Cox HR Figure 5 caption: expected one '",old,"' in the main caption, found ",hits)
-    caption <- sub(old,relabel[[old]],caption,fixed=TRUE)
-  }
-  caption
+# Main Figure 5: mean AUC(t) for MANUSCRIPT_TRANSFER_AUC_ENDPOINTS (a); Cox HRs (b), KM curves (c-e)
+# and 5-year probabilities (f-h) for MANUSCRIPT_TRANSFER_KM_ENDPOINTS. The HR row is drawn below c-e.
+manuscript_transfer_main_caption <- function() {
+  settings <- manuscript_transfer_settings()
+  paste(c(
+    "Federated Figure 5. External validation at Dana-Farber of a federated XGBoost platinum model trained without Dana-Farber, with Cox hazard ratios, time-to-event risk separation and 5-year event probability by the transferred score, Gleason score, and tumor suppressor gene status.",
+    paste0("An XGBoost survival model trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data was applied unchanged to the Dana-Farber ADT cohort and evaluated against local endpoints: platinum treatment (the training endpoint), neuroendocrine prostate cancer (NEPC) at three nested evidence tiers (t1; t1–t2; t1–t3), and aggressive-variant prostate cancer (AVPC). ",
+      "(a) Mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), of the full laboratory model at ",paste(settings$landmarks,collapse=" and ")," days after ADT initiation for platinum, NEPC (t1), NEPC (t1–t2), NEPC (t1–t3), and AVPC. Bars show AUC(t) at each landmark; error bars denote 95% bootstrap confidence intervals over patients, dotted lines mark 0.5, and column strips give the day-",min(settings$landmarks)," patients and events for each endpoint. ",
+      "(b) Hazard ratios from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, NEPC (t1–t3), and AVPC from the ",paste(settings$landmarks,collapse="- and "),"-day landmarks, using three analysis sets within each endpoint: the transferred XGBoost score per standard deviation in the full scored ADT cohort, with the matching landmark model and laboratory values before that ADT landmark; Gleason score per 1-point increase in the full cohort with a valid Gleason score available before that ADT landmark; and the number of altered TSGs (TP53, RB1, and PTEN; 0–3), per additional altered gene, in the sequenced cohort with known status for all three genes, with follow-up from the sequencing report date plus the landmark. Each predictor is fit in a separate univariable model; points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale, the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval), the two-sided Wald P value, and patients/events. ",
+      "(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival from the 180-day landmark after ADT initiation comparing the top and bottom 20% of the transferred XGBoost score; the middle 60% is omitted, shading denotes pointwise 95% confidence intervals, P values are from log-rank tests, and the vertical axes are truncated below 1. ",
+      "(f-h) Probability of platinum treatment (f), NEPC (t1–t3) (g), and AVPC (h) within 5 years (1 minus the Kaplan-Meier endpoint-free probability, with 95% confidence intervals) from 180 days after the sequencing date in sequenced patients, by the first (Q1) and fifth (Q5) quintiles of the transferred XGBoost score, Gleason score (≤7 vs. ≥8), and tumor suppressor gene (TSG) status (WT, no alteration, vs. ≥1 MT, any mutation, deletion, amplification, or structural variant in TP53, RB1, or PTEN). Groups without an estimable probability or patients are labeled accordingly."),
+    paste0("No Dana-Farber patient contributed to federated model training, so every endpoint, including platinum, is out of sample. Mean AUC(t) is the inverse-probability-of-censoring-weighted cumulative/dynamic AUC averaged over 1, 2, 3, and 5 years after the landmark, with censoring estimated in the evaluated Dana-Farber patients; horizons without an observed event or later follow-up were omitted. ",
+      "Score groups use cutpoints computed among the Dana-Farber patients at risk for each endpoint at the landmark, and among sequenced patients in f-h; they are not federated training cutoffs. ",
+      "For b, the continuous score was standardized among the full scored ADT cohort at risk for each endpoint at each landmark; the score analysis includes the middle three quintiles. Neither the score nor Gleason analysis requires sequencing, and missing Gleason does not exclude patients from the score or gene analyses. The HR row is displayed below panels c-e. ",
+      "Panels c-e use the ADT-initiation clock; in panel b, score and Gleason use ADT landmarks and TSG count uses sequencing landmarks, and all groups in f-h use the sequencing-date clock from day 180. ",
+      "For f-h, the transferred model was rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation, Gleason scores were used only if available before the landmark, and competing risks were not modeled. ",
+      "ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve.")),
+    collapse="\n\n")
 }
 
 # Supplementary Figure 9: the Cox hazard ratios of the five comparison cohorts.
@@ -2992,15 +2917,6 @@ manuscript_guideline_caption <- function(f=FEDERATED_CHECKLIST_FIGURE) {
       "and the M-of-N rule are those of the exact checklist. "),caption,fixed=TRUE)
 }
 
-# Figure 6 v2: panels c-e drawn in panel b's population on the sequencing clock.
-manuscript_checklist_seq_km_caption <- function(caption) {
-  caption <- sub("survival at Dana-Farber from the (\\d+)-day landmark after ADT initiation by checklist status;",
-    "survival at Dana-Farber from the \\1-day landmark after the sequencing date by checklist status, in the same sequenced patients with a Gleason score as panel b;",
-    caption)
-  caption <- sub("Panels c-e use the ADT-initiation clock. ","",caption,fixed=TRUE)
-  sub("For b, the checklist was rescored","For b-e, the checklist was rescored",caption,fixed=TRUE)
-}
-
 manuscript_checklist_caption_text <- function() paste(c(
   "Federated Figure 6. A federated 1-year platinum checklist from 180 days after ADT initiation, trained without Dana-Farber and validated at Dana-Farber.",
   paste0("(a) Items and threshold of a unit-weight M-of-N predictive checklist (feature-set refit: missingness indicators and observation counts adjusted the fit but cannot be items) trained for 1-year platinum treatment from the 180-day landmark on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data; patients are checklist positive when at least M of the N items are checked. ",
@@ -3031,16 +2947,6 @@ manuscript_captions <- function() {
     FEDERATED_CHECKLIST_GRID$landmark_days[i],FEDERATED_CHECKLIST_GRID$horizon_days[i]))
   grid_captions <- setNames(vapply(cells,manuscript_checklist_caption,character(1)),
     vapply(cells,federated_checklist_grid_key,character(1)))
-  guideline_captions <- setNames(vapply(cells,manuscript_guideline_caption,character(1)),
-    vapply(cells,federated_guideline_grid_key,character(1)))
-  v2_cells <- lapply(seq_len(nrow(FEDERATED_GUIDELINE_V2_GRID)),function(i) federated_checklist_cell(
-    FEDERATED_GUIDELINE_V2_GRID$landmark_days[i],FEDERATED_GUIDELINE_V2_GRID$horizon_days[i]))
-  v2_captions <- setNames(vapply(v2_cells,function(f) manuscript_checklist_seq_km_caption(
-      sub("^Generalized federated checklist transfer supplement\\.","Generalized federated checklist transfer supplement (v2).",
-        manuscript_guideline_caption(f))),character(1)),
-    vapply(v2_cells,federated_guideline_v2_key,character(1)))
-  extension_captions <- setNames(vapply(FEDERATED_CHECKLIST_EXTENSION_LANDMARKS,manuscript_checklist_extension_caption,
-    character(1)),vapply(FEDERATED_CHECKLIST_EXTENSION_LANDMARKS,federated_checklist_extension_key,character(1)))
   c(
     `01_cohort_overview`=caption(
       "Figure 1. Cohort assembly, follow-up, and platinum treatment after androgen-deprivation therapy.",
@@ -3064,49 +2970,35 @@ manuscript_captions <- function() {
       "Federated Figure 4 supplement. Federated model performance and the strongest feature values.",
       "(a) Held-out mean AUC(t) for the full models and both age-only baselines at each landmark. (b) Up to 20 Elastic-Net coefficients per landmark, ranked by absolute value. (c) Up to 20 XGBoost split gains per landmark. Panels b and c are chosen from all supplied features, including age, body height, observation counts, missingness indicators and zero-valued features when present. Colors identify feature categories.",
       "Models pool four sites. Coefficients are signed log hazard ratios; gains measure split improvement and do not encode direction. Identifier features, if present, are retained for audit; consult the accompanying data legend."),
-    federated_05_transfer_no_dfci__top_bottom_20_all_endpoints=manuscript_transfer_all_endpoints_caption(),
-    federated_05_transfer_no_dfci__cox_hr=manuscript_transfer_cox_hr_caption(),
+    federated_05_transfer_no_dfci__top_bottom_20_all_endpoints=manuscript_transfer_main_caption(),
     federated_05_transfer_no_dfci__cox_hr_cohorts=manuscript_transfer_cox_hr_cohorts_caption(),
     federated_05_transfer_no_dfci__no_d=manuscript_transfer_caption(no_d=TRUE,km_panels=FALSE),
-    federated_06_checklist_no_dfci=sub("^Generalized federated checklist transfer supplement\\.","Federated Figure 6.",
-      manuscript_guideline_caption(federated_checklist_cell(0L,1825L))),
-    federated_06_checklist_no_dfci__v2=manuscript_checklist_seq_km_caption(
-      sub("^Generalized federated checklist transfer supplement\\.","Federated Figure 6 (v2).",
-        manuscript_guideline_caption(federated_checklist_cell(0L,1825L)))),
+    federated_06_checklist_no_dfci=manuscript_figure6_caption(),
     federated_06_checklist_no_dfci__full_transfer=caption(
       "Supplementary Figure 7. Full-cohort checklist transfer accuracy.",
       "Paired bars compare generalized checklists with rounded thresholds and direct-transfer checklists with original thresholds in the full Dana-Farber ADT cohort, without a sequencing or Gleason-score restriction. Rows show platinum treatment, AVPC and NEPC; columns show the 1-year and 5-year prediction horizons. Landmarks are measured from ADT initiation.",
       "Bars show horizon-specific inverse-probability-of-censoring-weighted AUC, equal to balanced accuracy for a binary rule; error bars denote 95% patient-bootstrap confidence intervals. The dotted line marks 0.5."),
-    grid_captions,
-    guideline_captions,
-    v2_captions,
-    extension_captions
+    grid_captions
   )
 }
 
-manuscript_checklist_extension_caption <- function(landmark) paste(c(
-  sprintf("Supplementary Figure 8 (landmark +%d days). Transferred lab checklist combined with Gleason score and tumor-suppressor status.",
-    as.integer(landmark)),
-  paste("The generalized checklist trained without Dana-Farber (rounded thresholds) was applied exactly as transferred,",
-    "with its items and threshold frozen, giving a yes/no lab checklist result; it was not re-tuned on Dana-Farber data.",
-    "New internal checklists were then learned on Dana-Farber platinum treatment. Their candidate unit-weight items were",
-    "the lab checklist result (always included in the 'Labs + …' checklists), one Gleason item (Gleason score ≥ 7, 8 or",
-    "9) and tumor-suppressor (TSG) items (TP53, RB1 and PTEN altered as separate items, or any of the three as one",
-    "item). The items and M-of-N threshold minimized class-balanced inverse-probability-of-censoring-weighted error at",
-    "the landmark and horizon, using 5-fold patient-level cross-fitting: each patient was scored by a checklist learned",
-    "without them. Columns show the cohorts: patients with a Gleason score before the landmark (ADT clock; Gleason",
-    "items), sequenced patients (sequencing-report clock; TSG items) and sequenced patients with a Gleason score",
-    "(sequencing-report clock; both, the Figure 6b population). Rows show platinum treatment (the training endpoint,",
-    "still scored out of fold), AVPC and NEPC. 'Labs checklist (transferred)' is the rule of Figure 6; 'Internal'",
-    "checklists use Gleason and/or TSG items without the lab checklist."),
-  paste("Points show horizon-specific inverse-probability-of-censoring-weighted AUC, equal to balanced accuracy for a",
-    "binary rule, for the 5-year checklists; bars denote 95% patient-bootstrap confidence intervals. Filled",
-    "points mark rules whose paired bootstrap 95% interval for the difference from the transferred lab checklist",
-    "excludes 0. Intervals condition on the out-of-fold checklists and do not include the variability of re-learning",
-    "them. All rules within a cohort, endpoint and horizon are compared in the same patients; estimates with fewer than",
-    "5 events by the horizon are not shown. Per-fold and full-cohort checklists (items and threshold) are reported in",
-    "transfer_checklist_extension_rules_no_dfci.csv. The dotted line marks 0.5. ADT, androgen-deprivation therapy;",
-    "AVPC, aggressive-variant prostate cancer; NEPC, neuroendocrine prostate cancer.")),collapse="\n\n")
+# Main Figure 6: the generalized 0-day, 5-year checklist with the main Figure 5 endpoint subsets
+# (accuracy for MANUSCRIPT_TRANSFER_AUC_ENDPOINTS, KM for MANUSCRIPT_TRANSFER_KM_ENDPOINTS).
+manuscript_figure6_caption <- function() {
+  caption <- sub("^Generalized federated checklist transfer supplement\\.","Federated Figure 6.",
+    manuscript_guideline_caption(federated_checklist_cell(0L,1825L)))
+  relabel <- c(
+    "for platinum treatment, aggressive-variant prostate cancer (AVPC), and neuroendocrine prostate cancer (NEPC) within"=
+      "for platinum treatment, neuroendocrine prostate cancer (NEPC) at three nested evidence tiers (t1; t1–t2; t1–t3), and aggressive-variant prostate cancer (AVPC) within",
+    "(c-e) Kaplan-Meier platinum-free (c), AVPC-free (d), and NEPC-free (e) survival"=
+      "(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival")
+  for(old in names(relabel)) {
+    hits <- lengths(regmatches(caption,gregexpr(old,caption,fixed=TRUE)))
+    if(hits!=1L) stop("Figure 6 caption: expected one '",old,"' in the checklist caption, found ",hits)
+    caption <- sub(old,relabel[[old]],caption,fixed=TRUE)
+  }
+  caption
+}
 
 # Captions go to captions/ inside each figure's manuscript folder under the arm root.
 manuscript_write_captions <- function(root,keys=names(manuscript_captions()),capture=NULL) {
@@ -3121,8 +3013,6 @@ manuscript_write_captions <- function(root,keys=names(manuscript_captions()),cap
     # The cohort sensitivity supplement shares Figure 3's number in its own folder.
     # Other variants keep their existing numbered captions.
     name <- if(key=="03_cohort_sensitivity_supplement") "figure3_supplement" else
-      if(startsWith(key,"federated_06_checklist_guideline_no_dfci__"))
-        paste0("federated_figure6_guideline_",sub("^.*?__","",key,perl=TRUE)) else
       paste0(if(startsWith(key,"federated_")) "federated_figure" else "figure",
         as.integer(sub("^(federated_)?0*([0-9]+)_.*$","\\2",key)),
         if(grepl("__",key,fixed=TRUE)) paste0("_",sub("^.*?__","",key,perl=TRUE)))
@@ -3547,7 +3437,14 @@ manuscript_transfer_panel_rows <- function(indices) {
 manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
     include=names(FEDERATED_TRANSFER_CLINICAL),key="federated_05_transfer_no_dfci",
     settings=manuscript_transfer_settings(),model_families=NULL,probability=FALSE, extreme_percent=10L,
-    probability_endpoints=FALSE,probability_tertile=FALSE,cox_hr=NULL) {
+    probability_endpoints=FALSE,probability_tertile=FALSE,cox_hr=NULL,
+    endpoints=NULL,km_endpoints=NULL) {
+  # endpoints limits panel a (and the clinical panels); km_endpoints limits the HR, KM and probability panels.
+  if(!is.null(endpoints)) {
+    metrics <- filter(metrics,endpoint %in% endpoints)
+    if(!is.null(clinical)) clinical <- filter(clinical,endpoint %in% endpoints)
+  }
+  if(!is.null(km_endpoints) && !is.null(cox_hr)) cox_hr <- filter(cox_hr,endpoint %in% km_endpoints)
   metrics <- filter(metrics,landmark_days %in% settings$landmarks)
   if (!is.null(model_families)) metrics <- filter(metrics,model_family %in% model_families)
   if (!is.null(clinical)) clinical <- filter(clinical,landmark_days %in% settings$landmarks)
@@ -3625,7 +3522,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
     rep("hr",n_hr),rep("clinical",n-1L-n_hr))]
   extra <- if(is.null(km)) NULL else manuscript_federated_transfer_km(km,first=n+1L,
     probability=probability,extreme_percent=extreme_percent,probability_endpoints=probability_endpoints,
-    probability_tertile=probability_tertile)
+    probability_tertile=probability_tertile,endpoints=km_endpoints)
   if(!is.null(km) && !length(extra$plots)) message("Federated Figure 5: no KM panels estimable; omitting them")
   k <- length(extra$km)
   km_rows <- manuscript_transfer_panel_rows(n+seq_len(k))
@@ -3684,8 +3581,10 @@ manuscript_transfer_km_panel <- function(p, endpoint, landmark) {
 # alteration. Panels that are not estimable are dropped.
 manuscript_federated_transfer_km <- function(km, first=1L, figure=FEDERATED_TRANSFER_KM_FIGURE,
                                               probability=FALSE, extreme_percent=10L, probability_endpoints=FALSE,
-                                              probability_tertile=FALSE) {
+                                              probability_tertile=FALSE, endpoints=NULL) {
   stopifnot(extreme_percent %in% c(10L, 20L))
+  shown <- names(FEDERATED_TRANSFER_ENDPOINTS)
+  if(!is.null(endpoints)) shown <- intersect(shown,endpoints)
   view <- if(extreme_percent == 20L) "score" else "score_decile"
   stratifier <- if(extreme_percent == 20L) "score_extreme" else "score_decile"
   family <- figure$model_family; landmark <- figure$landmark_days
@@ -3705,7 +3604,7 @@ manuscript_federated_transfer_km <- function(km, first=1L, figure=FEDERATED_TRAN
       sprintf("; log-rank P = %.2g",d$logrank_p[[1]]))
   }
   short <- FEDERATED_TRANSFER_ENDPOINTS_SHORT
-  for(endpoint in names(FEDERATED_TRANSFER_ENDPOINTS)) {
+  for(endpoint in shown) {
     p <- manuscript_transfer_km_panel(plot_federated_transfer_km(km,view,endpoint,family,landmark,title=NULL),
       endpoint,landmark)
     add(p,paste0(short[[endpoint]],": score extremes"),paste0(
@@ -3717,7 +3616,7 @@ manuscript_federated_transfer_km <- function(km, first=1L, figure=FEDERATED_TRAN
   n_km <- length(plots)
   if(probability_endpoints) {
     # Only endpoints with KM rows for this family and landmark; others would be "No data" panels.
-    shown_endpoints <- intersect(names(FEDERATED_TRANSFER_ENDPOINTS),unique(c(
+    shown_endpoints <- intersect(shown,unique(c(
       federated_transfer_km_pick(km$summary,NULL,family,landmark)$endpoint,
       federated_transfer_km_pick(km$gradient,NULL,family,landmark)$endpoint)))
     for(endpoint in shown_endpoints) {
@@ -3805,60 +3704,13 @@ manuscript_full_checklist_transfer <- function(direct, generalized) {
       "direct-transfer checklists use the original thresholds. Landmarks are measured from ADT initiation."))
 }
 
-# Supplementary Figure 8: 5-year out-of-fold AUC of transferred and internal checklists.
-# Rows are endpoints and columns are cohorts; filled points mark a paired 95% CI for the
-# gain over the transferred labs checklist that excludes 0.
-manuscript_checklist_extension <- function(comparison, landmark) {
-  required <- c("endpoint","cohort","landmark_days","horizon_days","rule","auc","auc_lo","auc_hi",
-    "delta_auc_lo","delta_auc_hi")
-  if(!all(required %in% names(comparison))) stop("Checklist extension comparison is missing required columns")
-  d <- dplyr::filter(comparison,landmark_days==landmark,endpoint %in% names(FEDERATED_TRANSFER_ENDPOINTS),
-    cohort %in% names(FEDERATED_CHECKLIST_EXTENSION_COHORTS),horizon_days == 1825L,
-    rule %in% setdiff(names(FEDERATED_CHECKLIST_EXTENSION_RULES), c("gleason_ge8", "tsg_any")))
-  if(!nrow(d)) {
-    message("Skipping checklist extension landmark ",landmark,": no rows")
-    return(NULL)
-  }
-  if(anyDuplicated(d[c("endpoint","cohort","horizon_days","rule")]))
-    stop("Duplicate checklist extension estimates at landmark ",landmark)
-  dropped <- sum(!is.finite(d$auc))
-  if(dropped) message("Checklist extension landmark ",landmark,": ",dropped,
-    " underpowered or inestimable rule estimates not drawn")
-  d <- dplyr::filter(d,is.finite(auc))
-  if(!nrow(d)) return(NULL)
-  d$endpoint <- factor(d$endpoint,levels=names(FEDERATED_TRANSFER_ENDPOINTS),labels=unname(FEDERATED_TRANSFER_ENDPOINTS))
-  d$cohort <- factor(d$cohort,levels=names(FEDERATED_CHECKLIST_EXTENSION_COHORTS),
-    labels=unname(FEDERATED_CHECKLIST_EXTENSION_COHORTS))
-  d$rule_label <- factor(FEDERATED_CHECKLIST_EXTENSION_RULES[d$rule],levels=unname(FEDERATED_CHECKLIST_EXTENSION_RULES))
-  d$gain <- factor(ifelse(d$rule!="checklist" & is.finite(d$delta_auc_lo) &
-      (d$delta_auc_lo>0 | d$delta_auc_hi<0),"CI excludes 0","CI includes 0"),levels=c("CI excludes 0","CI includes 0"))
-  p <- ggplot2::ggplot(d,ggplot2::aes(x=rule_label,y=auc,shape=gain)) +
-    ggplot2::geom_hline(yintercept=.5,linetype="dotted",color="grey65") +
-    ggplot2::geom_linerange(ggplot2::aes(ymin=auc_lo,ymax=auc_hi),color="#7852A1",linewidth=.5,na.rm=TRUE) +
-    ggplot2::geom_point(color="#7852A1",size=1.9,fill="white",stroke=.7) +
-    ggplot2::facet_grid(endpoint~cohort,scales="free_x",space="free_x") +
-    ggplot2::scale_shape_manual(values=c("CI excludes 0"=16,"CI includes 0"=21),drop=FALSE) +
-    ggplot2::scale_y_continuous(breaks=seq(0,1,.25)) +
-    ggplot2::coord_cartesian(ylim=c(.25,1)) +
-    ggplot2::labs(x=NULL,y="5-year AUC (out of fold)",
-      shape="ΔAUC vs labs checklist",subtitle=paste0("Landmark +",landmark," days after ADT initiation")) +
-    ggplot2::theme_classic(base_size=10) +
-    ggplot2::theme(legend.position="top",strip.background=ggplot2::element_blank(),
-      strip.text=ggplot2::element_text(face="bold"),panel.spacing=grid::unit(.8,"lines"),
-      axis.text.x=ggplot2::element_text(angle=40,hjust=1))
-  list(plot=p,spec=list(key=federated_checklist_extension_key(landmark),width=11,
-    height=max(8,2*length(unique(d$endpoint))+2)),data=d,
-    legend=paste("Transferred no-Dana-Farber generalized checklist result (frozen, not re-tuned) used as one item of",
-      "internal checklists with Gleason and/or TP53/RB1/PTEN items, learned on Dana-Farber platinum (5-fold",
-      "cross-fitting) and scored out of fold. Points show 5-year inverse-probability-of-censoring-weighted",
-      "AUC (balanced accuracy for a yes/no rule) with 95% patient-bootstrap intervals that condition on the",
-      "out-of-fold checklists; filled points mark a paired ΔAUC versus the transferred lab checklist whose interval",
-      "excludes 0. Estimates with fewer than 5 events by the horizon are not drawn."))
-}
-
 manuscript_federated_checklist <- function(tables,key="federated_06_checklist_no_dfci",f=FEDERATED_CHECKLIST_FIGURE,
-                                           guideline=FALSE,km_view="checklist") {
+                                           guideline=FALSE,km_view="checklist",endpoints=NULL,km_endpoints=NULL) {
   seq_clock <- identical(FEDERATED_TRANSFER_KM_VIEWS[[km_view]]$clock,"sequencing")
+  # endpoints limits the accuracy panel; km_endpoints limits the KM panels.
+  if(!is.null(endpoints)) tables$comparison <- filter(tables$comparison,endpoint %in% endpoints)
+  km_shown <- names(FEDERATED_TRANSFER_ENDPOINTS)
+  if(!is.null(km_endpoints)) km_shown <- intersect(km_shown,km_endpoints)
   landmark <- as.integer(f$landmark_days)
   if(guideline && is.null(tables$metrics)) tables$metrics <- tibble::tibble(model=character())
   lines <- federated_checklist_card_lines(tables$items,tables$metrics,f)
@@ -3891,7 +3743,7 @@ manuscript_federated_checklist <- function(tables,key="federated_06_checklist_no
         FEDERATED_CHECKLIST_RULES[rows$rule],scales::comma(rows$n_positive),rows$auc,rows$auc_lo,rows$auc_hi),
         if_else(rows$rule==FEDERATED_CHECKLIST_RULE,"",sprintf(", %+.2f (%.2f to %.2f)",
           rows$delta_auc_vs_checklist,rows$delta_auc_lo,rows$delta_auc_hi)),collapse="; "),"."))
-  for(endpoint in names(FEDERATED_TRANSFER_ENDPOINTS)) {
+  for(endpoint in km_shown) {
     p <- manuscript_transfer_km_panel(plot_federated_transfer_km(tables,km_view,endpoint,f$model_family,landmark,title=NULL),
       endpoint,landmark)
     if(is.null(p)) next
@@ -4079,20 +3931,18 @@ manuscript_build <- function(items,tables,root) {
     km <- lapply(FEDERATED_TRANSFER_KM_TABLES,function(stem) read(paste0("^",stem,"__platinum[.]csv$")))
     km <- if(all(!vapply(km,is.null,logical(1)))) km else NULL
     clinical <- read("^transfer_clinical_comparison_no_dfci__platinum[.]csv$")
-    # XGBoost main figure, and the fuller clinical comparison without the
-    # sequenced-with-Gleason panel (d).
-    if (!is.null(km)) result[["federated_05__top_bottom_20_all_endpoints"]] <- manuscript_federated_transfer_no_dfci(
-      transfer,NULL,km,include=character(),key="federated_05_transfer_no_dfci__top_bottom_20_all_endpoints",
-      model_families="xgboost_cox",probability=TRUE,extreme_percent=20L,probability_endpoints=TRUE,probability_tertile=FALSE)
-    # Alternative main figure: the same panels with the Cox hazard-ratio forest inserted as b.
+    # XGBoost main figure: mean AUC(t) for MANUSCRIPT_TRANSFER_AUC_ENDPOINTS; Cox HR (b), KM and
+    # 5-year probability panels for MANUSCRIPT_TRANSFER_KM_ENDPOINTS.
     cox_hr <- read(paste0("^",FEDERATED_TRANSFER_COX_HR_TABLE,"__platinum[.]csv$"))
-    if (!is.null(km) && !is.null(cox_hr) && nrow(cox_hr))
-      result[["federated_05__cox_hr"]] <- manuscript_federated_transfer_no_dfci(
-        transfer,NULL,km,include=character(),key="federated_05_transfer_no_dfci__cox_hr",
+    if (!is.null(km)) {
+      if (is.null(cox_hr) || !nrow(cox_hr)) message("Federated Figure 5: missing captured ",
+        FEDERATED_TRANSFER_COX_HR_TABLE,"; omitting the Cox HR panel")
+      result[["federated_05__top_bottom_20_all_endpoints"]] <- manuscript_federated_transfer_no_dfci(
+        transfer,NULL,km,include=character(),key="federated_05_transfer_no_dfci__top_bottom_20_all_endpoints",
         model_families="xgboost_cox",probability=TRUE,extreme_percent=20L,probability_endpoints=TRUE,
-        probability_tertile=FALSE,cox_hr=cox_hr)
-    else if (!is.null(km)) message("Skipping alternative federated Figure 5 (Cox HR): missing captured ",
-      FEDERATED_TRANSFER_COX_HR_TABLE)
+        probability_tertile=FALSE,cox_hr=if(is.null(cox_hr) || !nrow(cox_hr)) NULL else cox_hr,
+        endpoints=MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,km_endpoints=MANUSCRIPT_TRANSFER_KM_ENDPOINTS)
+    }
     # Supplement: the Cox hazard ratios in every landmark cohort.
     hr_cohorts <- manuscript_federated_transfer_cox_hr_cohorts(cox_hr)
     if (!is.null(hr_cohorts)) result[["federated_05__cox_hr_cohorts"]] <- hr_cohorts
@@ -4105,7 +3955,8 @@ manuscript_build <- function(items,tables,root) {
     if(all(!vapply(checklist,is.null,logical(1)))) {
       # Optional full-cohort accuracy table (absent in older exports: three-panel layout).
       checklist$full <- read(paste0("^",FEDERATED_CHECKLIST_FULL_STEM,"__platinum[.]csv$"))
-      result[["federated_06"]] <- manuscript_federated_checklist(checklist)
+      result[["federated_06"]] <- manuscript_federated_checklist(checklist,
+        endpoints=MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,km_endpoints=MANUSCRIPT_TRANSFER_KM_ENDPOINTS)
     }
     else message("Skipping federated manuscript Figure 6: missing checklist tables")
     full_direct <- list(); full_generalized <- list()
@@ -4121,33 +3972,20 @@ manuscript_build <- function(items,tables,root) {
           federated_checklist_cell_suffix(f)))]] <- manuscript_federated_checklist(grid,federated_checklist_grid_key(f),f)
       } else message("Skipping federated checklist transfer landmark ",f$landmark_days,", horizon ",f$horizon_days,
         ": missing tables")
+      # Main Figure 6 is the generalized (rounded-threshold) checklist at the 0-day landmark, 5-year horizon.
+      if(!identical(as.integer(c(f$landmark_days,f$horizon_days)),as.integer(c(0,1825)))) next
       guideline <- lapply(FEDERATED_GUIDELINE_TABLES,function(stem)
         read(paste0("^",stem,federated_checklist_cell_suffix(f),"__platinum[.]csv$")))
       if(all(!vapply(guideline,is.null,logical(1)))) {
         guideline$full <- read(paste0("^",FEDERATED_GUIDELINE_FULL_STEM,federated_checklist_cell_suffix(f),"__platinum[.]csv$"))
-        result[[paste0("federated_06_guideline",sub("^_","__",
-          federated_checklist_cell_suffix(f)))]] <- manuscript_federated_checklist(guideline,federated_guideline_grid_key(f),f,
-          guideline=TRUE)
-        main_cell <- identical(as.integer(c(f$landmark_days,f$horizon_days)),as.integer(c(0,1825)))
-        # Main Figure 6 is the generalized (rounded-threshold) checklist at the 0-day landmark, 5-year horizon.
-        if(main_cell) {
-          result[["federated_06"]] <- manuscript_federated_checklist(guideline,"federated_06_checklist_no_dfci",f,
-            guideline=TRUE)
-
-        }
-      } else message("Skipping generalized federated checklist transfer landmark ",f$landmark_days,", horizon ",
-        f$horizon_days,": missing tables")
+        result[["federated_06"]] <- manuscript_federated_checklist(guideline,"federated_06_checklist_no_dfci",f,
+          guideline=TRUE,endpoints=MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,km_endpoints=MANUSCRIPT_TRANSFER_KM_ENDPOINTS)
+      } else message("Skipping generalized federated checklist (main Figure 6 cell): missing tables")
     }
     if(all(!vapply(full_direct,is.null,logical(1))) && all(!vapply(full_generalized,is.null,logical(1))))
       result[["federated_06__full_transfer"]] <- manuscript_full_checklist_transfer(
         dplyr::bind_rows(full_direct),dplyr::bind_rows(full_generalized))
     else message("Skipping S7 full checklist transfer: missing full-cohort accuracy tables")
-    extension <- read(paste0("^",FEDERATED_CHECKLIST_EXTENSION_TABLES[["comparison"]],"__platinum[.]csv$"))
-    if(!is.null(extension)) for(landmark in FEDERATED_CHECKLIST_EXTENSION_LANDMARKS) {
-      page <- manuscript_checklist_extension(extension,landmark)
-      if(!is.null(page)) result[[paste0("federated_06__extension_lm",landmark)]] <- page
-    } else message("Skipping S8 checklist extension: missing ",FEDERATED_CHECKLIST_EXTENSION_TABLES[["comparison"]],
-      " (run the last cell of 04_federated_transfer.ipynb, then 05_prep_figure_data.ipynb)")
   }
   result
 }
@@ -4448,15 +4286,8 @@ figure_archive_legacy_receipts <- function(fig_root, cache_root) {
   invisible(moved)
 }
 
-figure_render_complete <- function(path) {
-  if (endsWith(path, ".pdf")) return(figure_file_complete(path))
-  if (!endsWith(path, ".svg") || !file.exists(path) || is.na(file.info(path)$size) ||
-      file.info(path)$size < 12) return(FALSE)
-  tryCatch({
-    lines <- readLines(path, warn = FALSE)
-    any(grepl("<svg[[:space:]>]", lines)) && any(grepl("</svg>", lines, fixed = TRUE))
-  }, error = function(e) FALSE)
-}
+# PDF is the only figure export format.
+figure_render_complete <- function(path) endsWith(path, ".pdf") && figure_file_complete(path)
 
 figure_scene_format_complete <- function(scene, signature, format) {
   path <- paste0(scene$destination, ".", format)
@@ -4470,7 +4301,7 @@ figure_scene_format_complete <- function(scene, signature, format) {
 }
 
 render_figure_scene <- function(scene, signature, dpi, pdf = FALSE, overwrite = FALSE) {
-  formats <- c("pdf", "svg")
+  formats <- "pdf"
   pending <- formats[overwrite | !vapply(formats, function(format)
     figure_scene_format_complete(scene, signature, format), logical(1))]
   if (!length(pending)) return(list(stem = scene$stem, rendered = 0L))
@@ -4483,9 +4314,8 @@ render_figure_scene <- function(scene, signature, dpi, pdf = FALSE, overwrite = 
     dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
     temporary <- tempfile(".figure-render-", tmpdir = dirname(path), fileext = paste0(".", format))
     tryCatch({
-      device <- if (format == "pdf") figure_pdf_device else figure_svg_device
       ggplot2::ggsave(temporary, grob, width = scene$width, height = scene$height,
-                      dpi = dpi, bg = "white", device = device, limitsize = FALSE)
+                      dpi = dpi, bg = "white", device = figure_pdf_device, limitsize = FALSE)
       if (!figure_render_complete(temporary) || !file.rename(temporary, path)) stop("Cannot publish ", path)
       figure_atomic_rds(list(identity = identity, file = figure_file_identity(path)), receipt)
     }, finally = unlink(temporary))
@@ -4494,8 +4324,7 @@ render_figure_scene <- function(scene, signature, dpi, pdf = FALSE, overwrite = 
 }
 
 figure_scene_complete <- function(scene, signature, dpi, pdf = FALSE) {
-  all(vapply(c("pdf", "svg"), function(format)
-    figure_scene_format_complete(scene, signature, format), logical(1)))
+  figure_scene_format_complete(scene, signature, "pdf")
 }
 
 figure_object_hash <- function(value) {
@@ -4630,17 +4459,27 @@ FIGURE_GROUPS <- list(
   federated_multivariable = list(jobs = "federated", prefix = "04_multivariate/federated/"),
   transfer_survival = list(jobs = "federated", prefix = "05_transfer_survival/"),
   transfer_checklists = list(jobs = "federated", prefix = "06_transfer_checklists/"),
-  checklist_augmentation = list(jobs = "checklist_augmentation", prefix = "main/alternative_06/"))
+  checklist_augmentation = list(jobs = "checklist_augmentation", prefix = "main/alternative_06/"),
+  ihc_validation = list(jobs = "ihc_validation", prefix = "main/ihc_validation/"))
 
 run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     prepare_workers = 1L, render_workers = 2L, dpi = 200, pdf = FALSE,
     prepare_overwrite = FALSE, render_overwrite = FALSE,
     metastatic_config = NULL, forest_config = NULL, federated_config = NULL,
-    groups = setdiff(names(FIGURE_GROUPS), "checklist_augmentation"), manuscript_only = TRUE) {
+    groups = setdiff(names(FIGURE_GROUPS), c("checklist_augmentation","ihc_validation")), manuscript_only = TRUE) {
   stage <- match.arg(stage, c("all", "prepare", "render"))
   unknown <- setdiff(groups, names(FIGURE_GROUPS))
   if (length(unknown)) stop("Unknown figure group(s): ", paste(unknown, collapse = ", "))
   if (!length(groups)) stop("No figure groups are enabled.")
+  # Notebook 11 supplies its own aggregate-only snapshot, independent of notebook 05.
+  ihc <- NULL
+  if("ihc_validation" %in% groups) {
+    source(file.path(dirname(pipeline_path),"ihc_validation.R"),local=TRUE)
+    ihc <- run_ihc_validation_workflow(config,stage,dirname(pipeline_path),
+      prepare_overwrite=prepare_overwrite,render_overwrite=render_overwrite,dpi=dpi)
+    groups <- setdiff(groups,"ihc_validation")
+    if(!length(groups)) return(invisible(list(ihc=ihc)))
+  }
   # Notebook 07 is independently prepared and has its own aggregate-only receipt.
   # Its dedicated R snapshot needs neither notebook 05 nor unrelated federated inputs.
   augmentation <- NULL
@@ -4649,10 +4488,10 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     augmentation <- run_checklist_augmentation_workflow(config,stage,dirname(pipeline_path),
       prepare_overwrite=prepare_overwrite,render_overwrite=render_overwrite,dpi=dpi)
     groups <- setdiff(groups,"checklist_augmentation")
-    if(!length(groups)) return(invisible(list(augmentation=augmentation)))
+    if(!length(groups)) return(invisible(list(augmentation=augmentation,ihc=ihc)))
   }
   # Archiving/flattening sweeps the whole export tree, so only a full run does it.
-  all_groups <- setequal(groups, setdiff(names(FIGURE_GROUPS),"checklist_augmentation"))
+  all_groups <- setequal(groups, setdiff(names(FIGURE_GROUPS),c("checklist_augmentation","ihc_validation")))
   started <- proc.time()[["elapsed"]]
   for (name in c("data_root", "cache_root", "fig_root"))
     config[[name]] <- figure_absolute_path(config[[name]])

@@ -1,6 +1,6 @@
 # COMPASS figures
 
-Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare and render the manuscript figures as PDF and SVG under
+Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare and render the manuscript figures as PDF only under
 `<COMPASS_FIG_ROOT>/ADT_figures/main/` and `supplement/`.
 
 ## Running
@@ -13,7 +13,7 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
 
    ```sh
    Rscript COMPASS/notebooks/figures/final_figure_data_prep.R   # R-side data prep / cache
-   Rscript COMPASS/notebooks/figures/run_figure_render.R        # draw PDF and SVG figures, write figure data
+   Rscript COMPASS/notebooks/figures/run_figure_render.R        # draw PDF figures, write figure data
    ```
 
    Flip the `FIGURES` toggles at the top of `figure_run.R` to run a subset, or
@@ -125,6 +125,38 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
 | `transfer_checklists` | `06_transfer_checklists/` | Federated Fig 6: transfer checklists, plus one panel per landmark x horizon |
 | `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,180}_h1825/` | Notebook 07: five-year analyses at days 0/180, local Gleason/TSG augmentation, four-group risk |
+| `ihc_validation` (opt-in) | `{main,supplement}/ihc_validation/` | Notebook 11: paired raw/LR binary AUC, full-population Cox HR with p-values, raw-score time-dependent AUC; days 0/180 main, day 90 supplement |
+
+The IHC group consumes the aggregate exports and final `figure_manifest.json` from
+[`11_LR_for_IHC.ipynb`](../notebooks/text_interpretability/post_landmark/11_LR_for_IHC.ipynb).
+Run all notebook cells first, then:
+
+```bash
+export COMPASS_FIGURE_GROUPS=ihc_validation
+# Optional input override; otherwise uses COMPASS_IHC_EXTRACTION_ROOT/lr
+# (default: COMPASS_DATA_ROOT/ihc_extraction/lr).
+# export COMPASS_IHC_LR_ROOT=/path/to/ihc_extraction/lr
+Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+Rscript COMPASS/notebooks/figures/run_figure_render.R
+```
+
+This group independently prepares a snapshot without notebook 05. Rendering uses
+only that snapshot; rerun preparation after changing notebook exports. Input checksums,
+analysis keys, settings and survival denominators are validated during preparation.
+`COMPASS_IHC_FIGURE_COHORT` selects a cohort (default `all`). The figure requires days
+0/90/180 and horizons 365/730/1095/1825 days. Main `ihc_lm0_180.pdf` and supplementary
+`ihc_lm90.pdf` live under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
+`COMPASS_FIG_ROOT/ADT_figures`), with aggregate CSVs, caption and provenance in each
+figure's `data/` folder. No patient predictions or audits are read or copied.
+
+All three distinct outcomes (any IHC, NE-positive IHC, AR-low) are retained regardless
+of significance. The union `nepc_like` duplicates NE-positive IHC and is omitted.
+The figure contains no C-index. HRs use the full eligible population, with 95% Wald
+CIs and nominal two-sided Wald p-values; the asterisk denotes p<0.05. Raw-score and
+out-of-fold LR binary AUCs have patient-bootstrap CIs. Time-dependent AUCs use the
+raw score at 1/2/3/5 years after the landmark, with bootstrap CIs. Binary and survival
+denominators are shown separately; unavailable estimates and CIs remain labeled.
+Validate the integration using `Rscript tests/test_ihc_figures.R` (synthetic inputs).
 
 `FIGURE_GROUPS` in `figure_workflow.R` maps each toggle to its prepared jobs
 (`adt__platinum`, `cohort_overview`, `federated`) and export prefix; only the jobs
@@ -132,22 +164,21 @@ an enabled group needs are prepared. When every enabled group is federated-only,
 the run needs no patient-level data. The group paths describe source selection; rendered figures go to `main/` or `supplement/`.
 
 Predictive checklist alternatives retain their family subfolders under `supplement/`:
-`federated_checklist_transfer/`, `generalized_federated_checklist_transfer/`, and
-`S8_checklist_extension/`. Landmark/horizon variants retain their distinct filenames
-inside those folders. Notebook 07's alternatives use the landmark folders below.
+`federated_checklist_transfer/`. Landmark/horizon variants retain their distinct filenames
+inside that folder. Notebook 07's alternatives use the landmark folders below.
 
 ## Stages
 
 `COMPASS_FIGURE_STAGE`:
 
 - `all` (default) checks the notebook manifest, prepares changed figure sets, then
-  renders missing or stale PDF and SVG figures.
+  renders missing or stale PDF figures.
 - `prepare` builds the R graphics caches only.
 - `render` re-exports figures from the last prepared snapshot without checking
   sources.
 
 Figure tables (CSV/Markdown) go into each export folder's `data/`; graphics caches
-stay under `COMPASS_FIGURE_DATA_ROOT`. Manuscript figures are written in both PDF and SVG formats.
+stay under `COMPASS_FIGURE_DATA_ROOT`. Figures are written as PDF only; PNG/SVG copies left by older runs are archived on the next render.
 
 ## Settings
 
@@ -215,7 +246,7 @@ Rscript COMPASS/notebooks/figures/run_figure_render.R
 
 Both landmarks have their own output subfolder under `main/alternative_06/`:
 `lm0_h1825/` and `lm180_h1825/`. Each contains
-`06_checklist_augmentation.{pdf,svg}` and separate b–d panels, with aggregate CSVs
+`06_checklist_augmentation.pdf` and separate b–d panels, with aggregate CSVs
 and methods in its own `data/` subfolder.
 `COMPASS_AUGMENTATION_LANDMARKS` defaults to `0,180` in both notebook and R;
 set it to `0` for the primary alone or `180` for the additional landmark. Each

@@ -55,17 +55,18 @@ local({
   # Cached render remains independent of patient/source availability.
   stopifnot(file.rename(input,paste0(input,".hidden")))
   entry("run_figure_render")
-  paths <- list.files(output,pattern="[.](pdf|svg)$",full.names=TRUE)
-  stopifnot(length(paths)==8L,all(file.info(paths)$size>1000))
+  paths <- list.files(output,pattern="[.]pdf$",full.names=TRUE)
+  stopifnot(length(paths)==4L,all(file.info(paths)$size>1000),
+    !length(list.files(output,pattern="[.](svg|png)$")))
   before <- file.info(paths)$mtime
   entry("run_figure_render")
   stopifnot(identical(before,file.info(paths)$mtime))
   stopifnot(!any(grepl("patient|prediction|fold",list.files(output,recursive=TRUE))))
-  # A truncated SVG is repaired even when a receipt exists.
-  svg <- paths[grepl("[.]svg$",paths)][1]
-  writeLines("broken",svg)
+  # A truncated PDF is repaired even when a receipt exists.
+  broken <- paths[1]
+  writeLines("broken",broken)
   entry("run_figure_render")
-  stopifnot(file.info(svg)$size>1000)
+  stopifnot(file.info(broken)$size>1000)
   stopifnot(file.rename(paste0(input,".hidden"),input))
   # Stale source mutation cannot pass preparation by relying on old results.
   write("",file.path(aggregate,"metrics.csv"),append=TRUE)
@@ -98,8 +99,9 @@ local({
   Sys.setenv(COMPASS_AUGMENTATION_LANDMARKS="0,180")
   entry("final_figure_data_prep")
   entry("run_figure_render")
-  stopifnot(length(list.files(output_root,pattern="[.](pdf|svg)$",recursive=TRUE))==16L,
+  stopifnot(length(list.files(output_root,pattern="[.]pdf$",recursive=TRUE))==8L,
     !length(list.files(output_root,pattern="[.](pdf|svg)$")),
+    !length(list.files(output_root,pattern="[.]svg$",recursive=TRUE)),
     setequal(list.files(output_root),paste0("lm",c(0,180),"_h1825")))
   stopifnot(identical(primary_times,file.info(paths)$mtime))
   for(lm in 180L) {

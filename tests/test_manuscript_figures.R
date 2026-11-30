@@ -57,17 +57,16 @@ stopifnot(landmark_header$theme$plot.subtitle$face=="bold",
 # embedding project and retain figure-specific audit language.
 captions <- manuscript_captions()
 grid_keys <- paste0("federated_06_checklist_no_dfci__lm",rep(c(0,180),each=2),"_h",c(365,1825))
-guideline_keys <- paste0("federated_06_checklist_guideline_no_dfci__lm",rep(c(0,180),each=2),"_h",c(365,1825))
-v2_keys <- paste0("federated_06_checklist_guideline_no_dfci__lm",rep(180,2),"_h",c(365,1825),"__v2")
-extension_keys <- paste0("federated_06_checklist_no_dfci__extension_lm",c(0,180))
 federated_keys <- c("federated_03_univariable","federated_04_multivariable","federated_04_multivariable__full_features",
   "federated_05_transfer_no_dfci__top_bottom_20_all_endpoints","federated_05_transfer_no_dfci__no_d",
-  "federated_05_transfer_no_dfci__cox_hr","federated_05_transfer_no_dfci__cox_hr_cohorts","federated_06_checklist_no_dfci","federated_06_checklist_no_dfci__v2","federated_06_checklist_no_dfci__full_transfer",
-  grid_keys,guideline_keys,v2_keys,extension_keys)
+  "federated_05_transfer_no_dfci__cox_hr_cohorts","federated_06_checklist_no_dfci","federated_06_checklist_no_dfci__full_transfer",
+  grid_keys)
 local_keys <- c("01_cohort_overview","02_llm_nepc_avpc__lm0","03_cohort_sensitivity_supplement")
-stopifnot(length(captions)==25,setequal(names(captions),c(local_keys,federated_keys)),
+main5 <- captions[["federated_05_transfer_no_dfci__top_bottom_20_all_endpoints"]]
+main6 <- captions[["federated_06_checklist_no_dfci"]]
+stopifnot(length(captions)==15,setequal(names(captions),c(local_keys,federated_keys)),
   all(startsWith(unname(captions[local_keys]),paste0("Figure ",c(1,2,3),". "))),
-  all(grepl("^Federated Figure ([3-6])[. ]",unname(captions[federated_keys[c(1,2,5,6)]]))),
+  all(grepl("^Federated Figure ([3-6])[. ]",unname(captions[federated_keys[c(1,2,4,5,7)]]))),
   setequal(unique(manuscript_base_key(names(captions))),names(MANUSCRIPT_SECTIONS)),
   grepl("any dated platinum",captions[["02_llm_nepc_avpc__lm0"]],fixed=TRUE),
   !grepl("(f) DFCI patients",captions[["01_cohort_overview"]],fixed=TRUE),
@@ -78,27 +77,23 @@ stopifnot(length(captions)==25,setequal(names(captions),c(local_keys,federated_k
   grepl("Gleason score and age (b)",captions[["federated_05_transfer_no_dfci__no_d"]],fixed=TRUE),
   grepl("(c-e) Kaplan-Meier",captions[["federated_06_checklist_no_dfci"]],fixed=TRUE),
   grepl("same sequenced patients with a Gleason score",captions[["federated_06_checklist_no_dfci"]],fixed=TRUE),
-  grepl("landmark after the sequencing date by checklist status",captions[["federated_06_checklist_no_dfci__v2"]],fixed=TRUE),
-  !grepl("ADT-initiation clock",captions[["federated_06_checklist_no_dfci__v2"]],fixed=TRUE),
-  all(startsWith(unname(captions[v2_keys]),"Generalized federated checklist transfer supplement (v2). ")),
-  all(grepl("landmark after the sequencing date by checklist status",unname(captions[v2_keys]),fixed=TRUE)),
-  grepl("from 180 days after ADT initiation",captions[["federated_06_checklist_guideline_no_dfci__lm180_h365__v2"]],fixed=TRUE),
   !any(grepl("C-index",unname(captions),fixed=TRUE)),
   grepl("4,429/133",captions[["federated_04_multivariable"]],fixed=TRUE),
-  all(startsWith(unname(captions[extension_keys]),paste0("Supplementary Figure 8 (landmark +",c(0,180)," days)."))),
-  all(grepl("do not include the variability of re-tuning",unname(captions[extension_keys]),fixed=TRUE)),
-  all(grepl("tuning endpoint",unname(captions[extension_keys]),fixed=TRUE)),
-  # Alternative Figure 5: the Cox HR forest is b, so the KM panels are c-e and the probabilities f-h.
-  grepl("(b) Hazard ratios from unpenalized univariable Cox",captions[["federated_05_transfer_no_dfci__cox_hr"]],fixed=TRUE),
-  grepl("Gleason score per 1-point increase",
-    captions[["federated_05_transfer_no_dfci__cox_hr"]],fixed=TRUE),
-  grepl("Panels c-e use the ADT-initiation clock",captions[["federated_05_transfer_no_dfci__cox_hr"]],fixed=TRUE),
-  grepl("(c-e) Kaplan-Meier platinum-free (c), AVPC-free (d), and NEPC-free (e)",
-    captions[["federated_05_transfer_no_dfci__cox_hr"]],fixed=TRUE),
-  grepl("(f-h) Probability of platinum treatment, AVPC, and NEPC",captions[["federated_05_transfer_no_dfci__cox_hr"]],fixed=TRUE),
-  !grepl("(e-g)",captions[["federated_05_transfer_no_dfci__cox_hr"]],fixed=TRUE),
-  !grepl("(b-d)",captions[["federated_05_transfer_no_dfci__cox_hr"]],fixed=TRUE),
-  !grepl("Hazard ratios",captions[["federated_05_transfer_no_dfci__top_bottom_20_all_endpoints"]],fixed=TRUE),
+  # Main Figure 5: AUC for five endpoints (a), Cox HR forest (b), KM c-e and probabilities f-h
+  # for platinum, NEPC (t1–t3) and AVPC.
+  startsWith(main5,"Federated Figure 5. "),
+  grepl("for platinum, NEPC (t1), NEPC (t1–t2), NEPC (t1–t3), and AVPC",main5,fixed=TRUE),
+  grepl("(b) Hazard ratios from unpenalized univariable Cox",main5,fixed=TRUE),
+  grepl("time to platinum treatment, NEPC (t1–t3), and AVPC",main5,fixed=TRUE),
+  grepl("Gleason score per 1-point increase",main5,fixed=TRUE),
+  grepl("Panels c-e use the ADT-initiation clock",main5,fixed=TRUE),
+  grepl("(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e)",main5,fixed=TRUE),
+  grepl("(f-h) Probability of platinum treatment (f), NEPC (t1–t3) (g), and AVPC (h)",main5,fixed=TRUE),
+  !grepl("NEPC-free",main5,fixed=TRUE),
+  # Main Figure 6 shows the same endpoint subsets.
+  startsWith(main6,"Federated Figure 6. "),
+  grepl("(NEPC) at three nested evidence tiers (t1; t1–t2; t1–t3), and aggressive-variant",main6,fixed=TRUE),
+  grepl("(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival",main6,fixed=TRUE),
   startsWith(captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],"Supplementary Figure 9. Cox hazard ratios"),
   all(vapply(c("(a) ADT landmark cohort:","(b) ADT landmark cohort with Gleason score:","(c) Sequencing cohort:",
     "(d) Sequencing cohort with Gleason score:","(e) ADT landmark cohort sequenced before the landmark:"),
@@ -106,18 +101,15 @@ stopifnot(length(captions)==25,setequal(names(captions),c(local_keys,federated_k
   !grepl("somatic status was not used on the ADT clock",captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE))
 caption_root <- tempfile("manuscript-caption-test-")
 caption_paths <- manuscript_write_captions(caption_root)
-stopifnot(length(caption_paths)==50,all(file.exists(caption_paths)))
+stopifnot(length(caption_paths)==30,all(file.exists(caption_paths)))
 # The federated set is numbered on its own; each caption sits in the
 # manuscript folder of its figure's section.
 caption_md <- caption_paths[endsWith(caption_paths,".md")]
 stopifnot(setequal(basename(caption_md),paste0(c("figure1","figure2_lm0","figure3_supplement",
   paste0("federated_figure",c(3,4,6)),"federated_figure4_full_features","federated_figure5_no_d",
-  "federated_figure5_top_bottom_20_all_endpoints","federated_figure5_cox_hr","federated_figure5_cox_hr_cohorts",
-  "federated_figure6_full_transfer","federated_figure6_v2",
-  paste0("federated_figure6_lm",rep(c(0,180),each=2),"_h",c(365,1825)),
-  paste0("federated_figure6_guideline_lm",rep(c(0,180),each=2),"_h",c(365,1825)),
-  paste0("federated_figure6_guideline_lm",rep(180,2),"_h",c(365,1825),"__v2"),
-  paste0("federated_figure6_extension_lm",c(0,180))),".md")))
+  "federated_figure5_top_bottom_20_all_endpoints","federated_figure5_cox_hr_cohorts",
+  "federated_figure6_full_transfer",
+  paste0("federated_figure6_lm",rep(c(0,180),each=2),"_h",c(365,1825))),".md")))
 for(path in caption_md) stopifnot(identical(readLines(path,warn=FALSE),
   readLines(sub("[.]md$",".txt",path),warn=FALSE)))
 caption_file <- function(section,name) file.path(caption_root,section,
@@ -490,7 +482,8 @@ stopifnot(length(fig5_endpoints$panels)==7L,
     names(FEDERATED_TRANSFER_ENDPOINTS)),
   all(vapply(fig5_endpoints$panels[5:7],function(p)
     setequal(unique(p$data$stratifier),c("score_extreme","gleason_group","trio_group")),logical(1))),
-  grepl("(e-g)",manuscript_captions()$federated_05_transfer_no_dfci__top_bottom_20_all_endpoints,fixed=TRUE))
+  grepl("(f-h)",manuscript_captions()$federated_05_transfer_no_dfci__top_bottom_20_all_endpoints,fixed=TRUE),
+  !grepl("(e-g)",manuscript_captions()$federated_05_transfer_no_dfci__top_bottom_20_all_endpoints,fixed=TRUE))
 wrong_clock <- km_tables; wrong_clock$gradient$clock <- "adt"
 clock_error <- tryCatch(plot_federated_transfer_horizon_risk(wrong_clock,"xgboost_cox",180L),error=conditionMessage)
 stopifnot(grepl("sequencing-landmark",clock_error,fixed=TRUE))
@@ -607,7 +600,7 @@ stopifnot(inherits(hr_supp$plot,"gtable"),length(hr_supp$panels)==5L,
   grepl("e: ADT landmark cohort sequenced before the landmark (ADT clock); Score (per SD), TP53 MT vs WT, RB1 MT vs WT, PTEN MT vs WT.",
     hr_supp$legend,fixed=TRUE))
 fig5_hr <- manuscript_federated_transfer_no_dfci(transfer_metrics,NULL,km_tables,include=character(),
-  key="federated_05_transfer_no_dfci__cox_hr",model_families="xgboost_cox",probability=TRUE,
+  key="federated_05_transfer_no_dfci__top_bottom_20_all_endpoints",model_families="xgboost_cox",probability=TRUE,
   extreme_percent=20L,probability_endpoints=TRUE,cox_hr=cox_hr)
 stopifnot(inherits(fig5_hr$plot,"gtable"),length(fig5_hr$panels)==8L,
   identical(fig5_hr$spec$titles[-2],fig5_endpoints$spec$titles),fig5_hr$spec$titles[2]=="Cox hazard ratio",
@@ -622,6 +615,18 @@ stopifnot(inherits(fig5_hr$plot,"gtable"),length(fig5_hr$panels)==8L,
   grepl("c: Kaplan-Meier platinum-free survival",fig5_hr$legend,fixed=TRUE),
   grepl("f: Kaplan-Meier 5-year Platinum probability",fig5_hr$legend,fixed=TRUE),
   !grepl("hazard ratio",fig5_endpoints$legend,ignore.case=TRUE))
+# Main Figure 5 endpoint subsets: endpoints limit panel a, km_endpoints limit the HR, KM and probability panels.
+fig5_subset <- manuscript_federated_transfer_no_dfci(transfer_metrics,NULL,km_tables,include=character(),
+  key="federated_05_transfer_no_dfci__top_bottom_20_all_endpoints",model_families="xgboost_cox",probability=TRUE,
+  extreme_percent=20L,probability_endpoints=TRUE,cox_hr=cox_hr,
+  endpoints=c("platinum","nepc","avpc"),km_endpoints=c("platinum","avpc"))
+stopifnot(length(fig5_subset$panels)==6L,fig5_subset$spec$titles[2]=="Cox hazard ratio",
+  !grepl("NEPC-free",fig5_subset$legend,fixed=TRUE),
+  identical(length(manuscript_federated_transfer_km(km_tables,probability=TRUE,extreme_percent=20L,
+    probability_endpoints=TRUE,endpoints="platinum")$plots),2L),
+  identical(MANUSCRIPT_TRANSFER_KM_ENDPOINTS,c("platinum","nepc_t1_t2_t3","avpc")),
+  all(MANUSCRIPT_TRANSFER_KM_ENDPOINTS %in% MANUSCRIPT_TRANSFER_AUC_ENDPOINTS),
+  identical(MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc")))
 # Checklist thresholds use supplied units or known canonical lab units.
 checklist_labels <- federated_checklist_item_label(
   c("Prostate_specific_Ag__mean","Testosterone__last","age_at_anchor","Unknown__mean","RDW__mean"),
@@ -734,23 +739,16 @@ expected_names <- c(
   "supplement/S4_checklist_supplement_platinum.pdf"="04_multivariate/federated/checklist_supplement__platinum.pdf",
   "supplement/S5_multivariable_full_features.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable__full_features.pdf",
   "supplement/S6_full_transfer_to_dfci.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__no_d.pdf")
-stopifnot(nrow(renders_plan)==5L+1L+1L+4L+1L+1L+1L+4L+4L+2L,!anyDuplicated(renders_plan$target),
+stopifnot(nrow(renders_plan)==5L+1L+4L+1L+1L+4L+1L,!anyDuplicated(renders_plan$target),
   identical(unname(renders_plan$source[match(names(expected_names),renders_plan$target)]),unname(expected_names)),
-  setequal(dirname(renders_plan$target),c("main",file.path("main","alternative_05"),"supplement",file.path("supplement","federated_checklist_transfer"),
-    file.path("supplement","generalized_federated_checklist_transfer"),
-    file.path("supplement","S8_checklist_extension"))),
-  "supplement/S8_checklist_extension/federated_06_checklist_no_dfci__extension_lm180.pdf" %in% renders_plan$target,
+  setequal(dirname(renders_plan$target),c("main","supplement",file.path("supplement","federated_checklist_transfer"))),
+  !any(grepl("extension|guideline|cox_hr[.]pdf$",renders_plan$source)),
   !any(grepl("lm90",renders_plan$source,fixed=TRUE)),
   !any(grepl("__v2[.]pdf$", renders_plan$source)),
   sum(dirname(renders_plan$target)=="main")==5L,
   sum(dirname(renders_plan$target)==file.path("supplement","federated_checklist_transfer"))==4L,
-  sum(dirname(renders_plan$target)==file.path("supplement","generalized_federated_checklist_transfer"))==4L,
-  "supplement/generalized_federated_checklist_transfer/federated_06_checklist_guideline_no_dfci__lm0_h1825.pdf" %in% renders_plan$target,
-  identical(manuscript_folder("root","federated_06_checklist_guideline_no_dfci__lm0_h365"),
-    manuscript_folder("root","federated_06_checklist_no_dfci")),
   "supplement/S7_full_checklist_transfer.pdf" %in% renders_plan$target,
-  identical(renders_plan$source[renders_plan$target=="main/alternative_05/05_federated_transfer_to_DFCI_cox_hr.pdf"],
-    "05_transfer_survival/manuscript/federated_05_transfer_no_dfci__cox_hr.pdf"),
+  "supplement/S9_transfer_cox_hr_cohorts.pdf" %in% renders_plan$target,
   "supplement/federated_checklist_transfer/federated_06_checklist_no_dfci__lm0_h1825.pdf" %in% renders_plan$target,
   all(renders_plan$source %in% readLines("COMPASS/figures/retained_exports.txt")))
 renders_root <- tempfile("renders-")
@@ -766,30 +764,6 @@ stopifnot(nrow(full_figure$data)==24L,
   identical(levels(full_figure$data$checklist),c("Generalized","Direct transfer")),
   nrow(ggplot2::ggplot_build(full_figure$plot)$layout$layout)==6L,
   is.null(manuscript_full_checklist_transfer(full_grid[-1,],full_grid)))
-# Supplementary Figure 8: one page per landmark, cohorts as columns with only their own rules.
-extension_rules <- list(gleason=c("checklist","gleason_ge8","gleason","checklist_gleason"),
-  somatic=c("checklist","tsg_any","tsg","checklist_tsg"),
-  combined=names(FEDERATED_CHECKLIST_EXTENSION_RULES))
-extension_grid <- dplyr::bind_rows(lapply(names(extension_rules),function(cohort) tidyr::expand_grid(
-    endpoint=names(FEDERATED_TRANSFER_ENDPOINTS),cohort=cohort,landmark_days=c(0L,180L),
-    horizon_days=c(365L,1825L),rule=extension_rules[[cohort]]))) %>%
-  mutate(auc=.7,auc_lo=.6,auc_hi=.8,delta_auc_vs_checklist=ifelse(rule=="checklist",0,.05),
-    delta_auc_lo=ifelse(rule=="checklist",0,.01),delta_auc_hi=.1,n_patients=100L,n_events_horizon=20L,note=NA)
-extension_grid$auc[extension_grid$endpoint=="nepc" & extension_grid$horizon_days==365L] <- NA
-extension_figure <- suppressMessages(manuscript_checklist_extension(extension_grid,180L))
-extension_build <- ggplot2::ggplot_build(extension_figure$plot)
-stopifnot(identical(extension_figure$spec$key,"federated_06_checklist_no_dfci__extension_lm180"),
-  nrow(extension_figure$data)==3L*13L,all(extension_figure$data$landmark_days==180L),
-  all(extension_figure$data$horizon_days==1825L),
-  !any(extension_figure$data$rule %in% c("gleason_ge8", "tsg_any")),
-  all(c("checklist", "gleason", "tsg", "gleason_tsg", "checklist_gleason",
-        "checklist_tsg", "checklist_gleason_tsg") %in% extension_figure$data$rule),
-  length(FEDERATED_CHECKLIST_EXTENSION_RULES)==9L,
-  grepl("applied exactly as transferred",manuscript_checklist_extension_caption(180L),fixed=TRUE),
-  nrow(extension_build$layout$layout)==9L,
-  all(extension_figure$data$gain[extension_figure$data$rule!="checklist"]=="CI excludes 0"),
-  all(extension_figure$data$gain[extension_figure$data$rule=="checklist"]=="CI includes 0"),
-  is.null(suppressMessages(manuscript_checklist_extension(extension_grid,30L))))
 # The drawn items must be the rule that assigned the patient groups.
 readr::write_csv(mutate(checklist_patients,flag=1L-flag),file.path(checklist_dir,FEDERATED_CHECKLIST_PATIENTS_FILE))
 flag_error <- tryCatch(write_federated_checklist_tables(checklist_root,"unused",checklist_dir),error=conditionMessage)

@@ -38,14 +38,17 @@ def test_removed_figure_families_stay_removed():
         assert retired not in source
 
 
-def test_manuscript_renders_pdf_and_svg():
+def test_manuscript_renders_pdf_only():
     pipeline = PIPELINE_R.read_text()
     script = FIGURES_SCRIPT.read_text()
     assert "ggsave(temporary, plot = plot" in pipeline
     assert "device = figure_pdf_device" in pipeline
     assert "agg_png" not in pipeline
     workflow = (REPO_ROOT / "COMPASS" / "figures" / "figure_workflow.R").read_text()
-    assert 'formats <- c("pdf", "svg")' in workflow
+    assert 'formats <- "pdf"' in workflow
+    assert "svglite" not in workflow and "figure_svg_device" not in workflow
+    typography = (REPO_ROOT / "COMPASS" / "figures" / "figure_typography.R").read_text()
+    assert "figure_svg_device" not in typography
     assert "figure_manuscript_destination(task$scene$destination, config$fig_root)" in workflow
     assert "figure_publish_manuscript_renders(config$fig_root)" not in workflow
     assert "kept existing" not in pipeline
