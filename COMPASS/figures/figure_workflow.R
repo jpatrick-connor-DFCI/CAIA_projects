@@ -267,7 +267,11 @@ figure_measure_device <- function(path, width, height) {
 figure_grob <- function(plot, width, height, directory=tempdir()) {
   path <- tempfile(".measure-", tmpdir=directory, fileext=".png")
   figure_measure_device(path, width, height)
-  on.exit({grDevices::dev.off(); unlink(path)}, add=TRUE)
+  device <- grDevices::dev.cur()
+  on.exit({
+    if(device %in% grDevices::dev.list()) grDevices::dev.off(device)
+    unlink(path)
+  }, add=TRUE)
   if (inherits(plot,"ggplot")) figure_plot_grob(prepare_figure_text(plot,width)) else figure_style_grob(plot)
 }
 
@@ -4063,7 +4067,8 @@ prepare_figure_scenes <- function(directory, signature, build, force = FALSE, ma
     path <- file.path(generation, sprintf("panel-%04d.rds", length(scenes) + 1L))
     if(is.null(title)) title <- if(inherits(plot,"ggplot") && length(plot$labels$title))
       paste(plot$labels$title,collapse=" ") else gsub("_"," ",stem)
-    grob <- figure_grob(plot,width,height,generation)
+    grob <- tryCatch(figure_grob(plot,width,height,generation),error=function(e)
+      stop("Preparing panel ",stem,": ",conditionMessage(e),call.=FALSE))
     if(!nzchar(landmarks) && inherits(plot,"ggplot")) {
       for(column in c("landmark_days","landmark")) if(column %in% names(plot$data)) {
         values <- unique(gsub("[^0-9]","",as.character(plot$data[[column]])))
@@ -4126,7 +4131,11 @@ prepare_figure_scenes <- function(directory, signature, build, force = FALSE, ma
   # the clipped labels and touching legend keys in the downloaded cluster PNGs.
   measure <- tempfile(".build-device-",tmpdir=generation,fileext=".png")
   figure_measure_device(measure,16,10)
-  on.exit({grDevices::dev.off(); unlink(measure)},add=TRUE)
+  measure_device <- grDevices::dev.cur()
+  on.exit({
+    if(measure_device %in% grDevices::dev.list()) grDevices::dev.off(measure_device)
+    unlink(measure)
+  },add=TRUE)
   build()
   # A compiled figure whose panels all appear in a built manuscript figure is a
   # duplicate; only the manuscript version is exported for that identity.
@@ -4368,8 +4377,16 @@ figure_parallel <- function(items, fun, workers) {
   result <- if (workers > 1L && .Platform$OS.type != "windows" && Sys.info()[["sysname"]] != "Darwin") {
     parallel::mclapply(items, safe, mc.cores = min(workers, length(items)), mc.preschedule = FALSE)
   } else lapply(items, safe)
-  lapply(result, function(x) if (is.null(x) || inherits(x, "try-error"))
-    list(error = "worker exited without a result") else x)
+  lapply(result, figure_worker_result)
+}
+
+figure_worker_result <- function(x) {
+  if (inherits(x,"try-error")) return(list(error=paste("Worker failed:",as.character(x))))
+  if (is.null(x)) return(list(error=paste(
+    "worker exited without a result; no R error was returned.",
+    "Possible memory-limit termination or process crash: check scheduler/stderr logs.",
+    "Rerun preparation with COMPASS_PREPARE_WORKERS=1 (rendering: COMPASS_RENDER_WORKERS=1).")))
+  x
 }
 
 figure_notebook_manifest <- function(config, check_sources = TRUE) {

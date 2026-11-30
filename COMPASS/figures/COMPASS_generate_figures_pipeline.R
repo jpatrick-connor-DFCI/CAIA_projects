@@ -155,7 +155,18 @@ plot_km_curves <- function(curves, counts, logrank, title, origin, group_order =
                            note = NULL, colors = NULL, ci = TRUE,
                            ylab = "Platinum-free probability", legend_ncol = 1,
                            zoom_y = FALSE) {
-  group_order <- group_order[group_order %in% curves$stratum]
+  group_order <- unique(group_order[group_order %in% curves$stratum])
+  if (!length(group_order)) return(NULL)
+  # Exports can include additional landmarks/strata (e.g. day 90). Select both
+  # curves and legend counts by the displayed keys, never by vector position.
+  curves <- curves[curves$stratum %in% group_order, , drop = FALSE]
+  counts <- counts[counts$stratum %in% group_order, , drop = FALSE]
+  if (anyDuplicated(as.character(counts$stratum)))
+    stop("KM legend has duplicate counts for a displayed stratum: ", title, call. = FALSE)
+  missing_counts <- setdiff(group_order, as.character(counts$stratum))
+  if (length(missing_counts)) stop("KM legend lacks counts for ",
+    paste(missing_counts, collapse = ", "), ": ", title, call. = FALSE)
+  counts <- counts[match(group_order, as.character(counts$stratum)), , drop = FALSE]
   curves$stratum <- factor(curves$stratum, levels = group_order)
   legend_labels <- setNames(sprintf("%s (n=%s; events=%s)", counts$stratum,
                                     counts$n, counts$events), as.character(counts$stratum))

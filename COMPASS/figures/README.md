@@ -191,8 +191,16 @@ stay under `COMPASS_FIGURE_DATA_ROOT`. Figures are written as PDF only; PNG/SVG 
 | `COMPASS_FEDERATED_RESULTS`, `COMPASS_FEDERATED_TRANSFER_NO_DFCI`, `COMPASS_FEDERATED_FIGURE_DATA` | paths under `COMPASS_RHINO_ROOT`; set the same values for notebook 05 |
 | `COMPASS_RENDER_PROFILE` | `fast` (200 dpi rasters); `publication` uses 600 dpi |
 | `COMPASS_RENDER_OVERWRITE`, `COMPASS_PREPARE_OVERWRITE` | `false` |
-| `COMPASS_RENDER_WORKERS`, `COMPASS_PREPARE_WORKERS` | `2`, `4` |
+| `COMPASS_RENDER_WORKERS`, `COMPASS_PREPARE_WORKERS` | `2`, `1` |
 | `CAIA_PROJECT_ROOT` | used to locate the code when the script path cannot be inferred |
+
+Preparation defaults to one worker because each job can hold large patient tables
+and nested plot objects. Increase `COMPASS_PREPARE_WORKERS` only when the memory
+allocation supports concurrent preparation. A worker exiting without a result
+means no R error was returned; inspect scheduler/stderr logs for memory limits or
+process crashes. Retry with `COMPASS_PREPARE_WORKERS=1` (or
+`COMPASS_RENDER_WORKERS=1` for rendering). Ordinary plot errors retain their R
+messages, and scene-conversion errors identify the panel.
 
 ## Federated inputs
 

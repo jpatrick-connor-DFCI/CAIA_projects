@@ -82,7 +82,9 @@ RENDER_DPI <- if (RENDER_PROFILE == "publication") 600 else 200
 RENDER_OVERWRITE <- env_flag("COMPASS_RENDER_OVERWRITE")
 PREPARE_OVERWRITE <- env_flag("COMPASS_PREPARE_OVERWRITE")
 RENDER_WORKERS <- env_workers("COMPASS_RENDER_WORKERS", 2L)
-PREPARE_WORKERS <- env_workers("COMPASS_PREPARE_WORKERS", 4L)
+# Preparation holds patient tables and nested plot objects in each worker.
+# Keep its peak memory bounded by default; larger cluster allocations can opt in.
+PREPARE_WORKERS <- env_workers("COMPASS_PREPARE_WORKERS", 1L)
 MANUSCRIPT_ONLY <- TRUE
 
 # ---- Run --------------------------------------------------------------------
