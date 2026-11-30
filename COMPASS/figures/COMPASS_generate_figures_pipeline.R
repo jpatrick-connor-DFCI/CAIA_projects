@@ -768,7 +768,7 @@ parse_feature <- function(name) {
 # Shared local/federated Figure 4 presentation. Callers supply already fitted
 # held-out metrics and feature gains; these functions never fit or pool models.
 plot_model_discrimination <- function(data, metric, ylabel, colors,
-                                     landmarks=c(0,90,180), show_legend=FALSE) {
+                                     landmarks=c(0,180), show_legend=FALSE) {
   preferred <- c("Cox baseline (age)", "Elastic-Net Cox", "XGBoost Survival")
   existing <- if (is.factor(data$name)) levels(data$name) else unique(as.character(data$name))
   existing <- unique(c(existing, as.character(data$name)))
@@ -1008,11 +1008,11 @@ cohort_leaf_slug <- function(cohort) {
   paste0(cohort_subset_slug(cohort), "__", cohort_exclusion_slug(cohort))
 }
 
-# Every cohort arm uses the same 0-, 90-, and 180-day landmarks, and a patient
+# Every cohort arm uses the same 0- and 180-day landmarks, and a patient
 # subset does not change them.
 COHORT_LANDMARKS <- list(
-  arpi = c(0, 90, 180),
-  adt = c(0, 90, 180)
+  arpi = c(0, 180),
+  adt = c(0, 180)
 )
 
 # Survival endpoints with an independent results tree, as built by

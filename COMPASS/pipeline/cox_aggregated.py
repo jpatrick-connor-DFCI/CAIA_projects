@@ -85,7 +85,7 @@ RESULTS = Path("/data/gusev/USERS/jpconnor/data/CAIA/COMPASS/survival_analysis")
 DEFAULT_SEED = 42
 DEFAULT_TEST_FRAC = 0.20
 DEFAULT_N_FOLDS = 5
-DEFAULT_LANDMARK_DAYS = [0, 90, 180]
+DEFAULT_LANDMARK_DAYS = [0, 180]
 DEFAULT_MIN_PATIENT_COVERAGE = 0.20
 DEFAULT_MIN_EVENTS_PER_FEATURE = 10
 # DEFAULT_AUC_MAX_TIME_UNITS is re-exported from survival_common.helper so the
@@ -567,7 +567,7 @@ def compute_shared_canonical_labs(
     the returned set is the labs that clear the coverage/variability bar at
     EVERY landmark. Passing this into ``prepare_landmark_context`` via
     ``canonical_labs_override`` makes every landmark test an identical lab list,
-    so associations are comparable across landmarks (e.g. +0d vs +90d).
+    so associations are comparable across landmarks (e.g. +0d vs +180d).
     """
     per_landmark: list[set[str]] = []
     for landmark_day in landmark_days:

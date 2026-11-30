@@ -187,7 +187,7 @@ def build_univariate_parser(config: CoxProjectConfig, cox: Any) -> argparse.Argu
             "Test one lab set shared across all --landmark-days (their canonical-"
             "lab intersection) instead of re-deriving canonical labs per landmark. "
             "Makes per-lab associations comparable across landmarks (e.g. +0d vs "
-            "+90d). Requires >=2 landmarks to be meaningful."
+            "+180d). Requires >=2 landmarks to be meaningful."
         ),
     )
     config.add_cli_args(parser, cox)

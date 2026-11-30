@@ -9,7 +9,7 @@ from pathlib import Path
 @dataclass
 class RunConfig:
     endpoints: tuple = ("platinum", "nepc")
-    landmarks: tuple = (0, 90, 180)
+    landmarks: tuple = (0, 180)
     horizons: tuple = (365, 730, 1095, 1460, 1825)
     max_items: tuple = (3, 5, 8)
     n_folds: int = 5

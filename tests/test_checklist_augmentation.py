@@ -156,7 +156,7 @@ def test_workload_neighbors_and_simple_nested_flag_sets():
 
 
 @pytest.mark.parametrize("landmark", [0, 180])
-def test_additional_landmarks_use_their_own_frozen_m_and_n(landmark, tmp_path):
+def test_landmarks_use_their_own_frozen_m_and_n(landmark, tmp_path):
     cfg = settings(landmark=landmark)
     d = population().assign(frozen_M=3, frozen_N=5)
     d.loc[d.person_id.mod(5).eq(0), "L"] = 5
@@ -168,16 +168,18 @@ def test_additional_landmarks_use_their_own_frozen_m_and_n(landmark, tmp_path):
     predictions, _, _ = ca.cross_validate(d, cfg)
     assert predictions.frozen_M.eq(3).all() and predictions.frozen_N.eq(5).all()
     assert predictions.loc[predictions.model.eq("augmented"), "score"].notna().all()
-    assert ca.landmark_directory(tmp_path, landmark) == tmp_path / f"lm{landmark}_h1825"
+    expected = tmp_path if landmark == 0 else tmp_path / f"lm{landmark}_h1825"
+    assert ca.landmark_directory(tmp_path, landmark) == expected
 
 
 def test_landmark_selection_keeps_five_years_and_primary_output():
-    assert ca.parse_landmarks() == (90, 0, 180)
+    assert ca.parse_landmarks() == (0, 180)
     assert ca.parse_landmarks("0,180") == (0, 180)
-    for bad in ("", "0,0", "365", "0,", "90.5"):
+    for bad in ("", "0,0", "365", "0,", "90", "90,0,180", "90.5"):
         with pytest.raises(ValueError): ca.parse_landmarks(bad)
     with pytest.raises(ValueError): ca.Settings(landmark=0, horizon=365)
-    assert str(ca.landmark_directory("/tmp/example", 90)) == "/tmp/example"
+    assert str(ca.landmark_directory("/tmp/example", 0)) == "/tmp/example"
+    with pytest.raises(ValueError): ca.landmark_directory("/tmp/example", 90)
 
 
 def test_documented_gleason_availability_and_grade_group():
@@ -251,7 +253,7 @@ def test_analysis_finishes_without_optional_genomic_or_grade_group_inputs(tmp_pa
         assert "person_id" not in pd.read_csv(path).columns
 
 
-def frozen_bundle(tmp_path, landmark=90):
+def frozen_bundle(tmp_path, landmark=0):
     names = ["Alanine_aminotransferase__min", "Alkaline_phosphatase__max", "Testosterone__max"]
     binarizer = FeatureBinarizer()
     binarizer.feature_columns = names
@@ -288,8 +290,8 @@ def test_feature_set_export_without_training_arm_and_frozen_imputation(tmp_path)
         ci.frozen_model(path, settings())
 
 
-@pytest.mark.parametrize("landmark", [0, 180])
-def test_additional_landmark_model_does_not_inherit_day90_thresholds(tmp_path, landmark):
+@pytest.mark.parametrize("landmark", [180])
+def test_additional_landmark_model_does_not_inherit_primary_thresholds(tmp_path, landmark):
     path = frozen_bundle(tmp_path)
     raw = json.loads(path.read_text())
     import copy
@@ -307,7 +309,7 @@ def test_additional_landmark_model_does_not_inherit_day90_thresholds(tmp_path, l
     assert len(primary) == 3 and primary.M.eq(2).all()
 
 
-@pytest.mark.parametrize("landmark", [90, 0, 180])
+@pytest.mark.parametrize("landmark", [0, 180])
 def test_input_pipeline_recomputes_clocks_excludes_future_information_and_audits_reproduction(tmp_path, landmark):
     anchor = pd.Timestamp("2020-01-01")
     n = 30
@@ -349,9 +351,9 @@ def test_input_pipeline_recomputes_clocks_excludes_future_information_and_audits
     assert not set(np.flatnonzero(offsets >= landmark)) & set(frames["genomic_adt"].person_id)
     adt = frames["full_checklist"].query("endpoint == 'platinum'").set_index("person_id")
     # Measurements on or after each landmark are excluded on the ADT clock.
-    assert adt.loc[4, "item_3"] == int(landmark <= 90)
+    assert adt.loc[4, "item_3"] == int(landmark == 0)
     genomic = frames["genomic"].query("endpoint == 'platinum'").set_index("person_id")
-    assert genomic.loc[4, "item_3"] == 0  # day 150 is available by report+90 = ADT+210
+    assert genomic.loc[4, "item_3"] == 0  # day-90 value is available by report (ADT+120) + landmark
     assert genomic.loc[4, "duration_days"] == adt.loc[4, "duration_days"] - 120
     assert audit["cohort_flow"].stage.str.contains("not after ADT").any()
     assert "no lower lookback" in definitions["lab_window"]
@@ -379,9 +381,8 @@ def test_input_pipeline_recomputes_clocks_excludes_future_information_and_audits
                                fet.load_lab_mapping(paths["lab_mapping"]),settings(landmark=landmark),"sequencing")
     checked,_=ci.reproduction_audit(frames["full_checklist"],all_seq,clinical,paths["transfer"],settings(landmark=landmark))
     assert checked.loc[~checked.check.str.startswith("manuscript"),"status"].eq("ok").all()
-    if landmark != 90:
-        assert not checked.check.str.startswith("manuscript").any()
-        ci.require_reproduction({"reproduction": checked})
+    assert not checked.check.str.startswith("manuscript").any()
+    ci.require_reproduction({"reproduction": checked})
     if landmark == 0:
         assert 4 in set(frames["genomic"].person_id)  # anchoring report available at sequencing day 0
         assert 1 in set(frames["genomic_adt"].person_id)  # pre-ADT report only on the ADT day-0 clock

@@ -133,21 +133,21 @@ manuscript_folder <- function(arm_root, key) {
 
 figure_overview_km_landmark <- function() {
   value <- Sys.getenv("COMPASS_COMBINED_KM_LANDMARK","180")
-  if(!value %in% c("0","90","180"))
-    stop("COMPASS_COMBINED_KM_LANDMARK must be 0, 90, or 180.")
+  if(!value %in% c("0","180"))
+    stop("COMPASS_COMBINED_KM_LANDMARK must be 0 or 180.")
   as.integer(value)
 }
 
 figure_dfci_overview_spec <- function(landmark=figure_overview_km_landmark()) {
-  stopifnot(landmark %in% c(0,90,180))
+  stopifnot(landmark %in% c(0,180))
   list(key=paste0("dfci_labs_overview_km_lm",landmark),
     title=paste0("DFCI lab associations, trajectories and extreme-decile survival (KM day ",landmark,")"),
     width=24, height=22, cols=6, row_heights=c(8,7,7),
-    layout_matrix=rbind(c(1,1,2,2,3,3),c(4,4,4,5,5,5),c(6,6,6,7,7,7)),
-    members=c(paste0("figure3_univariate_platinum_landmark",c(0,90,180)),
+    layout_matrix=rbind(c(1,1,1,2,2,2),c(3,3,3,4,4,4),c(5,5,5,6,6,6)),
+    members=c(paste0("figure3_univariate_platinum_landmark",c(0,180)),
       "longitudinal_platinum_psa_log",paste0("km_quintile_psa_landmark",landmark),
       "longitudinal_platinum_testosterone_log",paste0("km_quintile_testosterone_landmark",landmark)),
-    panel_tags=letters[1:7], keep_individuals=TRUE, endpoint="platinum",
+    panel_tags=letters[1:6], keep_individuals=TRUE, endpoint="platinum",
     shared_caption=FALSE, shared_legend=FALSE)
 }
 
@@ -156,7 +156,7 @@ figure_dfci_overview_spec <- function(landmark=figure_overview_km_landmark()) {
 DFCI_SUPPLEMENT_LAB_SCALES <- c(LDH="log1p",Hemoglobin="raw",Albumin="raw",`Alkaline phosphatase`="log1p")
 figure_dfci_supplement_labs_spec <- function(landmark=figure_overview_km_landmark(),
                                              scales=DFCI_SUPPLEMENT_LAB_SCALES) {
-  stopifnot(landmark %in% c(0,90,180))
+  stopifnot(landmark %in% c(0,180))
   slugs <- figure_slug(names(scales))
   n <- length(slugs)
   list(key=paste0("dfci_supplement_labs_lm",landmark),
@@ -190,7 +190,7 @@ figure_compilation_spec <- function(stem) {
       shared_caption=FALSE, shared_legend=FALSE))
   if (grepl("^figure3_univariate_(platinum|nepc)_landmark[0-9]+$", stem))
     return(list(key="labs_univariate_all_landmarks", title="Univariate lab associations",
-      width=24, height=9, cols=3, keep_individuals=TRUE,
+      width=16, height=9, cols=2, keep_individuals=TRUE,
       shared_caption=FALSE, shared_legend=TRUE))
   llm_variant <- figure2v3_variant(stem)
   if (!is.na(llm_variant) && figure2v3_panel(stem) %in% c("confusion_matrix", "metric_bar"))
@@ -736,7 +736,7 @@ load_federated_forest <- function(path, within_site = FALSE) {
   d$lab_name <- federated_lab_label(d$lab_name)
   if ("analysis_label" %in% names(d)) d <- filter(d, tolower(analysis_label) == "adt")
   d <- d %>% mutate(feature_stat = tolower(trimws(feature_stat))) %>%
-    filter(tolower(endpoint) == "platinum", landmark_days %in% c(0, 90, 180),
+    filter(tolower(endpoint) == "platinum", landmark_days %in% c(0, 180),
            lab_name %in% c("PSA", "Testosterone"), feature_stat %in% c("mean", "min", "max", "last"))
   keys <- c(if (within_site) "site_name", "landmark_days", "lab_name", "feature_stat")
   if (anyDuplicated(d[keys])) stop("Duplicate site/analyte/statistic/landmark rows in federated forest input")
@@ -784,8 +784,8 @@ load_federated_sites <- function(federated_path) {
   # This bundle's ADT cohort counts describe the platinum endpoint. If an
   # endpoint column is supplied by a newer writer, select it explicitly.
   if ("endpoint" %in% names(d)) d <- filter(d, tolower(endpoint) == "platinum")
-  d <- filter(d, tolower(analysis_label) == "adt", landmark_days %in% c(0, 90, 180))
-  if (!nrow(d)) stop("No ADT platinum site counts at landmarks 0/90/180")
+  d <- filter(d, tolower(analysis_label) == "adt", landmark_days %in% c(0, 180))
+  if (!nrow(d)) stop("No ADT platinum site counts at landmarks 0/180")
   validate_federated_sites(d$site_name)
   if (anyDuplicated(d[c("site_name", "landmark_days")])) stop("Duplicate federated site/landmark counts")
   for (column in c("n_patients", "n_events")) {
@@ -800,7 +800,7 @@ load_federated_sites <- function(federated_path) {
 }
 
 prepare_federated_site_incidence <- function(d) {
-  # Preserve a blank row for sites with no day-0 result, never borrow day 90/180.
+  # Preserve a blank row for sites with no day-0 result, never borrow day 180.
   d <- distinct(d, site_name, site) %>% left_join(
     filter(d, landmark_days == 0) %>% select(-site), by = "site_name") %>%
     mutate(landmark_days = 0, endpoint = "platinum") %>% arrange(site)
@@ -915,7 +915,7 @@ load_federated_dynamic_deephit <- function(federated_path,variant="pooled") {
     if(length(missing <- setdiff(needed,names(d))))
       stop("Federated DeepHit metrics are missing: ",paste(missing,collapse=", ")," in ",path)
     d <- dplyr::filter(d,tolower(analysis_label)=="adt",tolower(endpoint)=="platinum",
-      training_arm=="dynamic",config=="both",landmark_days %in% c(0,90,180))
+      training_arm=="dynamic",config=="both",landmark_days %in% c(0,180))
     if(nrow(d)) { found <- TRUE; break }
   }
   if(!found) return(NULL)
@@ -929,7 +929,7 @@ load_federated_dynamic_deephit <- function(federated_path,variant="pooled") {
     stop("Invalid dynamic DeepHit held-out metrics in ",path)
   if(!any(is.finite(d$test_mean_auc_t))) return(NULL)
   if(!"test_c_index" %in% names(d)) d$test_c_index <- NA_real_
-  d <- d %>% tidyr::complete(landmark_days=c(0,90,180)) %>%
+  d <- d %>% tidyr::complete(landmark_days=c(0,180)) %>%
     dplyr::mutate(name=if(variant=="pooled") "Dynamic DeepHit" else "Dynamic DeepHit, no DFCI",
       landmark=landmark_days,auc=test_mean_auc_t,cindex=test_c_index,
       family="dynamic_deephit",input_audit_note=NA_character_,source_path=path)
@@ -990,7 +990,7 @@ load_federated_multivariable <- function(path, family=names(FEDERATED_MULTIVARIA
   if(length(missing)) stop(what," input is missing: ",paste(missing,collapse=", "))
   # The C-index is kept in the sidecar when present but is no longer plotted.
   if(kind=="metrics" && !"test_c_index" %in% names(d)) d$test_c_index <- NA_real_
-  d <- filter(d,tolower(analysis_label)=="adt",tolower(endpoint)=="platinum",landmark_days %in% c(0,90,180))
+  d <- filter(d,tolower(analysis_label)=="adt",tolower(endpoint)=="platinum",landmark_days %in% c(0,180))
   if(kind=="metrics") {
     d <- filter(d,tolower(model)==spec$model,tolower(cohort)=="all",config %in% c("both","baseline"))
     keys <- c("landmark_days","config")
@@ -1021,7 +1021,7 @@ load_federated_multivariable <- function(path, family=names(FEDERATED_MULTIVARIA
 
 prepare_federated_performance <- function(metrics, family) {
   series <- FEDERATED_MULTIVARIABLE[[family]]$series
-  metrics %>% complete(landmark_days=c(0,90,180),config=c("both","baseline")) %>%
+  metrics %>% complete(landmark_days=c(0,180),config=c("both","baseline")) %>%
     mutate(family=.env$family,name=factor(unname(series[config]),levels=unname(series)),
       landmark=landmark_days,auc=test_mean_auc_t,cindex=test_c_index)
 }
@@ -1086,7 +1086,7 @@ render_federated_multivariable <- function(root,federated_path,family,dpi,overwr
       "Top 15 positive-gain features per landmark; age and body height excluded from display, as in local plots.",
       "Gains are supplied model split gains, not signed effects or SHAP values. All source features remain in the CSV.",
       version$note,audit,sep="\n")
-    items <- lapply(c(0,90,180),function(lm) {
+    items <- lapply(c(0,180),function(lm) {
       d <- features[features$landmark_days==lm & tolower(features$feature)!="age" &
         features[[spec$value]]!=0,,drop=FALSE]
       stem <- paste0("figure4b_importance_platinum_",spec$kind,"_landmark",lm)
@@ -1202,7 +1202,7 @@ load_federated_checklists <- function(federated_path,variant="pooled",
     "n","n_cases","auc","auc_lower","auc_upper","brier","sensitivity","specificity","ppv","npv"))
   for(part in names(needed)) if(length(missing <- setdiff(needed[[part]],names(list(items=items,metrics=metrics)[[part]]))))
     stop("Federated checklist ",part," are missing: ",paste(missing,collapse=", "))
-  keep <- function(d) dplyr::filter(d,landmark_days %in% c(0,90,180),
+  keep <- function(d) dplyr::filter(d,landmark_days %in% c(0,180),
     horizon_days %in% FEDERATED_CHECKLIST_HORIZONS,config %in% c("both","baseline"))
   items <- keep(items)
   metrics <- dplyr::filter(keep(metrics),dataset=="test")
@@ -1225,7 +1225,7 @@ render_federated_checklist_cards <- function(root,federated_path,dpi,overwrite,v
   if(is.null(loaded) || !nrow(loaded$metrics)) return(invisible(NULL))
   version <- FEDERATED_MULTIVARIABLE_VARIANTS[[variant]]
   stem <- paste0("checklist_supplement",version$stem)
-  landmark_levels <- sprintf("Landmark ADT +%d days",c(0,90,180))
+  landmark_levels <- sprintf("Landmark ADT +%d days",c(0,180))
   metrics <- loaded$metrics %>% mutate(
     series=factor(unname(FEDERATED_CHECKLIST_MODELS[model]),levels=unname(FEDERATED_CHECKLIST_MODELS)),
     horizon=factor(names(FEDERATED_CHECKLIST_HORIZONS)[match(horizon_days,FEDERATED_CHECKLIST_HORIZONS)],
@@ -1251,7 +1251,7 @@ render_federated_checklist_cards <- function(root,federated_path,dpi,overwrite,v
     federated_transfer_theme()
   auc <- auc_break_axis(auc)
   cards <- list()
-  for(h in names(FEDERATED_CHECKLIST_HORIZONS)) for(lm in c(0,90,180)) {
+  for(h in names(FEDERATED_CHECKLIST_HORIZONS)) for(lm in c(0,180)) {
     days <- FEDERATED_CHECKLIST_HORIZONS[[h]]
     m <- dplyr::filter(metrics,landmark_days==lm,horizon_days==days)
     full <- dplyr::filter(m,config=="both")
@@ -1587,9 +1587,9 @@ plot_federated_transfer_clinical <- function(d, caption, title=NULL, subtitle=NU
 manuscript_transfer_settings <- function() {
   layout <- match.arg(Sys.getenv("COMPASS_TRANSFER_LAYOUT", "interval"), c("interval", "scatter"))
   landmarks <- suppressWarnings(as.integer(trimws(strsplit(
-    Sys.getenv("COMPASS_TRANSFER_LANDMARKS", "0,90,180"), ",", fixed=TRUE)[[1]])))
-  if (!length(landmarks) || anyNA(landmarks) || any(!landmarks %in% c(0L,90L,180L)))
-    stop("COMPASS_TRANSFER_LANDMARKS must select from 0,90,180")
+    Sys.getenv("COMPASS_TRANSFER_LANDMARKS", "0,180"), ",", fixed=TRUE)[[1]])))
+  if (!length(landmarks) || anyNA(landmarks) || any(!landmarks %in% c(0L,180L)))
+    stop("COMPASS_TRANSFER_LANDMARKS must select from 0,180")
   list(layout=layout,landmarks=sort(unique(landmarks)))
 }
 
@@ -1612,7 +1612,7 @@ federated_transfer_comparisons <- function(d, clinical=FALSE) {
 plot_federated_transfer_intervals <- function(d, clinical=FALSE, limits=NULL) {
   d <- mutate(federated_transfer_comparisons(d,clinical),
     landmark=factor(landmark,levels=rev(levels(landmark))))
-  colors <- c(`0 days`="#6b7280",`+90 days`="#2a78d6",`+180 days`="#B58900")
+  colors <- c(`0 days`="#6b7280",`+180 days`="#B58900")
   dodge <- position_dodge(width=.65)
   ggplot(d,aes(comparison,value,color=landmark,group=landmark)) +
     geom_hline(yintercept=.5,color="grey65",linetype="dotted",linewidth=.5) +
@@ -1624,7 +1624,7 @@ plot_federated_transfer_intervals <- function(d, clinical=FALSE, limits=NULL) {
     theme(legend.position="bottom",panel.grid.major.y=element_line(color="#eeeeee",linewidth=.3))
 }
 
-# Equal weight to each of the three prediction landmarks, never to bundle rows
+# Equal weight to each prediction landmark, never to bundle rows
 # or patient counts. Marginal bootstrap limits cannot give a CI for this mean.
 federated_transfer_clinical_count_note <- function(clinical, subpopulation) {
   d <- clinical[clinical$subpopulation==subpopulation,,drop=FALSE]
@@ -2260,7 +2260,7 @@ FEDERATED_GUIDELINE_SEQ_KM_TABLES <- c(curves="transfer_checklist_km_curves_seq_
   summary="transfer_checklist_km_summary_seq_guideline_no_dfci")
 # Supplement: the same figure at every landmark x horizon (04 writes both tables to checklist_grid/).
 FEDERATED_CHECKLIST_GRID_DIR <- "checklist_grid"
-FEDERATED_CHECKLIST_GRID <- tidyr::expand_grid(landmark_days=c(0L,90L,180L),horizon_days=c(365L,1825L))
+FEDERATED_CHECKLIST_GRID <- tidyr::expand_grid(landmark_days=c(0L,180L),horizon_days=c(365L,1825L))
 federated_checklist_cell <- function(landmark, horizon)
   utils::modifyList(FEDERATED_CHECKLIST_FIGURE,list(landmark_days=landmark,horizon_days=horizon))
 federated_checklist_cell_suffix <- function(f) sprintf("_lm%d_h%d",as.integer(f$landmark_days),as.integer(f$horizon_days))
@@ -2284,7 +2284,7 @@ FEDERATED_GUIDELINE_SUPPLEMENT_DIR <- "generalized_federated_checklist_transfer"
 federated_guideline_grid_key <- function(f)
   paste0("federated_06_checklist_guideline_no_dfci",sub("^_","__",federated_checklist_cell_suffix(f)))
 # Figure 6 v2 (panels c-e on the panel b population, sequencing clock) at the later landmarks, both horizons.
-FEDERATED_GUIDELINE_V2_GRID <- dplyr::filter(FEDERATED_CHECKLIST_GRID,landmark_days %in% c(90L,180L))
+FEDERATED_GUIDELINE_V2_GRID <- dplyr::filter(FEDERATED_CHECKLIST_GRID,landmark_days %in% c(180L))
 FEDERATED_GUIDELINE_V2_SUPPLEMENT_DIR <- "generalized_federated_checklist_transfer_v2"
 federated_guideline_v2_key <- function(f) paste0(federated_guideline_grid_key(f),"__v2")
 # Reviewer extension (Supplementary Figure 8): the transferred generalized checklist's flag as one item of internal
@@ -2297,7 +2297,7 @@ FEDERATED_CHECKLIST_EXTENSION_FILES <- c(comparison="transfer_checklist_extensio
 FEDERATED_CHECKLIST_EXTENSION_TABLES <- c(comparison="transfer_checklist_extension_no_dfci",
   rules="transfer_checklist_extension_rules_no_dfci")
 FEDERATED_CHECKLIST_EXTENSION_SUPPLEMENT_DIR <- "S8_checklist_extension"
-FEDERATED_CHECKLIST_EXTENSION_LANDMARKS <- c(0L,90L,180L)
+FEDERATED_CHECKLIST_EXTENSION_LANDMARKS <- c(0L,180L)
 FEDERATED_CHECKLIST_EXTENSION_RULES <- c(checklist="Labs checklist (transferred)",
   gleason_ge8="Gleason ≥8",gleason="Internal: Gleason",tsg_any="≥1 TSG altered",tsg="Internal: TSG",
   gleason_tsg="Internal: Gleason + TSG",checklist_gleason="Labs + Gleason",checklist_tsg="Labs + TSG",
@@ -2663,7 +2663,7 @@ plot_federated_cohort_km <- function(fig, site=NULL) {
     summarise(n=n_risk[which.min(time)],events=sum(events),.groups="drop")
   plot_km_curves(select(curves,stratum,time,survival,lower,upper),counts,NA_real_,
     "Platinum-free survival by landmark","each treatment landmark",
-    sprintf("Day %d landmark",c(0,90,180)),federated_figure_scope_label(site)) +
+    sprintf("Day %d landmark",c(0,180)),federated_figure_scope_label(site)) +
     labs(subtitle=NULL)
 }
 
@@ -2678,7 +2678,7 @@ federated_volcano_data <- function(federated_path) {
   for(column in c("landmark_days","coef_feature","ci_lower","ci_upper","p_value","q_value"))
     d[[column]] <- suppressWarnings(as.numeric(d[[column]]))
   if("analysis_label" %in% names(d)) d <- filter(d,tolower(analysis_label)=="adt")
-  d %>% filter(tolower(endpoint)=="platinum",landmark_days %in% c(0,90,180)) %>%
+  d %>% filter(tolower(endpoint)=="platinum",landmark_days %in% c(0,180)) %>%
     mutate(raw_lab_name=lab_name,lab_name=federated_lab_label(lab_name)) %>%
     prepare_mean_univariable() %>%
     filter(is.finite(coef_feature),is.finite(p_value),is.finite(q_value),
@@ -2708,7 +2708,7 @@ render_federated_figure_data <- function(root, federated_path, figure_data_dir, 
     save_federated_panel(plot,federated_output_path(root,stem,".pdf"),width,height,dpi,overwrite)
   }
   volcano <- federated_volcano_data(federated_path)
-  for(lm in c(0,90,180)) {
+  for(lm in c(0,180)) {
     sub <- filter(volcano,landmark_days==lm)
     if(!nrow(sub)) { warning("No federated univariable rows at landmark ",lm); next }
     p <- plot_volcano_panel(sub,if(lm>0) sprintf("+%d days",lm) else "0 days")
@@ -2728,7 +2728,7 @@ render_federated_figure_data <- function(root, federated_path, figure_data_dir, 
     publish(federated_site_grid(fig,function(site) plot_federated_trajectory(fig,lab,site),
         paste(lab,"trajectories by platinum status, within each site (log1p scale)")),
       paste0("federated_trajectory_",slug,"_by_site"),filter(rows,scope=="within_site"),19,11)
-    for(lm in c(0,90,180)) {
+    for(lm in c(0,180)) {
       stem <- sprintf("federated_km_quintile_%s_landmark%d",slug,lm)
       curves <- filter(fig$km,lab==.env$lab,landmark_days==lm)
       p <- plot_federated_lab_km(fig,lab,lm)
@@ -2806,7 +2806,7 @@ render_federated_supplement <- function(data_root, fig_root, federated_path,
 # Mean-feature q-values are prepared before display filtering; never refit
 # models or serialize patient-bearing ggplot objects here.
 manuscript_dfci_volcano_ylim <- c(-.2,36)
-manuscript_dfci_landmark_headers <- c("+0 days","+90 days","+180 days")
+manuscript_dfci_landmark_headers <- c("+0 days","+180 days")
 manuscript_dfci_km_landmark <- 180
 manuscript_km_y_label <- "Platinum-free\nprobability"
 manuscript_multivariable_legend_height <- .14
@@ -2830,13 +2830,13 @@ manuscript_specs <- function() {
       c("Subtype: chart-review agreement","Subtype classification metrics","NEPC/AVPC proxy subtypes","Platinum enrichment"), width=10)),
     list(
     # Federated Figure 3: the local Figure 3 layout drawn from pooled federated results.
-    spec("federated_03_univariable", c(paste0("fed3_volcano_landmark",c(0,90,180)),
+    spec("federated_03_univariable", c(paste0("fed3_volcano_landmark",c(0,180)),
       "fed3_trajectory_psa",paste0("fed3_km_quintile_psa_landmark",manuscript_dfci_km_landmark),
       "fed3_trajectory_testosterone",paste0("fed3_km_quintile_testosterone_landmark",manuscript_dfci_km_landmark)), 10.7,
-      rbind(c(1,1,2,2,3,3),rep(8,6),c(4,4,4,5,5,5),c(6,6,6,7,7,7)),
-      c("Day 0","Day 90","Day 180","PSA trajectory","PSA: extreme deciles",
+      rbind(c(1,1,1,2,2,2),rep(7,6),c(3,3,3,4,4,4),c(5,5,5,6,6,6)),
+      c("Day 0","Day 180","PSA trajectory","PSA: extreme deciles",
         "Testosterone trajectory","Testosterone: extreme deciles"),
-      row_heights=c(1.5,.32,1.5,1.5), shared_legend_panels=1:3, width=10)))
+      row_heights=c(1.5,.32,1.5,1.5), shared_legend_panels=1:2, width=10)))
 }
 
 # Keys sharing the Figure 3 layout and restyling (manuscript_univariable_restyle).
@@ -2881,10 +2881,10 @@ manuscript_transfer_caption <- function(no_d=FALSE,km_panels=TRUE) {
       if(km_panels) sprintf("(%s) Kaplan-Meier 5-year event-free probability (95%% confidence interval) from 180 days after the sequencing date in sequenced patients for each endpoint by transferred XGBoost score quartile, Gleason group (≤7 vs. ≥8), and six mutually exclusive TP53, PTEN, and RB1 alteration groups: none (WT), TP53 only (TP53), PTEN only (PTEN), RB1 only (RB1), any two (2 MT), or all three (3 MT).",gradient) else ""),
     paste0("No Dana-Farber patient contributed to federated model training, so every endpoint, including platinum, is out of sample. Mean AUC(t) is the inverse-probability-of-censoring-weighted cumulative/dynamic AUC averaged over 1, 2, 3, and 5 years after the landmark, with censoring estimated in the evaluated Dana-Farber patients; horizons without an observed event or later follow-up were omitted. ",
       if(km_panels) sprintf("Score groups in %s-%s use cutpoints computed among the Dana-Farber patients at risk for each endpoint at the landmark; they are not federated training cutoffs. Panels %s-%s use the ADT-initiation clock; all groups in %s use the sequencing-date clock from day 180 (sequenced patients). ",km[1],gradient,km[1],km[3],gradient) else "",
-      if(km_panels) "Elastic-Net versions, the 0- and 90-day landmarks, score × TP53/RB1/PTEN Kaplan-Meier curves, and head-to-head Kaplan-Meier grids are provided as supplementary figures. " else "",
+      if(km_panels) "Elastic-Net versions, the 0-day landmark, score × TP53/RB1/PTEN Kaplan-Meier curves, and head-to-head Kaplan-Meier grids are provided as supplementary figures. " else "",
       "The local and combined Cox models were fitted on the Dana-Farber patients they were evaluated on and were scored with stratified 5-fold cross-validated (out-of-fold) predictions; in the combined models, the transferred score was standardized within the evaluated patients. Gleason scores were used only if available before the landmark. ",
       sprintf("For %s, the transferred models were rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation, and age was age at sequencing. ",if(km_panels) seq_panels else "c"),
-      "Patients/events in panel a were 2,267/182 at day 0, 2,233/166 at day 90, and 2,197/158 at day 180 for platinum; 2,237/197, 2,208/181, and 2,165/171 for AVPC; and 2,231/50, 2,212/46, and 2,172/41 for NEPC. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve."))
+      "Patients/events in panel a were 2,267/182 at day 0 and 2,197/158 at day 180 for platinum; 2,237/197 and 2,165/171 for AVPC; and 2,231/50 and 2,172/41 for NEPC. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve."))
 }
 
 # Federated Figure 5 as drawn: XGBoost only, with the 5-year platinum panel.
@@ -2898,8 +2898,8 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
     paste0("No Dana-Farber patient contributed to federated model training, so every endpoint, including platinum, is out of sample. Mean AUC(t) is the inverse-probability-of-censoring-weighted cumulative/dynamic AUC averaged over 1, 2, 3, and 5 years after the landmark, with censoring estimated in the evaluated Dana-Farber patients; horizons without an observed event or later follow-up were omitted. ",
       "Score groups use cutpoints computed among the Dana-Farber patients at risk for each endpoint at the landmark, and among sequenced patients in e; they are not federated training cutoffs. Panels b-d use the ADT-initiation clock; all groups in e use the sequencing-date clock from day 180. ",
       "For e, the transferred model was rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation, Gleason scores were used only if available before the landmark, and competing risks were not modeled. ",
-      "Elastic-Net versions, the 0- and 90-day landmarks, score × TP53/RB1/PTEN Kaplan-Meier curves, and head-to-head Kaplan-Meier grids are provided as supplementary figures. ",
-      "Patients/events in panel a were 2,267/182 at day 0, 2,233/166 at day 90, and 2,197/158 at day 180 for platinum; 2,237/197, 2,208/181, and 2,165/171 for AVPC; and 2,231/50, 2,212/46, and 2,172/41 for NEPC. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve.")),
+      "Elastic-Net versions, the 0-day landmark, score × TP53/RB1/PTEN Kaplan-Meier curves, and head-to-head Kaplan-Meier grids are provided as supplementary figures. ",
+      "Patients/events in panel a were 2,267/182 at day 0 and 2,197/158 at day 180 for platinum; 2,237/197 and 2,165/171 for AVPC; and 2,231/50 and 2,172/41 for NEPC. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve.")),
     collapse="\n\n")
   if (extreme_percent == 20L) {
     caption <- gsub("middle 80%", "middle 60%", gsub("10%", "20%", caption, fixed=TRUE), fixed=TRUE)
@@ -2931,7 +2931,7 @@ manuscript_transfer_cox_hr_caption <- function() {
   relabel <- c(
     "with time-to-event risk separation"="with Cox hazard ratios, time-to-event risk separation",
     "(b-d) Kaplan-Meier platinum-free (b), AVPC-free (c), and NEPC-free (d) survival"=paste0(
-      "(b) Hazard ratios from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, AVPC, and NEPC from the 0-, 90-, and 180-day landmarks, using three analysis sets within each endpoint: the transferred XGBoost score per standard deviation in the full scored ADT cohort, with the matching landmark model and laboratory values before that ADT landmark; Gleason score per 1-point increase in the full cohort with a valid Gleason score available before that ADT landmark; and the number of altered TSGs (TP53, RB1, and PTEN; 0–3), per additional altered gene, in the sequenced cohort with known status for all three genes, with follow-up from the sequencing report date plus the landmark. Each predictor is fit in a separate univariable model; points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale, the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval), the two-sided Wald P value, and patients/events. ",
+      "(b) Hazard ratios from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, AVPC, and NEPC from the 0- and 180-day landmarks, using three analysis sets within each endpoint: the transferred XGBoost score per standard deviation in the full scored ADT cohort, with the matching landmark model and laboratory values before that ADT landmark; Gleason score per 1-point increase in the full cohort with a valid Gleason score available before that ADT landmark; and the number of altered TSGs (TP53, RB1, and PTEN; 0–3), per additional altered gene, in the sequenced cohort with known status for all three genes, with follow-up from the sequencing report date plus the landmark. Each predictor is fit in a separate univariable model; points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale, the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval), the two-sided Wald P value, and patients/events. ",
       "(c-e) Kaplan-Meier platinum-free (c), AVPC-free (d), and NEPC-free (e) survival"),
     "(e-g) Probability of"="(f-h) Probability of",
     "among sequenced patients in e-g;"="among sequenced patients in f-h;",
@@ -2941,7 +2941,7 @@ manuscript_transfer_cox_hr_caption <- function() {
       "Panels c-e use the ADT-initiation clock; in panel b, score and Gleason use ADT landmarks and TSG count uses sequencing landmarks,",
       "and all groups in f-h use the sequencing-date clock from day 180."),
     "For e-g,"="For f-h,",
-    "the 0- and 90-day landmarks,"="the 0- and 90-day landmarks for panels c-h,")
+    "the 0-day landmark,"="the 0-day landmark for panels c-h,")
   for(old in names(relabel)) {
     hits <- lengths(regmatches(caption,gregexpr(old,caption,fixed=TRUE)))
     if(hits!=1L) stop("Cox HR Figure 5 caption: expected one '",old,"' in the main caption, found ",hits)
@@ -2954,7 +2954,7 @@ manuscript_transfer_cox_hr_caption <- function() {
 manuscript_transfer_cox_hr_cohorts_caption <- function() paste(c(
   "Supplementary Figure 9. Cox hazard ratios of the transferred federated XGBoost score, Gleason score, and tumor suppressor genes across Dana-Farber landmark cohorts.",
   paste("An XGBoost survival model trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data was applied unchanged to Dana-Farber patients.",
-    "Points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, AVPC, and NEPC from the 0-, 90-, and 180-day landmarks, one model per predictor; the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval), the two-sided Wald P value, and patients/events. Within each cohort, every predictor was fit in the same patients.",
+    "Points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, AVPC, and NEPC from the 0- and 180-day landmarks, one model per predictor; the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval), the two-sided Wald P value, and patients/events. Within each cohort, every predictor was fit in the same patients.",
     "(a) ADT landmark cohort: all patients at risk at each landmark after ADT initiation; transferred score.",
     "(b) ADT landmark cohort with Gleason score: patients with a Gleason score before the landmark; transferred score and Gleason score.",
     "(c) Sequencing cohort: sequenced patients with known TP53, RB1, and PTEN status, with landmarks measured from the sequencing date; transferred score and each of TP53, RB1, and PTEN.",
@@ -3054,12 +3054,12 @@ manuscript_captions <- function() {
     # The federated manuscript set is numbered separately (federated_figure<N>).
     federated_03_univariable=caption(
       "Federated Figure 3. Pooled univariable laboratory associations with platinum treatment and longitudinal PSA and testosterone patterns across four sites.",
-      "Results pool the Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering (MSK) ADT cohorts. (a-c) Federated univariable Cox associations at ADT initiation (a), 90 days (b), and 180 days (c). Only pre-landmark mean laboratory features are shown. The horizontal axis gives the hazard ratio per standard deviation on a logarithmic scale in the observed risk-associated direction; labels specify higher or lower values. The solid vertical line marks HR = 1. For negative coefficients, hazard ratios and confidence limits are reciprocated (with limits reversed), corresponding to a one-SD decrease in the modeled feature, not a reciprocal transformation of the laboratory value. The vertical axis gives -log10(q), capped at 30 with triangles for larger values. The dotted line marks q = 0.05. Benjamini-Hochberg adjustment is recalculated separately at each landmark across all available valid mean-feature tests before height, effect-size or CI display exclusions. Original two-sided P values are unchanged, and original q values are retained in the data table. Colors identify laboratory categories. Direction is chosen from the observed coefficient and does not establish causality or a clinical cutpoint. Counts of displayed significant means and the testing-family size accompany each panel in the data legend. (d,f) Pooled mean log1p-transformed PSA (d) and testosterone (f) trajectories by subsequent platinum status; points and shading denote the mean and 95% confidence interval, and only bins containing at least 10 patients per stratum are shown. The dotted vertical line denotes ADT initiation. (e,g) Pooled Kaplan-Meier platinum-free survival from the 180-day landmark comparing the bottom and top 10% of the pre-landmark mean PSA (e) or testosterone (g) distribution, with cutoffs computed across all four sites. The middle 80% is omitted, equal values remain together, shading denotes pointwise 95% confidence intervals, and P values are from log-rank tests. Because platinum treatment is rare, the vertical axis is truncated below 1 to show separation between curves.",
-      "Panels a-c display features with finite estimates, absolute log hazard ratios of at most 4, and confidence-interval upper-to-lower ratios below 100; mean-feature q values were calculated before these display exclusions. Panels d-g were drawn from aggregate site exports (binned means and Kaplan-Meier curves) without patient-level data. Cohorts included 22,138 patients (664 platinum events) at day 0, 21,791 (608) at day 90, and 21,216 (564) at day 180; by site at day 0, Dana-Farber contributed 5,853 (231 events), Fred Hutch 3,277 (90), Johns Hopkins 3,069 (35), and MSK 9,939 (308). The trajectory analyses include 22,035 patients for PSA and 17,937 for testosterone. Cutoffs, group sizes, events, and log-rank P values for e and g are reported in federated_km_quintile_summary.csv. Within-site versions are provided as supplementary figures. ADT, androgen-deprivation therapy; CBC, complete blood count; CMP, comprehensive metabolic panel; LFT, liver-function test; PSA, prostate-specific antigen; SD, standard deviation."),
+      "Results pool the Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering (MSK) ADT cohorts. (a,b) Federated univariable Cox associations at ADT initiation (a) and 180 days (b). Only pre-landmark mean laboratory features are shown. The horizontal axis gives the hazard ratio per standard deviation on a logarithmic scale in the observed risk-associated direction; labels specify higher or lower values. The solid vertical line marks HR = 1. For negative coefficients, hazard ratios and confidence limits are reciprocated (with limits reversed), corresponding to a one-SD decrease in the modeled feature, not a reciprocal transformation of the laboratory value. The vertical axis gives -log10(q), capped at 30 with triangles for larger values. The dotted line marks q = 0.05. Benjamini-Hochberg adjustment is recalculated separately at each landmark across all available valid mean-feature tests before height, effect-size or CI display exclusions. Original two-sided P values are unchanged, and original q values are retained in the data table. Colors identify laboratory categories. Direction is chosen from the observed coefficient and does not establish causality or a clinical cutpoint. Counts of displayed significant means and the testing-family size accompany each panel in the data legend. (c,e) Pooled mean log1p-transformed PSA (c) and testosterone (e) trajectories by subsequent platinum status; points and shading denote the mean and 95% confidence interval, and only bins containing at least 10 patients per stratum are shown. The dotted vertical line denotes ADT initiation. (d,f) Pooled Kaplan-Meier platinum-free survival from the 180-day landmark comparing the bottom and top 10% of the pre-landmark mean PSA (d) or testosterone (f) distribution, with cutoffs computed across all four sites. The middle 80% is omitted, equal values remain together, shading denotes pointwise 95% confidence intervals, and P values are from log-rank tests. Because platinum treatment is rare, the vertical axis is truncated below 1 to show separation between curves.",
+      "Panels a and b display features with finite estimates, absolute log hazard ratios of at most 4, and confidence-interval upper-to-lower ratios below 100; mean-feature q values were calculated before these display exclusions. Panels c-f were drawn from aggregate site exports (binned means and Kaplan-Meier curves) without patient-level data. Cohorts included 22,138 patients (664 platinum events) at day 0 and 21,216 (564) at day 180; by site at day 0, Dana-Farber contributed 5,853 (231 events), Fred Hutch 3,277 (90), Johns Hopkins 3,069 (35), and MSK 9,939 (308). The trajectory analyses include 22,035 patients for PSA and 17,937 for testosterone. Cutoffs, group sizes, events, and log-rank P values for d and f are reported in federated_km_quintile_summary.csv. Within-site versions are provided as supplementary figures. ADT, androgen-deprivation therapy; CBC, complete blood count; CMP, comprehensive metabolic panel; LFT, liver-function test; PSA, prostate-specific antigen; SD, standard deviation."),
     federated_04_multivariable=caption(
       "Federated Figure 4. Federated multivariable laboratory models for prediction of platinum treatment.",
-      "(a) Held-out test mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), at 0, 90, and 180 days after ADT initiation for Elastic-Net Cox and XGBoost survival models trained on all four sites and an age-only Cox baseline (hatched). When available, the dynamic DeepHit arm is also shown in a. The dotted horizontal line marks 0.5. (b) Nonzero Elastic-Net Cox coefficients of the four-site model at each landmark, with up to 15 coefficients of largest absolute value displayed. Coefficients are plotted as hazard ratios (exponentiated coefficients) on a logarithmic axis centered at 1: ratios above 1 indicate higher platinum hazard and ratios below 1 lower hazard, conditional on the other selected features. Androgen-axis features are in bold in b and c. (c) XGBoost split-gain feature importance of the four-site model at each landmark, with up to 15 positive-gain features displayed. Colors in b and c identify laboratory categories.",
-      "Models were trained on pooled Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data; test-set sample sizes/events were 4,429/133 at day 0, 4,360/121 at day 90, and 4,245/113 at day 180. Performance values are from held-out test sets rather than training or tuning cross-validation. Age, body height, identifiers, observation counts and missingness indicators are excluded before ranking features in b and c. Elastic-Net coefficients are signed log hazard-ratio coefficients. XGBoost gains are unsigned measures of split improvement and are not signed effects or SHAP values. When shown, dynamic DeepHit has no age-only baseline or feature-level coefficients; its held-out metrics use the same horizon grid. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve; SHAP, Shapley additive explanations."),
+      "(a) Held-out test mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), at 0 and 180 days after ADT initiation for Elastic-Net Cox and XGBoost survival models trained on all four sites and an age-only Cox baseline (hatched). When available, the dynamic DeepHit arm is also shown in a. The dotted horizontal line marks 0.5. (b) Nonzero Elastic-Net Cox coefficients of the four-site model at each landmark, with up to 15 coefficients of largest absolute value displayed. Coefficients are plotted as hazard ratios (exponentiated coefficients) on a logarithmic axis centered at 1: ratios above 1 indicate higher platinum hazard and ratios below 1 lower hazard, conditional on the other selected features. Androgen-axis features are in bold in b and c. (c) XGBoost split-gain feature importance of the four-site model at each landmark, with up to 15 positive-gain features displayed. Colors in b and c identify laboratory categories.",
+      "Models were trained on pooled Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data; test-set sample sizes/events were 4,429/133 at day 0 and 4,245/113 at day 180. Performance values are from held-out test sets rather than training or tuning cross-validation. Age, body height, identifiers, observation counts and missingness indicators are excluded before ranking features in b and c. Elastic-Net coefficients are signed log hazard-ratio coefficients. XGBoost gains are unsigned measures of split improvement and are not signed effects or SHAP values. When shown, dynamic DeepHit has no age-only baseline or feature-level coefficients; its held-out metrics use the same horizon grid. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve; SHAP, Shapley additive explanations."),
     federated_04_multivariable__full_features=caption(
       "Federated Figure 4 supplement. Federated model performance and the strongest feature values.",
       "(a) Held-out mean AUC(t) for the full models and both age-only baselines at each landmark. (b) Up to 20 Elastic-Net coefficients per landmark, ranked by absolute value. (c) Up to 20 XGBoost split gains per landmark. Panels b and c are chosen from all supplied features, including age, body height, observation counts, missingness indicators and zero-valued features when present. Colors identify feature categories.",
@@ -3069,10 +3069,10 @@ manuscript_captions <- function() {
     federated_05_transfer_no_dfci__cox_hr_cohorts=manuscript_transfer_cox_hr_cohorts_caption(),
     federated_05_transfer_no_dfci__no_d=manuscript_transfer_caption(no_d=TRUE,km_panels=FALSE),
     federated_06_checklist_no_dfci=sub("^Generalized federated checklist transfer supplement\\.","Federated Figure 6.",
-      manuscript_guideline_caption(federated_checklist_cell(90L,1825L))),
+      manuscript_guideline_caption(federated_checklist_cell(0L,1825L))),
     federated_06_checklist_no_dfci__v2=manuscript_checklist_seq_km_caption(
       sub("^Generalized federated checklist transfer supplement\\.","Federated Figure 6 (v2).",
-        manuscript_guideline_caption(federated_checklist_cell(90L,1825L)))),
+        manuscript_guideline_caption(federated_checklist_cell(0L,1825L)))),
     federated_06_checklist_no_dfci__full_transfer=caption(
       "Supplementary Figure 7. Full-cohort checklist transfer accuracy.",
       "Paired bars compare generalized checklists with rounded thresholds and direct-transfer checklists with original thresholds in the full Dana-Farber ADT cohort, without a sequencing or Gleason-score restriction. Rows show platinum treatment, AVPC and NEPC; columns show the 1-year and 5-year prediction horizons. Landmarks are measured from ADT initiation.",
@@ -3183,7 +3183,7 @@ manuscript_combine <- function(plots,spec,shared_legend=FALSE,tag_offset=0L) {
   for(i in seq_along(plots)) {
     p <- manuscript_style(plots[[i]],spec$titles[i],
       if(length(plots)>1) letters[i+tag_offset] else NULL)
-    if(spec$key %in% MANUSCRIPT_UNIVARIABLE_KEYS && i<=3) p <- p + ggplot2::theme(
+    if(spec$key %in% MANUSCRIPT_UNIVARIABLE_KEYS && i<=2) p <- p + ggplot2::theme(
       plot.subtitle=ggplot2::element_text(size=FIGURE_FONT_SIZES[["subtitle"]],face="bold",hjust=.5,
         margin=ggplot2::margin(b=2)),
       plot.margin=ggplot2::margin(4,1,4,1))
@@ -3229,10 +3229,12 @@ manuscript_center_landmark_header <- function(p) p + ggplot2::theme(
   plot.subtitle=ggplot2::element_text(size=FIGURE_FONT_SIZES[["subtitle"]],face="bold",hjust=.5,
     margin=ggplot2::margin(b=3)))
 
-# Discrimination panel(s) first, then three Elastic-Net and three XGBoost
-# importance panels; the importance rows take the letters after them.
+# Discrimination panel(s) first, then one Elastic-Net and one XGBoost importance
+# panel per landmark; the importance rows take the letters after them.
 manuscript_multivariable_labs <- function(plots,spec) {
-  n_perf <- length(plots)-6
+  landmarks <- c("0 days","+180 days")
+  n_lm <- length(landmarks)
+  n_perf <- length(plots)-2*n_lm
   stopifnot(n_perf>=1)
   performance <- vector("list",n_perf)
   model_legend <- NULL
@@ -3246,13 +3248,12 @@ manuscript_multivariable_labs <- function(plots,spec) {
     performance[[i]] <- manuscript_grob(p + ggplot2::theme(legend.position="none"),
       spec$width,spec$height*.18)
   }
-  landmarks <- c("0 days","+90 days","+180 days")
-  importance <- vector("list",6)
+  importance <- vector("list",2*n_lm)
   category_legend <- NULL
-  for(i in seq_len(6)) {
-    panel <- plots[[i+n_perf]] + ggplot2::labs(subtitle=landmarks[(i-1)%%3+1])
+  for(i in seq_len(2*n_lm)) {
+    panel <- plots[[i+n_perf]] + ggplot2::labs(subtitle=landmarks[(i-1)%%n_lm+1])
     # The focused Figure 4 draws Elastic-Net coefficients as hazard ratios: a log axis centered at HR = 1.
-    if(identical(spec$key,"federated_04_multivariable") && i<=3 && inherits(panel,"ggplot") && nrow(panel$data))
+    if(identical(spec$key,"federated_04_multivariable") && i<=n_lm && inherits(panel,"ggplot") && nrow(panel$data))
       panel <- panel + ggplot2::scale_x_continuous(name="Hazard ratio (log scale)",
         breaks=function(limits) {
           candidates <- log(c(.25,.5,.67,1,1.5,2,3,4,6))
@@ -3276,13 +3277,13 @@ manuscript_multivariable_labs <- function(plots,spec) {
     p <- manuscript_center_landmark_header(p)
     if(is.null(category_legend)) category_legend <- manuscript_legend(p,spec$width,spec$height,legend_size=legend_size)
     importance[[i]] <- manuscript_grob(p + ggplot2::theme(legend.position="none"),
-      spec$width/3,spec$height*.24)
+      spec$width/n_lm,spec$height*.24)
   }
   tag <- function(letter) grid::textGrob(tolower(letter),x=grid::unit(0,"npc"),hjust=0,
     gp=figure_text_gpar("tag", fontface="bold",col="#222222"))
-  coefficient_row <- gridExtra::arrangeGrob(grobs=importance[1:3],ncol=3,top=tag(letters[n_perf+1]),
+  coefficient_row <- gridExtra::arrangeGrob(grobs=importance[seq_len(n_lm)],ncol=n_lm,top=tag(letters[n_perf+1]),
     padding=grid::unit(1,"pt"))
-  xgboost_row <- gridExtra::arrangeGrob(grobs=importance[4:6],ncol=3,top=tag(letters[n_perf+2]),
+  xgboost_row <- gridExtra::arrangeGrob(grobs=importance[n_lm+seq_len(n_lm)],ncol=n_lm,top=tag(letters[n_perf+2]),
     padding=grid::unit(1,"pt"))
   grobs <- performance
   heights <- spec$row_heights[seq_len(n_perf)]
@@ -3492,7 +3493,7 @@ manuscript_federated_multivariable <- function(performance,coefficients,importan
   stopifnot(!anyNA(d$name),!anyDuplicated(d[c("name","landmark")]))
   plots <- list(plot_model_discrimination(d,"auc","Test mean AUC(t)",colors,show_legend=TRUE))
   counts_by_kind <- numeric(2)
-  for(kind in c("cox","xgb")) for(lm in c(0,90,180)) {
+  for(kind in c("cox","xgb")) for(lm in c(0,180)) {
     features <- if(kind=="cox") coefficients else importance
     selected <- if(focused || full) federated_manuscript_features(features,kind,lm,full) else
       features[features$landmark_days==lm & features$displayed %in% TRUE,,drop=FALSE]
@@ -3516,7 +3517,7 @@ manuscript_federated_multivariable <- function(performance,coefficients,importan
     "Up to 15 nonzero coefficients by absolute value or positive-gain features per landmark, selected after excluding age, body height, identifiers, observation counts and missingness indicators." else
     "Up to 15 nonzero coefficients (by absolute value) or positive-gain features per landmark, using the local display exclusions (age, body height)."
   list(plot=p,spec=spec,data=d,panels=plots,legend=paste(
-    "a: test mean AUC(t). b: Elastic-Net coefficients at days 0, 90 and 180. c: XGBoost feature importance at days 0, 90 and 180.",
+    "a: test mean AUC(t). b: Elastic-Net coefficients at days 0 and 180. c: XGBoost feature importance at days 0 and 180.",
     "Held-out test metrics, not training or tuning CV. Local Figure 4 model colors (hatched age baselines) and lab-category colors.",
     feature_note,
     "Coefficients are signed log hazard ratios; gains are supplied split gains, not signed effects or SHAP values.",
@@ -3782,7 +3783,7 @@ manuscript_full_checklist_transfer <- function(direct, generalized) {
   }
   d$endpoint <- factor(d$endpoint,levels=names(FEDERATED_TRANSFER_ENDPOINTS),labels=unname(FEDERATED_TRANSFER_ENDPOINTS))
   d$horizon <- factor(d$horizon_days,levels=c(365,1825),labels=c("1-year checklist","5-year checklist"))
-  d$landmark <- factor(d$landmark_days,levels=c(0,90,180),labels=c("+0 days","+90 days","+180 days"))
+  d$landmark <- factor(d$landmark_days,levels=c(0,180),labels=c("+0 days","+180 days"))
   d$checklist <- factor(d$checklist,levels=c("Generalized","Direct transfer"))
   dodge <- ggplot2::position_dodge(width=.8)
   p <- ggplot2::ggplot(d,ggplot2::aes(x=landmark,y=auc,fill=checklist)) +
@@ -3927,13 +3928,16 @@ manuscript_federated_checklist <- function(tables,key="federated_06_checklist_no
 # -log10(p) = 20; pooled federated p values are far smaller, so the federated
 # panels share the range their own (capped) data need.
 manuscript_univariable_restyle <- function(plots, federated=FALSE) {
-  axes <- lapply(plots[1:3],function(p) p$coordinates$limits)
+  # Volcano panels come first (one per landmark), then PSA and testosterone trajectory/KM pairs.
+  volcano <- seq_along(manuscript_dfci_landmark_headers)
+  trajectory <- length(volcano)+c(1L,3L); km <- length(volcano)+c(2L,4L)
+  axes <- lapply(plots[volcano],function(p) p$coordinates$limits)
   if(all(vapply(axes,function(x) length(x$x)==2 && length(x$y)==2,logical(1)))) {
     ylim <- if(federated) range(unlist(lapply(axes,`[[`,"y"))) else manuscript_dfci_volcano_ylim
-    for(i in 1:3) plots[[i]] <- plots[[i]] + ggplot2::coord_cartesian(
+    for(i in volcano) plots[[i]] <- plots[[i]] + ggplot2::coord_cartesian(
       xlim=range(unlist(lapply(axes,`[[`,"x"))),ylim=ylim)
   }
-  for(i in 1:3) {
+  for(i in volcano) {
     # Drop the HR=2 reference while retaining the solid HR=1 line.
     plots[[i]]$layers <- Filter(function(layer) !(inherits(layer$geom,"GeomVline") &&
       identical(layer$aes_params$linetype,"dashed")), plots[[i]]$layers)
@@ -3962,7 +3966,7 @@ manuscript_univariable_restyle <- function(plots, federated=FALSE) {
     plots[[i]] <- plots[[i]] + ggplot2::scale_size_manual(
       values=c(`TRUE`=2.7,`FALSE`=2.2),guide="none")
   }
-  for(i in 1:3) {
+  for(i in volcano) {
     plots[[i]] <- plots[[i]] + ggplot2::labs(
       subtitle=manuscript_dfci_landmark_headers[i],y=if(i==1) "−log10(q)" else NULL) +
       ggplot2::guides(color="none",fill=ggplot2::guide_legend(nrow=1,byrow=TRUE,
@@ -3970,12 +3974,12 @@ manuscript_univariable_restyle <- function(plots, federated=FALSE) {
     if(i>1) plots[[i]] <- plots[[i]] + ggplot2::theme(
       axis.text.y=ggplot2::element_blank(),axis.ticks.y=ggplot2::element_blank())
   }
-  for(i in c(4,6)) plots[[i]] <- plots[[i]] + ggplot2::labs(subtitle=NULL,
-    x="Years from ADT initiation",y=paste0("Mean log(",if(i==4) "PSA" else "Testosterone", " + 1)\n(95% CI)"))
-  for(i in c(5,7)) {
+  for(i in trajectory) plots[[i]] <- plots[[i]] + ggplot2::labs(subtitle=NULL,
+    x="Years from ADT initiation",y=paste0("Mean log(",if(i==trajectory[1]) "PSA" else "Testosterone", " + 1)\n(95% CI)"))
+  for(i in km) {
     logrank <- plots[[i]]$labels$subtitle
     # The panel title is not drawn, so name the laboratory in a subtitle.
-    plots[[i]] <- plots[[i]] + ggplot2::labs(subtitle=if(i==5) "PSA" else "Testosterone",
+    plots[[i]] <- plots[[i]] + ggplot2::labs(subtitle=if(i==km[1]) "PSA" else "Testosterone",
       x=paste0("Days from day-",manuscript_dfci_km_landmark," landmark"),y=manuscript_km_y_label) +
       ggplot2::theme(plot.subtitle=ggplot2::element_text(face="bold",hjust=.5,margin=ggplot2::margin(b=2)))
     if(is.character(logrank) && length(logrank)==1 && nzchar(logrank))
@@ -3983,8 +3987,8 @@ manuscript_univariable_restyle <- function(plots, federated=FALSE) {
         hjust=1.08,vjust=-.6,size=2.3,color="#52514e")
   }
   list(plots=plots,legend=if(federated)
-    "Panels a-c share one -log10(q) display range (values above 30 drawn as triangles at 30) and centered landmark headers." else
-    "Panels a-c share a -log10(q) display range (values above 30 drawn as triangles at 30) and centered landmark headers.")
+    "Panels a and b share one -log10(q) display range (values above 30 drawn as triangles at 30) and centered landmark headers." else
+    "Panels a and b share a -log10(q) display range (values above 30 drawn as triangles at 30) and centered landmark headers.")
 }
 
 # "Cohort: <cohort> with LLM label (n = <labeled>)", the count read from the
@@ -4124,8 +4128,8 @@ manuscript_build <- function(items,tables,root) {
         result[[paste0("federated_06_guideline",sub("^_","__",
           federated_checklist_cell_suffix(f)))]] <- manuscript_federated_checklist(guideline,federated_guideline_grid_key(f),f,
           guideline=TRUE)
-        main_cell <- identical(as.integer(c(f$landmark_days,f$horizon_days)),as.integer(c(90,1825)))
-        # Main Figure 6 is the generalized (rounded-threshold) checklist at the 90-day landmark, 5-year horizon.
+        main_cell <- identical(as.integer(c(f$landmark_days,f$horizon_days)),as.integer(c(0,1825)))
+        # Main Figure 6 is the generalized (rounded-threshold) checklist at the 0-day landmark, 5-year horizon.
         if(main_cell) {
           result[["federated_06"]] <- manuscript_federated_checklist(guideline,"federated_06_checklist_no_dfci",f,
             guideline=TRUE)

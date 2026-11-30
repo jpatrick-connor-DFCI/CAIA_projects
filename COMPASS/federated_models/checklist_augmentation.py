@@ -37,7 +37,7 @@ LABELS = {
 @dataclass(frozen=True)
 class Settings:
     schema_version: int = 1
-    landmark: int = 90
+    landmark: int = 0
     horizon: int = 1825
     seed: int = 20261107
     outer_folds: int = 5
@@ -53,8 +53,8 @@ class Settings:
     cross_endpoint_transfer: bool = True
 
     def __post_init__(self):
-        if self.landmark not in (0, 90, 180) or self.horizon != 1825:
-            raise ValueError("Use landmarks 0/90/180 with the fixed 1825-day horizon; day 90 is primary")
+        if self.landmark not in (0, 180) or self.horizon != 1825:
+            raise ValueError("Use landmarks 0/180 with the fixed 1825-day horizon; day 0 is primary")
         if self.bootstrap_mode not in ("refit", "conditional"):
             raise ValueError("bootstrap_mode must be refit or conditional")
         if self.outer_folds < 2 or self.inner_folds < 2 or self.bootstrap < 0:
@@ -203,7 +203,7 @@ def workload_thresholds(train_scores, flag_rate):
 
 
 def checklist_size(d):
-    """A cell carries its own frozen M/N; legacy day-90 frames use 2 of 3."""
+    """A cell carries its own frozen M/N; legacy frames without them use 2 of 3."""
     if ("frozen_M" in d) != ("frozen_N" in d):
         raise ValueError("Both frozen_M and frozen_N are required")
     m, n = 2, 3
@@ -521,22 +521,22 @@ def write_analysis(result, directory):
         table.to_csv(target, index=False)
 
 
-def parse_landmarks(value="90,0,180"):
+def parse_landmarks(value="0,180"):
     """Explicit selection shared by the notebook and R; never performance based."""
     try:
         values = tuple(int(x.strip()) for x in value.split(","))
     except (ValueError, AttributeError) as error:
-        raise ValueError("COMPASS_AUGMENTATION_LANDMARKS must contain 0, 90 and/or 180") from error
-    if not values or len(set(values)) != len(values) or not set(values) <= {0, 90, 180}:
-        raise ValueError("COMPASS_AUGMENTATION_LANDMARKS must be distinct values from 0,90,180")
+        raise ValueError("COMPASS_AUGMENTATION_LANDMARKS must contain 0 and/or 180") from error
+    if not values or len(set(values)) != len(values) or not set(values) <= {0, 180}:
+        raise ValueError("COMPASS_AUGMENTATION_LANDMARKS must be distinct values from 0,180")
     return values
 
 
 def landmark_directory(root, landmark):
-    """Preserve the primary day-90 directory; keep other cells independent."""
-    if landmark not in (0, 90, 180):
+    """Write the primary day-0 cell to the root; keep other cells independent."""
+    if landmark not in (0, 180):
         raise ValueError("Unsupported landmark")
-    return Path(root) if landmark == 90 else Path(root) / f"lm{landmark}_h1825"
+    return Path(root) if landmark == 0 else Path(root) / f"lm{landmark}_h1825"
 
 
 def start_run(directory, cfg):
@@ -626,7 +626,7 @@ def run_analyses(frames, cfg, progress=print):
             output[name] = pd.DataFrame(columns=columns)
     for name, table in output.items():
         output[name] = table.assign(landmark_days=cfg.landmark, horizon_days=cfg.horizon,
-                                   analysis_role="primary" if cfg.landmark == 90 else "additional landmark")
+                                   analysis_role="primary" if cfg.landmark == 0 else "additional landmark")
     return output
 
 

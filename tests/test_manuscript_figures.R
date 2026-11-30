@@ -34,12 +34,12 @@ stopifnot(identical(spec_keys[startsWith(spec_keys,"02_")],paste0("02_llm_nepc_a
   identical(manuscript_figure2_header("lm0",NULL),"Cohort: ADT day-0 prediction cohort with LLM label"))
 fed3_spec <- spec_by_key("federated_03_univariable")
 stopifnot(fed3_spec$height==10.7,fed3_spec$width==10,identical(fed3_spec$row_heights,c(1.5,.32,1.5,1.5)),
-  identical(fed3_spec$shared_legend_panels,1:3),all(fed3_spec$layout[2,]==8),
+  identical(fed3_spec$shared_legend_panels,1:2),all(fed3_spec$layout[2,]==7),
   identical(manuscript_dfci_volcano_ylim,c(-.2,36)),
   manuscript_dfci_km_landmark==180,
-  grepl("landmark180",fed3_spec$members[5],fixed=TRUE),
-  grepl("landmark180",fed3_spec$members[7],fixed=TRUE),
-  identical(manuscript_dfci_landmark_headers,c("+0 days","+90 days","+180 days")),
+  grepl("landmark180",fed3_spec$members[4],fixed=TRUE),
+  grepl("landmark180",fed3_spec$members[6],fixed=TRUE),
+  identical(manuscript_dfci_landmark_headers,c("+0 days","+180 days")),
   identical(manuscript_km_y_label,"Platinum-free\nprobability"),
   !any(c("03_dfci_univariable","04_multivariable_labs") %in% spec_keys))
 # The HR direction guide sits under the shared volcano legend.
@@ -48,7 +48,7 @@ direction_text <- unname(unlist(lapply(direction$children,function(x) if(inherit
 stopifnot(inherits(direction,"gTree"),identical(direction_text,c("1","Larger association with platinum hazard in the labeled direction")),
   direction$children[[4]]$gp$fontsize==FIGURE_FONT_SIZES[["axis_title"]],
   identical(MANUSCRIPT_UNIVARIABLE_KEYS,"federated_03_univariable"))
-landmark_header <- manuscript_center_landmark_header(ggplot()+labs(subtitle="+90 days"))
+landmark_header <- manuscript_center_landmark_header(ggplot()+labs(subtitle="+180 days"))
 stopifnot(landmark_header$theme$plot.subtitle$face=="bold",
   landmark_header$theme$plot.subtitle$hjust==.5,
   landmark_header$theme$plot.subtitle$size==9)
@@ -56,16 +56,16 @@ stopifnot(landmark_header$theme$plot.subtitle$face=="bold",
 # Captions mirror the paired Markdown/text layout used by the clinical text
 # embedding project and retain figure-specific audit language.
 captions <- manuscript_captions()
-grid_keys <- paste0("federated_06_checklist_no_dfci__lm",rep(c(0,90,180),each=2),"_h",c(365,1825))
-guideline_keys <- paste0("federated_06_checklist_guideline_no_dfci__lm",rep(c(0,90,180),each=2),"_h",c(365,1825))
-v2_keys <- paste0("federated_06_checklist_guideline_no_dfci__lm",rep(c(90,180),each=2),"_h",c(365,1825),"__v2")
-extension_keys <- paste0("federated_06_checklist_no_dfci__extension_lm",c(0,90,180))
+grid_keys <- paste0("federated_06_checklist_no_dfci__lm",rep(c(0,180),each=2),"_h",c(365,1825))
+guideline_keys <- paste0("federated_06_checklist_guideline_no_dfci__lm",rep(c(0,180),each=2),"_h",c(365,1825))
+v2_keys <- paste0("federated_06_checklist_guideline_no_dfci__lm",rep(180,2),"_h",c(365,1825),"__v2")
+extension_keys <- paste0("federated_06_checklist_no_dfci__extension_lm",c(0,180))
 federated_keys <- c("federated_03_univariable","federated_04_multivariable","federated_04_multivariable__full_features",
   "federated_05_transfer_no_dfci__top_bottom_20_all_endpoints","federated_05_transfer_no_dfci__no_d",
   "federated_05_transfer_no_dfci__cox_hr","federated_05_transfer_no_dfci__cox_hr_cohorts","federated_06_checklist_no_dfci","federated_06_checklist_no_dfci__v2","federated_06_checklist_no_dfci__full_transfer",
   grid_keys,guideline_keys,v2_keys,extension_keys)
 local_keys <- c("01_cohort_overview","02_llm_nepc_avpc__lm0","03_cohort_sensitivity_supplement")
-stopifnot(length(captions)==32,setequal(names(captions),c(local_keys,federated_keys)),
+stopifnot(length(captions)==25,setequal(names(captions),c(local_keys,federated_keys)),
   all(startsWith(unname(captions[local_keys]),paste0("Figure ",c(1,2,3),". "))),
   all(grepl("^Federated Figure ([3-6])[. ]",unname(captions[federated_keys[c(1,2,5,6)]]))),
   setequal(unique(manuscript_base_key(names(captions))),names(MANUSCRIPT_SECTIONS)),
@@ -85,7 +85,7 @@ stopifnot(length(captions)==32,setequal(names(captions),c(local_keys,federated_k
   grepl("from 180 days after ADT initiation",captions[["federated_06_checklist_guideline_no_dfci__lm180_h365__v2"]],fixed=TRUE),
   !any(grepl("C-index",unname(captions),fixed=TRUE)),
   grepl("4,429/133",captions[["federated_04_multivariable"]],fixed=TRUE),
-  all(startsWith(unname(captions[extension_keys]),paste0("Supplementary Figure 8 (landmark +",c(0,90,180)," days)."))),
+  all(startsWith(unname(captions[extension_keys]),paste0("Supplementary Figure 8 (landmark +",c(0,180)," days)."))),
   all(grepl("do not include the variability of re-tuning",unname(captions[extension_keys]),fixed=TRUE)),
   all(grepl("tuning endpoint",unname(captions[extension_keys]),fixed=TRUE)),
   # Alternative Figure 5: the Cox HR forest is b, so the KM panels are c-e and the probabilities f-h.
@@ -106,7 +106,7 @@ stopifnot(length(captions)==32,setequal(names(captions),c(local_keys,federated_k
   !grepl("somatic status was not used on the ADT clock",captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE))
 caption_root <- tempfile("manuscript-caption-test-")
 caption_paths <- manuscript_write_captions(caption_root)
-stopifnot(length(caption_paths)==64,all(file.exists(caption_paths)))
+stopifnot(length(caption_paths)==50,all(file.exists(caption_paths)))
 # The federated set is numbered on its own; each caption sits in the
 # manuscript folder of its figure's section.
 caption_md <- caption_paths[endsWith(caption_paths,".md")]
@@ -114,10 +114,10 @@ stopifnot(setequal(basename(caption_md),paste0(c("figure1","figure2_lm0","figure
   paste0("federated_figure",c(3,4,6)),"federated_figure4_full_features","federated_figure5_no_d",
   "federated_figure5_top_bottom_20_all_endpoints","federated_figure5_cox_hr","federated_figure5_cox_hr_cohorts",
   "federated_figure6_full_transfer","federated_figure6_v2",
-  paste0("federated_figure6_lm",rep(c(0,90,180),each=2),"_h",c(365,1825)),
-  paste0("federated_figure6_guideline_lm",rep(c(0,90,180),each=2),"_h",c(365,1825)),
-  paste0("federated_figure6_guideline_lm",rep(c(90,180),each=2),"_h",c(365,1825),"__v2"),
-  paste0("federated_figure6_extension_lm",c(0,90,180))),".md")))
+  paste0("federated_figure6_lm",rep(c(0,180),each=2),"_h",c(365,1825)),
+  paste0("federated_figure6_guideline_lm",rep(c(0,180),each=2),"_h",c(365,1825)),
+  paste0("federated_figure6_guideline_lm",rep(180,2),"_h",c(365,1825),"__v2"),
+  paste0("federated_figure6_extension_lm",c(0,180))),".md")))
 for(path in caption_md) stopifnot(identical(readLines(path,warn=FALSE),
   readLines(sub("[.]md$",".txt",path),warn=FALSE)))
 caption_file <- function(section,name) file.path(caption_root,section,
@@ -139,7 +139,7 @@ site_incidence <- tibble(site_name=c("dana_farber_caia_1_1","fred_hutch_caia_1_1
 # Figure 1 site panel: every site with a day-0 result, events/patients labels,
 # a dagger under 25 events; sites without a day-0 row are dropped.
 fig1_sites <- tibble(site_name=c(site_incidence$site_name,"msk_caia_1_1"),
-    site=c(site_incidence$site,"MSK"),landmark_days=c(0,0,0,90),endpoint="platinum",
+    site=c(site_incidence$site,"MSK"),landmark_days=c(0,0,0,180),endpoint="platinum",
     n_patients=c(200,100,50,80),n_events=c(30,8,2,5))
 fig1_site_plot <- figure1_site_counts_plot(fig1_sites)
 stopifnot(inherits(fig1_site_plot,"ggplot"),nrow(fig1_site_plot$data)==3,
@@ -215,26 +215,26 @@ stopifnot(log_axis_plot$labels$x=="Hazard ratio per SD (95% CI; log scale)",
 # Federated Figure 4 from the captured federated CSVs. A flagged
 # identifier remains in the supplied importance input and audit note.
 performance <- bind_rows(lapply(c("elastic_net","xgboost"),function(family)
-  expand_grid(landmark_days=c(0,90,180),config=c("both","baseline")) %>%
+  expand_grid(landmark_days=c(0,180),config=c("both","baseline")) %>%
     mutate(test_mean_auc_t=.7,test_c_index=.65,n_test=20,n_events_test=4) %>%
     prepare_federated_performance(family) %>%
     mutate(name=as.character(name),input_audit_note=if(.env$family=="xgboost")
       "CAUTION: person_id has nonzero gain; audit before interpretation." else NA_character_)))
-coefficients <- expand_grid(landmark_days=c(0,90,180),feature=c("PSA__max","Testosterone__mean")) %>%
+coefficients <- expand_grid(landmark_days=c(0,180),feature=c("PSA__max","Testosterone__mean")) %>%
   mutate(lab_name=sub("__.*$","",feature),feature_stat=sub("^.*__","",feature),
-    coefficient=rep(c(.2,-.3),3),coef=coefficient,displayed=TRUE,identifier_feature=FALSE,input_audit_note=NA)
-importance <- expand_grid(landmark_days=c(0,90,180),feature=c("PSA__max","person_id")) %>%
+    coefficient=rep(c(.2,-.3),2),coef=coefficient,displayed=TRUE,identifier_feature=FALSE,input_audit_note=NA)
+importance <- expand_grid(landmark_days=c(0,180),feature=c("PSA__max","person_id")) %>%
   mutate(lab_name=if_else(feature=="person_id","person_id","PSA"),feature_stat="max",
     gain=10,displayed=TRUE,identifier_feature=feature=="person_id",
-    input_audit_note=performance$input_audit_note[7])
+    input_audit_note=performance$input_audit_note[5])
 federated_models <- manuscript_federated_multivariable(performance,coefficients,importance)
 stopifnot(grepl("person_id",federated_models$legend,fixed=TRUE),
   federated_models$spec$key=="federated_04_multivariable",
   federated_models$spec$width==10,federated_models$spec$height==11,
   length(federated_models$spec$titles)==3,
-  inherits(federated_models$plot,"gtable"),nrow(federated_models$data)==12,
+  inherits(federated_models$plot,"gtable"),nrow(federated_models$data)==8,
   identical(levels(federated_models$data$name),names(FEDERATED_MODEL_COLORS)),
-  grepl("Day 90, Cox baseline (age)",federated_models$legend,fixed=TRUE),
+  grepl("Day 180, Cox baseline (age)",federated_models$legend,fixed=TRUE),
   identical(manuscript_federated_feature_label(c("Alkaline phosphatase (max)",
     "Neutrophils absolute (n_observations)","Diastolic blood pressure (min)")),
     c("ALP (max)","Neutrophils abs. (n obs.)","DBP (min)")))
@@ -253,8 +253,8 @@ stopifnot(!"XGBoost baseline (age)" %in% as.character(focused$data$name),
   "PSA__mean" %in% focused$panels[[2]]$data$feature,
   !any(extra$feature[1:4] %in% focused$panels[[2]]$data$feature),
   all(extra$feature %in% full$panels[[2]]$data$feature),
-  "person_id" %in% full$panels[[5]]$data$feature,
-  !"person_id" %in% focused$panels[[5]]$data$feature)
+  "person_id" %in% full$panels[[4]]$data$feature,
+  !"person_id" %in% focused$panels[[4]]$data$feature)
 unknown_series <- tryCatch(manuscript_federated_multivariable(
   mutate(performance,name=if_else(row_number()==1,"Other",name)),coefficients,importance),error=identity)
 stopifnot(inherits(unknown_series,"error"))
@@ -648,8 +648,8 @@ checklist_metrics <- tibble(landmark_days=180,horizon_days=365,config=c("both","
   auc_upper=c(.71,.6),brier=.07,sensitivity=.6,specificity=.7,ppv=.15,npv=.95)
 real_load_federated_checklists <- load_federated_checklists
 load_federated_checklists <- function(federated_path,variant) list(
-  items=bind_rows(checklist_items,mutate(checklist_items,landmark_days=90,M=3L)),
-  metrics=bind_rows(checklist_metrics,mutate(checklist_metrics,landmark_days=90)))
+  items=bind_rows(checklist_items,mutate(checklist_items,landmark_days=0,M=3L)),
+  metrics=bind_rows(checklist_metrics,mutate(checklist_metrics,landmark_days=0)))
 checklist_root <- tempfile("transfer-checklist-out-")
 checklist_tables <- write_federated_checklist_tables(checklist_root,"unused",checklist_dir)
 checklist_data <- setNames(file.path(checklist_root,FIGURE_SECTIONS[["transfer_checklists"]],"data",
@@ -689,25 +689,25 @@ stopifnot(fig6$spec$key=="federated_06_checklist_no_dfci",inherits(fig6$plot,"gt
   grepl("e: Kaplan-Meier NEPC-free survival",fig6$legend,fixed=TRUE))
 # Checklist transfer supplement: one figure per landmark x horizon, cut from the checklist_grid/ tables.
 grid_dir <- file.path(checklist_dir,FEDERATED_CHECKLIST_GRID_DIR); dir.create(grid_dir)
-readr::write_csv(bind_rows(checklist_patients,mutate(checklist_patients,landmark_days=90,flag=as.integer(risk_score>=3))),
+readr::write_csv(bind_rows(checklist_patients,mutate(checklist_patients,landmark_days=0,flag=as.integer(risk_score>=3))),
   file.path(grid_dir,FEDERATED_CHECKLIST_PATIENTS_FILE))
 grid_comparison <- readr::read_csv(file.path(checklist_dir,FEDERATED_CHECKLIST_COMPARISON_FILE),show_col_types=FALSE)
-readr::write_csv(bind_rows(grid_comparison,mutate(grid_comparison,landmark_days=90)),
+readr::write_csv(bind_rows(grid_comparison,mutate(grid_comparison,landmark_days=0)),
   file.path(grid_dir,FEDERATED_CHECKLIST_COMPARISON_FILE))
 grid_root <- tempfile("transfer-checklist-grid-")
 suppressWarnings(write_federated_checklist_grid_tables(grid_root,"unused",checklist_dir))
-grid_cell <- federated_checklist_cell(90L,365L)
+grid_cell <- federated_checklist_cell(0L,365L)
 grid_tables <- lapply(setNames(file.path(grid_root,FIGURE_SECTIONS[["transfer_checklists"]],"data",
   paste0(FEDERATED_CHECKLIST_TABLES,federated_checklist_cell_suffix(grid_cell),"__platinum.csv")),
   names(FEDERATED_CHECKLIST_TABLES)),readr::read_csv,show_col_types=FALSE)
 grid_figure <- manuscript_federated_checklist(grid_tables,federated_checklist_grid_key(grid_cell),grid_cell)
 stopifnot(length(list.files(file.path(grid_root,FIGURE_SECTIONS[["transfer_checklists"]],"data"),
     pattern="_lm[0-9]+_h[0-9]+__platinum[.]csv$"))==length(FEDERATED_CHECKLIST_TABLES)*2L,
-  nrow(FEDERATED_CHECKLIST_GRID)==6L,
-  grid_figure$spec$key=="federated_06_checklist_no_dfci__lm90_h365",
-  all(grid_tables$summary$landmark_days==90),
+  nrow(FEDERATED_CHECKLIST_GRID)==4L,
+  grid_figure$spec$key=="federated_06_checklist_no_dfci__lm0_h365",
+  all(grid_tables$summary$landmark_days==0),
   any(grepl("Flag when at least 3 of 5 items",federated_checklist_card_lines(grid_tables$items,grid_tables$metrics,grid_cell)$text,fixed=TRUE)),
-  grepl("from the 90-day ADT landmark",grid_figure$legend,fixed=TRUE),
+  grepl("from the 0-day ADT landmark",grid_figure$legend,fixed=TRUE),
   identical(manuscript_checklist_caption(),manuscript_checklist_caption_text()),
   grepl("5-year platinum checklist from 0 days after ADT initiation",
     captions[["federated_06_checklist_no_dfci__lm0_h1825"]],fixed=TRUE),
@@ -734,16 +734,17 @@ expected_names <- c(
   "supplement/S4_checklist_supplement_platinum.pdf"="04_multivariate/federated/checklist_supplement__platinum.pdf",
   "supplement/S5_multivariable_full_features.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable__full_features.pdf",
   "supplement/S6_full_transfer_to_dfci.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__no_d.pdf")
-stopifnot(nrow(renders_plan)==5L+1L+1L+4L+1L+1L+1L+6L+6L+3L,!anyDuplicated(renders_plan$target),
+stopifnot(nrow(renders_plan)==5L+1L+1L+4L+1L+1L+1L+4L+4L+2L,!anyDuplicated(renders_plan$target),
   identical(unname(renders_plan$source[match(names(expected_names),renders_plan$target)]),unname(expected_names)),
   setequal(dirname(renders_plan$target),c("main",file.path("main","alternative_05"),"supplement",file.path("supplement","federated_checklist_transfer"),
     file.path("supplement","generalized_federated_checklist_transfer"),
     file.path("supplement","S8_checklist_extension"))),
-  "supplement/S8_checklist_extension/federated_06_checklist_no_dfci__extension_lm90.pdf" %in% renders_plan$target,
+  "supplement/S8_checklist_extension/federated_06_checklist_no_dfci__extension_lm180.pdf" %in% renders_plan$target,
+  !any(grepl("lm90",renders_plan$source,fixed=TRUE)),
   !any(grepl("__v2[.]pdf$", renders_plan$source)),
   sum(dirname(renders_plan$target)=="main")==5L,
-  sum(dirname(renders_plan$target)==file.path("supplement","federated_checklist_transfer"))==6L,
-  sum(dirname(renders_plan$target)==file.path("supplement","generalized_federated_checklist_transfer"))==6L,
+  sum(dirname(renders_plan$target)==file.path("supplement","federated_checklist_transfer"))==4L,
+  sum(dirname(renders_plan$target)==file.path("supplement","generalized_federated_checklist_transfer"))==4L,
   "supplement/generalized_federated_checklist_transfer/federated_06_checklist_guideline_no_dfci__lm0_h1825.pdf" %in% renders_plan$target,
   identical(manuscript_folder("root","federated_06_checklist_guideline_no_dfci__lm0_h365"),
     manuscript_folder("root","federated_06_checklist_no_dfci")),
@@ -758,10 +759,10 @@ resolved <- vapply(renders_plan$source, function(source)
 expected <- file.path(renders_root, "ADT_figures", tools::file_path_sans_ext(renders_plan$target))
 stopifnot(identical(unname(resolved), unname(expected)), !anyDuplicated(resolved))
 full_grid <- tidyr::expand_grid(endpoint=names(FEDERATED_TRANSFER_ENDPOINTS),
-  landmark_days=c(0L,90L,180L),horizon_days=c(365L,1825L)) %>%
+  landmark_days=c(0L,180L),horizon_days=c(365L,1825L)) %>%
   mutate(auc=.7,auc_lo=.6,auc_hi=.8)
 full_figure <- manuscript_full_checklist_transfer(full_grid,mutate(full_grid,auc=.65))
-stopifnot(nrow(full_figure$data)==36L,
+stopifnot(nrow(full_figure$data)==24L,
   identical(levels(full_figure$data$checklist),c("Generalized","Direct transfer")),
   nrow(ggplot2::ggplot_build(full_figure$plot)$layout$layout)==6L,
   is.null(manuscript_full_checklist_transfer(full_grid[-1,],full_grid)))
@@ -770,21 +771,21 @@ extension_rules <- list(gleason=c("checklist","gleason_ge8","gleason","checklist
   somatic=c("checklist","tsg_any","tsg","checklist_tsg"),
   combined=names(FEDERATED_CHECKLIST_EXTENSION_RULES))
 extension_grid <- dplyr::bind_rows(lapply(names(extension_rules),function(cohort) tidyr::expand_grid(
-    endpoint=names(FEDERATED_TRANSFER_ENDPOINTS),cohort=cohort,landmark_days=c(0L,90L,180L),
+    endpoint=names(FEDERATED_TRANSFER_ENDPOINTS),cohort=cohort,landmark_days=c(0L,180L),
     horizon_days=c(365L,1825L),rule=extension_rules[[cohort]]))) %>%
   mutate(auc=.7,auc_lo=.6,auc_hi=.8,delta_auc_vs_checklist=ifelse(rule=="checklist",0,.05),
     delta_auc_lo=ifelse(rule=="checklist",0,.01),delta_auc_hi=.1,n_patients=100L,n_events_horizon=20L,note=NA)
 extension_grid$auc[extension_grid$endpoint=="nepc" & extension_grid$horizon_days==365L] <- NA
-extension_figure <- suppressMessages(manuscript_checklist_extension(extension_grid,90L))
+extension_figure <- suppressMessages(manuscript_checklist_extension(extension_grid,180L))
 extension_build <- ggplot2::ggplot_build(extension_figure$plot)
-stopifnot(identical(extension_figure$spec$key,"federated_06_checklist_no_dfci__extension_lm90"),
-  nrow(extension_figure$data)==3L*13L,all(extension_figure$data$landmark_days==90L),
+stopifnot(identical(extension_figure$spec$key,"federated_06_checklist_no_dfci__extension_lm180"),
+  nrow(extension_figure$data)==3L*13L,all(extension_figure$data$landmark_days==180L),
   all(extension_figure$data$horizon_days==1825L),
   !any(extension_figure$data$rule %in% c("gleason_ge8", "tsg_any")),
   all(c("checklist", "gleason", "tsg", "gleason_tsg", "checklist_gleason",
         "checklist_tsg", "checklist_gleason_tsg") %in% extension_figure$data$rule),
   length(FEDERATED_CHECKLIST_EXTENSION_RULES)==9L,
-  grepl("applied exactly as transferred",manuscript_checklist_extension_caption(90L),fixed=TRUE),
+  grepl("applied exactly as transferred",manuscript_checklist_extension_caption(180L),fixed=TRUE),
   nrow(extension_build$layout$layout)==9L,
   all(extension_figure$data$gain[extension_figure$data$rule!="checklist"]=="CI excludes 0"),
   all(extension_figure$data$gain[extension_figure$data$rule=="checklist"]=="CI includes 0"),
@@ -803,7 +804,7 @@ fs_put <- function(d,...) {
   dir.create(dirname(path),recursive=TRUE,showWarnings=FALSE)
   readr::write_csv(d,path)
 }
-fs_survival <- function(model,auc,n_test=1000) tidyr::expand_grid(landmark_days=c(0,90,180),config=c("both","baseline")) %>%
+fs_survival <- function(model,auc,n_test=1000) tidyr::expand_grid(landmark_days=c(0,180),config=c("both","baseline")) %>%
   mutate(analysis_label="adt",endpoint="platinum",model=model,cohort="all",test_mean_auc_t=auc,test_c_index=auc,
     n_test=n_test,n_events_test=40)
 # Standalone pages land in 05_transfer_survival/km/ with aggregate (not patient-level) sidecars.

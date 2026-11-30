@@ -129,10 +129,10 @@ for (endpoint in c("platinum","nepc")) {
 }
 
 # Compare low and perfect metrics: neither bars nor value labels get clipped.
-LANDMARKS <- c(0,90,180)
+LANDMARKS <- c(0,180)
 SERIES_COLORS <- c(a="#0072B2",b="#D55E00")
 HAS_GGPATTERN <- FALSE
-discrimination_data <- expand_grid(name=c("a","b"),landmark=LANDMARKS) %>% mutate(auc=c(.2,.4,.45,.5,.99,1))
+discrimination_data <- expand_grid(name=c("a","b"),landmark=LANDMARKS) %>% mutate(auc=c(.2,.4,.99,1))
 plots$performance <- render_discrimination_panel("auc","Test mean AUC(t)",TRUE)
 b <- ggplot_build(plots$performance)
 stopifnot(b$layout$panel_params[[1]]$y.range[1] <= 0, b$layout$panel_params[[1]]$y.range[2] > 1)
@@ -147,7 +147,7 @@ sensitivity <- expand_grid(name = series$name, landmark = LANDMARKS) %>%
   mutate(auc = .7, cindex = .65, n_train_val = 960 - landmark, n_test = 240)
 plots$sensitivity <- render_available_case_sensitivity(sensitivity, series, "Gleason", "auc", "Test mean AUC(t)")
 stopifnot(identical(plots$sensitivity$labels$title,
-  "Gleason vs. labs sensitivity — platinum\n0d: n=1,200; +90d: n=1,110; +180d: n=1,020"))
+  "Gleason vs. labs sensitivity — platinum\n0d: n=1,200; +180d: n=1,020"))
 counts_path <- tempfile(fileext = ".csv")
 readr::write_csv(tibble(endpoint = c("nepc", "platinum"), test_mean_auc_t = c(.6, .7),
                        n_train_val = c(80, 960), n_test = c(20, 240)), counts_path)
@@ -155,12 +155,12 @@ metrics <- read_endpoint_performance(counts_path, "platinum")
 stopifnot(metrics[["n_train_val"]] == 960, metrics[["n_test"]] == 240,
           metrics[["auc"]] == .7)
 unlink(counts_path)
-sensitivity$n_train_val[sensitivity$landmark == 90] <- NA_real_
+sensitivity$n_train_val[sensitivity$landmark == 180] <- NA_real_
 sensitivity$n_test[1] <- 241
 sensitivity$auc[sensitivity$landmark == 180] <- NA_real_
 unavailable <- render_available_case_sensitivity(sensitivity, series, "Gleason", "auc", "AUC")
 stopifnot(grepl("0d: n=1,200–1,201 (varies by model)", unavailable$labels$title, fixed = TRUE),
-          grepl("+90d: n=unavailable; +180d: n=unavailable", unavailable$labels$title, fixed = TRUE))
+          grepl("+180d: n=unavailable", unavailable$labels$title, fixed = TRUE))
 sensitivity$n_test[2] <- -1
 sensitivity$n_train_val[3] <- 1.5
 invisible(ggplot_build(render_available_case_sensitivity(sensitivity, series, "Gleason", "cindex", "C-index")))

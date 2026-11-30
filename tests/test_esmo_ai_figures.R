@@ -24,7 +24,7 @@ expect_error(esmo_llm_data(bind_rows(patients, patients[1, ]), labels, manual), 
 
 # A missing model/landmark cell must not yield a seemingly complete figure.
 performance <- tidyr::expand_grid(name = c("Cox baseline (age)", "Elastic-Net Cox", "XGBoost Survival"),
-  landmark = c(0, 90, 180)) %>% mutate(auc = .75, n_test = 100, n_events_test = 20)
+  landmark = c(0, 180)) %>% mutate(auc = .75, n_test = 100, n_events_test = 20)
 expect_error(esmo_result3(performance[-1, ], tibble()), "Incomplete")
 expect_error(esmo_result3(bind_rows(performance, performance[1, ]), tibble()), "Duplicate")
 importance <- tibble(landmark_days = 180, feature = c("ALT__max", "age", "PSA__missing"),
@@ -64,7 +64,7 @@ stopifnot(all(gradient$clock == "sequencing"), all(gradient$horizon_days == 1825
   all(gradient$n[gradient$stratifier %in% c("gleason_group", "trio_group")] == 10))
 expect_error(esmo_transfer_gradient(bind_rows(transfer, transfer[1, ])), "Duplicate")
 
-metrics <- tidyr::expand_grid(endpoint = c("platinum", "avpc", "nepc"), landmark_days = c(0, 90, 180)) %>%
+metrics <- tidyr::expand_grid(endpoint = c("platinum", "avpc", "nepc"), landmark_days = c(0, 180)) %>%
   mutate(model_family = "xgboost_cox", config = "both", bundle = "frozen_xgb", n_patients = 20,
     n_events = 10, mean_auc = .75, mean_auc_lo = .65, mean_auc_hi = .85)
 r4 <- esmo_result4(metrics, gradient)

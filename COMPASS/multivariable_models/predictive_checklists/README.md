@@ -14,7 +14,7 @@ cumulative incidence.
 
 ## Scope and inputs
 
-Defaults are `arm=adt`, `cohort=all`, `exclusion=none`, landmarks 0/90/180 days,
+Defaults are `arm=adt`, `cohort=all`, `exclusion=none`, landmarks 0/180 days,
 and prediction horizons 365/730/1095/1460/1825 days (1–5 years) **after each
 landmark**; horizons at/beyond the input manifest evaluation cap (522 weeks =
 3654 days by default, matching the 3650-day administrative censoring) are
@@ -31,7 +31,7 @@ The runner reads the existing separate input trees:
 ```
 
 Each needs `build_manifest.json` (timeline schema 3) and
-`aggregated_landmark{0,90,180}.csv`. Durations are already landmark-relative days;
+`aggregated_landmark{0,180}.csv`. Durations are already landmark-relative days;
 the adapter never rebases them. It rejects non-ADT/subcohort/exclusion inputs,
 wrong endpoint provenance, duplicate patient IDs, and inconsistent splits.
 It validates all requested input sets before fitting anything. Both endpoints
@@ -108,7 +108,7 @@ From the repository root, in the study environment:
 ```bash
 python -m pip install -r requirements.txt
 
-# Inspect both endpoints and all three landmarks before training.
+# Inspect both endpoints and both landmarks before training.
 python -m COMPASS.multivariable_models.predictive_checklists \
   --inputs-root /data/gusev/USERS/jpconnor/data/CAIA/COMPASS/survival_analysis \
   --output-dir /data/gusev/USERS/jpconnor/data/CAIA/COMPASS/survival_analysis/predictive_checklists/preflight \

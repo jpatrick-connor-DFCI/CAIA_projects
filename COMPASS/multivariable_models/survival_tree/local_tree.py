@@ -93,7 +93,7 @@ BUNDLE_FILE = "local_survival_tree_model.json"
 
 @dataclass
 class TreeConfig:
-    landmarks: tuple = (0, 90, 180)
+    landmarks: tuple = (0, 180)
     endpoints: tuple = ENDPOINTS
     max_depths: tuple = (1, 2, 3)
     min_leaf_fracs: tuple = (0.02, 0.05, 0.10)

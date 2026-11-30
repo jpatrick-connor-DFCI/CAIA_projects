@@ -1,6 +1,6 @@
 {
   "endpoints": ["platinum", "nepc"],
-  "landmarks": [0, 90, 180],
+  "landmarks": [0, 180],
   "horizons": [1825],
   "max_items": [3, 5, 8],
   "n_folds": 5,

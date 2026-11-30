@@ -3,7 +3,7 @@ source("COMPASS/figures/figure_workflow.R")
 
 # Figure 5's one-model accuracy panel uses vertical landmark axes, preserves
 # the supplied values/intervals, and has enough room for the endpoint strips.
-metrics <- tidyr::expand_grid(endpoint=c("platinum","avpc","nepc"),landmark_days=c(0,90,180)) %>%
+metrics <- tidyr::expand_grid(endpoint=c("platinum","avpc","nepc"),landmark_days=c(0,180)) %>%
   mutate(bundle="xgb",model_family="xgboost_cox",config="both",
     n_patients=1000,n_events=30,mean_auc=.7,mean_auc_lo=.6,mean_auc_hi=.8)
 fig <- manuscript_federated_transfer_no_dfci(metrics,include=character(),
@@ -12,7 +12,7 @@ accuracy <- fig$panels[[1]]
 stopifnot(inherits(accuracy,"ggplot"),!inherits(accuracy$coordinates,"CoordFlip"),
   identical(accuracy$labels$x,"Landmark after ADT initiation"),
   identical(accuracy$labels$y,"Mean AUC(t)"),
-  identical(as.character(accuracy$data$landmark),rep(c("0 days","+90 days","+180 days"),3)),
+  identical(as.character(accuracy$data$landmark),rep(c("0 days","+180 days"),3)),
   all(accuracy$data$value==.7),all(accuracy$data$lo==.6),all(accuracy$data$hi==.8),
   fig$spec$row_heights[1]>=3)
 
@@ -43,7 +43,7 @@ stopifnot(setequal(as.character(score$group),c("Bottom 10%","Top 10%")),
 cat("Figure 5 vertical accuracy and visible score deciles passed.\n")
 
 # Notebook 04's six-endpoint export must survive loading and plotting intact.
-metrics <- tidyr::expand_grid(endpoint=FEDERATED_TRANSFER_DEFAULT_ENDPOINTS,landmark_days=c(0,90,180)) %>%
+metrics <- tidyr::expand_grid(endpoint=FEDERATED_TRANSFER_DEFAULT_ENDPOINTS,landmark_days=c(0,180)) %>%
   mutate(bundle="xgb",model_family="xgboost_cox",config="both",
     n_patients=1000,n_events=30,mean_auc=.7,mean_auc_lo=.6,mean_auc_hi=.8)
 directory <- tempfile("transfer-endpoints-")

@@ -53,7 +53,7 @@ CLI::
     python -m survival_common.federated_inference \\
         --bundle xgboost_federated_model_adt.json \\
         --data cohort_wide.parquet \\
-        --landmark 90 \\
+        --landmark 180 \\
         --output risk_scores.csv
 
     # dynamic_deephit: --data is the long lab frame; --cohort lists every
@@ -61,7 +61,7 @@ CLI::
     python -m survival_common.federated_inference \\
         --bundle deephit_federated_model_adt.json \\
         --data labs_long.parquet --cohort cohort.parquet \\
-        --landmark 90 --horizons 365,730 \\
+        --landmark 180 --horizons 365,730 \\
         --output risk_scores.csv
 """
 

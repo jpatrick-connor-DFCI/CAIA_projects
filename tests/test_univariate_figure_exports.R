@@ -19,7 +19,7 @@ local({
     original_grob(plot,width,height,directory)
   },envir=.GlobalEnv)
   on.exit(assign("figure_grob",original_grob,envir=.GlobalEnv),add=TRUE)
-  build <- function() for(endpoint in c("platinum","nepc")) for(lm in c(0,90,180)) {
+  build <- function() for(endpoint in c("platinum","nepc")) for(lm in c(0,180)) {
     data <- mutate(d,coef_feature=coef_feature*(1+lm/90),landmark_days=lm)
     # An unavailable landmark must not silently disappear from the comparison.
     p <- if(endpoint=="nepc" && lm==180) ggplot()+theme_void()+
@@ -31,17 +31,17 @@ local({
     getOption("compass.figure_capture")(p,destination,9,7,stem)
   }
   m <- prepare_figure_scenes(file.path(root,"data"),"volcano-test",build)
-  stopifnot(length(m$scenes)==8,!anyDuplicated(vapply(m$scenes,`[[`,character(1),"destination")))
+  stopifnot(length(m$scenes)==6,!anyDuplicated(vapply(m$scenes,`[[`,character(1),"destination")))
   singles <- Filter(function(s) startsWith(s$stem,"figure3_univariate_"),m$scenes)
   combined <- Filter(function(s) s$stem=="labs_univariate_all_landmarks",m$scenes)
-  stopifnot(length(singles)==6,length(combined)==2,
+  stopifnot(length(singles)==4,length(combined)==2,
     all(vapply(singles,function(s) s$width==9 && s$height==7,logical(1))),
-    all(vapply(combined,function(s) s$width==24 && s$height==9 && s$landmark=="0,90,180",logical(1))),
+    all(vapply(combined,function(s) s$width==16 && s$height==9 && s$landmark=="0,180",logical(1))),
     all(grepl("/ADT_figures/03_univariate/internal/",vapply(m$scenes,`[[`,character(1),"destination"))),
     !any(grepl("/compiled/",vapply(m$scenes,`[[`,character(1),"destination"))))
   compiled_panels <- Filter(function(p) !is.null(p$labels$title) &&
     startsWith(p$labels$title,"Landmark ") && length(p$coordinates$limits$x)==2,observed)
-  stopifnot(length(compiled_panels)>=5)
+  stopifnot(length(compiled_panels)>=4)
   for(p in compiled_panels) {
     lm <- as.numeric(gsub("[^0-9]","",p$labels$title))
     repel <- Filter(function(layer) inherits(layer$geom,"GeomTextRepel"),p$layers)[[1]]
@@ -52,17 +52,17 @@ local({
       identical(p$labels$caption,original$labels$caption),
       identical(p$scales$get_scales("fill")$limits,LEGEND_ORDER))
   }
-  # First endpoint's three compiled panels (plus its shared-legend measurement)
+  # First endpoint's two compiled panels (plus its shared-legend measurement)
   # share limits covering every original individual plot.
   shared_x <- compiled_panels[[1]]$coordinates$limits$x
-  for(p in compiled_panels[1:4]) stopifnot(identical(p$coordinates$limits$x,shared_x))
-  for(p in source_plots[1:3]) stopifnot(shared_x[1]<=p$coordinates$limits$x[1],shared_x[2]>=p$coordinates$limits$x[2])
+  for(p in compiled_panels[1:3]) stopifnot(identical(p$coordinates$limits$x,shared_x))
+  for(p in source_plots[1:2]) stopifnot(shared_x[1]<=p$coordinates$limits$x[1],shared_x[2]>=p$coordinates$limits$x[2])
   for(scene in m$scenes) render_figure_scene(scene,m$signature,120,FALSE)
-  stopifnot(length(list.files(output,pattern="pdf$",recursive=TRUE))==8,
+  stopifnot(length(list.files(output,pattern="pdf$",recursive=TRUE))==6,
     length(list.files(output,pattern="rds$",recursive=TRUE))==0)
   # Warm preparation and rendering reuse both output forms.
   reused <- prepare_figure_scenes(file.path(root,"data"),"volcano-test",function() stop("Unexpected rebuild"))
-  stopifnot(length(reused$scenes)==8)
+  stopifnot(length(reused$scenes)==6)
   for(scene in reused$scenes) stopifnot(render_figure_scene(scene,reused$signature,120,FALSE)$rendered==0)
 })
 cat("Univariate figures: individual + combined exports, endpoint isolation, missing landmarks, common axes, large labels, unchanged estimates and resume passed.\n")

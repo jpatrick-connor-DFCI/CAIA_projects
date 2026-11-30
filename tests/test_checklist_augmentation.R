@@ -28,7 +28,7 @@ local({
   tables <- list(metrics=metrics,contrasts=contrast,four_groups=risks,frozen_items=items,
     reproduction=data.frame(check="synthetic",status="ok"))
   for(name in names(tables)) write.csv(tables[[name]],file.path(aggregate,paste0(name,".csv")),row.names=FALSE)
-  publish_manifest <- function(directory=input,landmark=90L) {
+  publish_manifest <- function(directory=input,landmark=0L) {
     paths <- list.files(file.path(directory,"aggregate"),full.names=TRUE,pattern="[.]csv$")
     jsonlite::write_json(list(schema_version=1L,status="complete",inference="SYNTHETIC TEST — conditional diagnostic",
       settings=list(landmark=landmark,horizon=1825L),
@@ -41,7 +41,7 @@ local({
   Sys.setenv(COMPASS_DATA_ROOT=file.path(root,"data"),COMPASS_FIG_ROOT=file.path(root,"exports"),
     COMPASS_FIGURE_DATA_ROOT=file.path(root,"cache"),COMPASS_MANUSCRIPT_FIG_ROOT=file.path(root,"figures_repo"),
     COMPASS_CHECKLIST_AUGMENTATION_ROOT=input,COMPASS_FIGURE_GROUPS="checklist_augmentation",
-    COMPASS_AUGMENTATION_LANDMARKS="90")
+    COMPASS_AUGMENTATION_LANDMARKS="0")
   entry <- function(name, success=TRUE) {
     log <- file.path(root,paste0(name,".log"))
     result <- system2(file.path(R.home("bin"),"Rscript"),file.path("COMPASS/notebooks/figures",paste0(name,".R")),stdout=log,stderr=log)
@@ -50,7 +50,7 @@ local({
   }
   entry("final_figure_data_prep")
   output_root <- file.path(root,"figures_repo","main","alternative_06")
-  output <- file.path(output_root,"lm90_h1825")
+  output <- file.path(output_root,"lm0_h1825")
   stopifnot(!dir.exists(output_root))
   # Cached render remains independent of patient/source availability.
   stopifnot(file.rename(input,paste0(input,".hidden")))
@@ -79,13 +79,13 @@ local({
   snapshot <- readRDS(file.path(root,"cache","checklist_augmentation","prepared.rds"))
   stopifnot(grepl("Unavailable",snapshot$plots$panel_c_genomic$plot$layers[[1]]$data$label))
   primary_times <- file.info(paths)$mtime
-  for(lm in c(0L,180L)) {
+  for(lm in 180L) {
     cell <- sprintf("lm%d_h1825",lm)
     cell_dir <- file.path(input,cell)
     dir.create(file.path(cell_dir,"aggregate"),recursive=TRUE)
     cell_tables <- tables
     cell_tables$metrics <- metrics
-    cell_tables$frozen_items <- items[seq_len(if(lm==0L) 3L else 2L),]
+    cell_tables$frozen_items <- items[seq_len(2L),]
     cell_tables$frozen_items$M <- 1L
     cell_tables$frozen_items$N <- nrow(cell_tables$frozen_items)
     cell_tables$frozen_items$threshold_value[1] <- 20
@@ -95,14 +95,14 @@ local({
     }
     publish_manifest(cell_dir,lm)
   }
-  Sys.setenv(COMPASS_AUGMENTATION_LANDMARKS="90,0,180")
+  Sys.setenv(COMPASS_AUGMENTATION_LANDMARKS="0,180")
   entry("final_figure_data_prep")
   entry("run_figure_render")
-  stopifnot(length(list.files(output_root,pattern="[.](pdf|svg)$",recursive=TRUE))==24L,
+  stopifnot(length(list.files(output_root,pattern="[.](pdf|svg)$",recursive=TRUE))==16L,
     !length(list.files(output_root,pattern="[.](pdf|svg)$")),
-    setequal(list.files(output_root),paste0("lm",c(0,90,180),"_h1825")))
+    setequal(list.files(output_root),paste0("lm",c(0,180),"_h1825")))
   stopifnot(identical(primary_times,file.info(paths)$mtime))
-  for(lm in c(0L,180L)) {
+  for(lm in 180L) {
     cell <- sprintf("lm%d_h1825",lm)
     snapshot <- readRDS(file.path(root,"cache","checklist_augmentation",cell,"prepared.rds"))
     stopifnot(grepl(sprintf("ADT +%d days",lm),snapshot$plots$panel_b_gleason$plot$labels$subtitle,fixed=TRUE),
@@ -110,9 +110,9 @@ local({
       file.exists(file.path(output_root,cell,"06_checklist_augmentation.pdf")))
   }
   # A mislabeled receipt cannot substitute a different landmark's results.
-  publish_manifest(file.path(input,"lm0_h1825"),180L)
-  Sys.setenv(COMPASS_AUGMENTATION_LANDMARKS="0")
+  publish_manifest(file.path(input,"lm180_h1825"),0L)
+  Sys.setenv(COMPASS_AUGMENTATION_LANDMARKS="180")
   entry("final_figure_data_prep",success=FALSE)
-  publish_manifest(file.path(input,"lm0_h1825"),0L)
+  publish_manifest(file.path(input,"lm180_h1825"),180L)
   message("Checklist augmentation R workflow passed")
 })

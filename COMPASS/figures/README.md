@@ -30,7 +30,7 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
 The R code never calls Python. Missing or changed prepared inputs stop with a
 message to rerun notebook 05 (notebook 07 for `checklist_augmentation`).
 
-The Figure 05 Cox-HR alternative uses three analysis sets at the 0-, 90-, and
+The Figure 05 Cox-HR alternative uses three analysis sets at the 0- and
 180-day landmarks: the full scored ADT cohort for the continuous XGBoost score
 (per SD), the full cohort with valid pre-landmark Gleason for Gleason (per point)
 on the ADT clock, and the sequenced cohort with known TP53/RB1/PTEN status for
@@ -69,8 +69,8 @@ from the inputs, so updated analyses can differ from the proposal's old figures.
 | --- | --- |
 | 1 | Manual-review confusion matrix, subtype fractions by platinum status, AVPC/NEPC platinum enrichment with Wilson CIs and one-sided Fisher test |
 | 2 | Pooled day-0/day-180 mean-lab volcanoes on common axes, day-180 PSA/testosterone extreme-group KM curves with confidence bands and patients/events |
-| 3 | Age-only Cox / elastic-net / XGBoost held-out mean AUC(t) at all three landmarks; day-180 top-15 eligible XGBoost lab features |
-| 4 | Three-site XGBoost transfer mean AUC(t) with bootstrap CIs at all three ADT landmarks; platinum/AVPC/NEPC five-year event probabilities at sequencing report +180 days |
+| 3 | Age-only Cox / elastic-net / XGBoost held-out mean AUC(t) at both landmarks; day-180 top-15 eligible XGBoost lab features |
+| 4 | Three-site XGBoost transfer mean AUC(t) with bootstrap CIs at both ADT landmarks; platinum/AVPC/NEPC five-year event probabilities at sequencing report +180 days |
 
 The lower row of Results 4 uses, within each endpoint, the same sequenced
 patients with available Gleason and known TP53/RB1/PTEN indicators for all three
@@ -120,11 +120,11 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `cohort` | `01_cohort/` | Fig 1: consort, event-free survival, time to event, dx-to-treatment, record spans, site counts, `manuscript/01_cohort_overview` |
 | `llm` | `02_llm/` | Fig 2: LLM NEPC/AVPC validation on the day-0 cohort (confusion matrix, enrichment, metric bars, subtype landscape) |
 | `cohort_sensitivity` | `03_univariate/cohort_sensitivity/` | Fig 3 supplement: cohort forest and event incidence at day 180, ADT-vs-LLM and LLM-vs-regex metastatic labels |
-| `federated_univariable` | `03_univariate/federated/` | Federated Fig 3: volcanoes (day 0/90/180), PSA/testosterone quintile KMs and trajectories, pooled and by site |
+| `federated_univariable` | `03_univariate/federated/` | Federated Fig 3: volcanoes (day 0/180), PSA/testosterone quintile KMs and trajectories, pooled and by site |
 | `federated_multivariable` | `04_multivariate/federated/` | Federated Fig 4: elastic-net and XGBoost performance/importance, checklist cards |
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
 | `transfer_checklists` | `06_transfer_checklists/` | Federated Fig 6: transfer checklists, plus one panel per landmark x horizon |
-| `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,90,180}_h1825/` | Notebook 07: five-year analyses at days 0/90/180, local Gleason/TSG augmentation, four-group risk |
+| `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,180}_h1825/` | Notebook 07: five-year analyses at days 0/180, local Gleason/TSG augmentation, four-group risk |
 
 `FIGURE_GROUPS` in `figure_workflow.R` maps each toggle to its prepared jobs
 (`adt__platinum`, `cohort_overview`, `federated`) and export prefix; only the jobs
@@ -185,17 +185,16 @@ still resolve.
 Run `COMPASS/notebooks/testing/07_checklist_test.ipynb` after notebook 04. The analysis
 implements [the November 7 plan](../federated_models/Figure_6_augmentation_analysis_plan.md)
 in `federated_models/checklist_augmentation{,_inputs}.py`. It checks frozen item
-definitions, patient scores/flags, counts and AUCs against notebook 04 and the
-manuscript before fitting. Discrepancies stop the run with an audit table.
+definitions, patient scores/flags, counts and AUCs against notebook 04 before
+fitting. Discrepancies stop the run with an audit table.
 
-The primary analysis is fixed at ADT +90 days / 1,825 days. The notebook also runs
-the requested day-0 and day-180 analyses, each with a five-year (1,825-day) horizon
-after its own landmark and its own frozen generalized checklist. Day-90 manuscript
-AUC targets and the original three thresholds are checked only at day 90; every
-landmark reproduces its corresponding notebook-04 five-year transfer grid cell.
+The primary analysis is fixed at ADT +0 days / 1,825 days. The notebook also runs
+the day-180 analysis with a five-year (1,825-day) horizon after that landmark and
+its own frozen generalized checklist. Each landmark reproduces its corresponding
+notebook-04 five-year transfer grid cell. (The +90-day landmark has been removed.)
 Nested patient-level
 cross-validation fits age + Gleason, age + lab count, and their augmentation;
-the genomic extension uses sequencing report +90 days, after ADT. Five-year
+the genomic extension uses sequencing report + the landmark, after ADT. Five-year
 net risks, paired IPCW AUC differences, workload-matched screening metrics,
 four-group risks, calibration and prespecified sensitivities are saved. NEPC
 has frozen references and platinum-trained transfer only, with no NEPC-tuned
@@ -214,12 +213,12 @@ Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
 Rscript COMPASS/notebooks/figures/run_figure_render.R
 ```
 
-All three landmarks have their own output subfolder under `main/alternative_06/`:
-`lm0_h1825/`, `lm90_h1825/`, and `lm180_h1825/`. Each contains
+Both landmarks have their own output subfolder under `main/alternative_06/`:
+`lm0_h1825/` and `lm180_h1825/`. Each contains
 `06_checklist_augmentation.{pdf,svg}` and separate b–d panels, with aggregate CSVs
 and methods in its own `data/` subfolder.
-`COMPASS_AUGMENTATION_LANDMARKS` defaults to `90,0,180` in both notebook and R;
-set it to `0,180` for just the additions or `90` for the primary alone. Each
+`COMPASS_AUGMENTATION_LANDMARKS` defaults to `0,180` in both notebook and R;
+set it to `0` for the primary alone or `180` for the additional landmark. Each
 landmark has its own cohorts, fits, bootstrap diagnostics, and cache/receipt.
 The existing Figure 6 is retained. This group consumes notebook 07's checksummed
 aggregate receipt independently of notebook 05. Preparation caches its scenes;
@@ -227,12 +226,12 @@ rendering uses that snapshot without reading patient data or invoking Python.
 The group is disabled by default so existing figure runs do not require a new
 analysis. The notebook's last code cell runs both R stages with matching paths.
 
-Protected day-90 outputs default to `<COMPASS_DATA_ROOT>/checklist_augmentation`,
+Protected day-0 outputs default to `<COMPASS_DATA_ROOT>/checklist_augmentation`,
 overridden by `COMPASS_CHECKLIST_AUGMENTATION_ROOT`. Definitions, frozen
 imputation values, source/code fingerprints and configuration versions are
 recorded there. Patient inputs, item-level missingness, folds and OOF predictions
 remain in `patient_level/`; only `aggregate/` files can enter figure exports.
-Days 0 and 180 use `lm0_h1825/` and `lm180_h1825/` under this protected root.
+Day 180 uses `lm180_h1825/` under this protected root.
 Input preflight runs before archiving or creating outputs. Reruns archive the
 selected landmark's previous tables, and an incomplete run
 cannot be prepared by R. Failed folds/resamples remain visible, and CIs require
@@ -263,8 +262,7 @@ Simple-score table keys are `gleason_score`, `gleason_ge_m`,
 `gleason_ge_m_plus1`, `gleason_tsg_score`, and `gleason_tsg_two_genes`. For a
 landmark's frozen M-of-N checklist, these add Gleason (N+1 items, fixed thresholds
 M and M+1), then TSG status (N+2 items, training-only workload thresholds).
-At day 90 these are the planned four-item ≥2/≥3 and five-item candidates.
-Other landmarks retain their own M, N, item definitions and imputation values.
+Each landmark retains its own M, N, item definitions and imputation values.
 The sequencing-clock day-0 analysis accepts its anchoring report at prediction
 time, requires that prediction time to be after ADT, and uses only earlier labs
 and documented Gleason. The ADT-day-0 genomic sensitivity requires a pre-ADT report.

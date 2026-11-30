@@ -51,7 +51,7 @@ def cumulative_flags(scores, endpoint, family, horizon=365):
     # an observed eventual event at any landmark; flags count only pre-event rows.
     events=set(d.loc[d.event.eq(1),'person_id'])
     rows=[]
-    for lm in (0,90,180):
+    for lm in (0,180):
         current=d[(d.landmark_days<=lm)&d.person_id.isin(events)]
         eligible=set(d.loc[(d.landmark_days<=lm)&d.event.eq(1),'person_id'])
         flagged=set(current.loc[current.flagged,'person_id']) & eligible

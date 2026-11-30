@@ -2,6 +2,8 @@
 
 Prepared November 7, 2026. Proposed analyses; no new performance results have been calculated. This plan fixes the comparison strategy before examining augmentation results. It does not make the already inspected DFCI cohort a new external validation set.
 
+**Amendment (November 30, 2026).** The +90-day landmark has been removed from COMPASS. The primary analysis is now **ADT +0 days, five years**, with day 180 as the additional landmark. References to day 90 below describe the original November 7 plan; the day-90 frozen 2-of-3 threshold checks and published AUC targets are no longer run.
+
 The objective is to determine whether the transferred three-item lab checklist adds predictive information to Gleason score, and then to Gleason plus tumor suppressor gene (TSG) status, while retaining a practical screening rule. Start with the largest Gleason-available cohort. Pursue a four- or five-item checklist only if the combined analyses support it. Improved performance is a hypothesis to test.
 
 The current reference is the generalized day-90, five-year checklist: minimum ALT ≤15 U/L; maximum alkaline phosphatase ≥100 U/L; maximum testosterone ≤550 ng/dL; positive when at least two criteria are met. The manuscript reports AUCs of 0.73 versus 0.71 for checklist versus Gleason ≥8 for platinum, and 0.67 versus 0.65 for AVPC, in patients with both Gleason and sequencing. Those small point-estimate differences motivate evaluating incremental value and screening utility.

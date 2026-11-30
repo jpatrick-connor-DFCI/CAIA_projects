@@ -13,7 +13,7 @@ augmentation_placeholder <- function(title, detail) {
 augmentation_models <- c(clinical="Age + Gleason", age_labs="Age + lab count",
   augmented="Age + Gleason + lab count", L="Frozen lab count")
 
-augmentation_auc_panel <- function(tables, cohort, title, genomic=FALSE, landmark=90L) {
+augmentation_auc_panel <- function(tables, cohort, title, genomic=FALSE, landmark=0L) {
   d <- tables$metrics
   d <- d[d$cohort==cohort & d$endpoint %in% c("platinum","avpc") &
     d$model %in% names(augmentation_models),,drop=FALSE]
@@ -49,7 +49,7 @@ augmentation_auc_panel <- function(tables, cohort, title, genomic=FALSE, landmar
     ggplot2::theme(panel.grid.minor=ggplot2::element_blank(),plot.caption=ggplot2::element_text(hjust=0))
 }
 
-augmentation_risk_panel <- function(tables, landmark=90L) {
+augmentation_risk_panel <- function(tables, landmark=0L) {
   d <- tables$four_groups
   d <- d[d$endpoint %in% c("platinum","avpc") & d$estimand=="net event risk (death censored)",,drop=FALSE]
   title <- "d  Risk within Gleason strata"
@@ -93,7 +93,7 @@ augmentation_plots <- function(tables, manifest) {
   d <- augmentation_risk_panel(tables,landmark)
   main <- gridExtra::arrangeGrob(card,b,c,d,ncol=2,
     bottom=grid::textGrob(paste(sprintf("Day %d (%s); five years. Local models: nested patient-level cross-validation.",
-      landmark,if(landmark==90L) "primary" else "additional landmark"),
+      landmark,if(landmark==0L) "primary" else "additional landmark"),
       manifest$inference,"| NEPC exploratory; full transfer and sensitivities in source tables."),
       gp=grid::gpar(fontsize=12,fontfamily=FIGURE_FONT)))
   list(`06_checklist_augmentation`=list(plot=main,width=24,height=19),
@@ -103,7 +103,7 @@ augmentation_plots <- function(tables, manifest) {
 }
 
 run_checklist_augmentation_cell <- function(config, stage, script_dir,
-    prepare_overwrite=FALSE, render_overwrite=FALSE, dpi=200, landmark=90L) {
+    prepare_overwrite=FALSE, render_overwrite=FALSE, dpi=200, landmark=0L) {
   stage <- match.arg(stage,c("all","prepare","render"))
   input <- config$checklist_augmentation_path
   if(is.null(input)) input <- file.path(config$data_root,"checklist_augmentation")
@@ -112,7 +112,7 @@ run_checklist_augmentation_cell <- function(config, stage, script_dir,
   cell <- sprintf("lm%d_h1825",landmark)
   output <- file.path(output_root,"main","alternative_06",cell)
   cache <- file.path(config$cache_root,"checklist_augmentation")
-  if(landmark!=90L) {
+  if(landmark!=0L) {
     input <- file.path(input,cell); cache <- file.path(cache,cell)
   }
   absolute <- function(x) normalizePath(x,mustWork=FALSE)
@@ -197,9 +197,9 @@ run_checklist_augmentation_cell <- function(config, stage, script_dir,
 
 run_checklist_augmentation_workflow <- function(config, stage, script_dir,
     prepare_overwrite=FALSE, render_overwrite=FALSE, dpi=200) {
-  values <- trimws(strsplit(Sys.getenv("COMPASS_AUGMENTATION_LANDMARKS","90,0,180"),",",fixed=TRUE)[[1]])
-  if(!length(values) || any(!values %in% c("0","90","180")) || anyDuplicated(values))
-    stop("COMPASS_AUGMENTATION_LANDMARKS must be distinct values from 0,90,180")
+  values <- trimws(strsplit(Sys.getenv("COMPASS_AUGMENTATION_LANDMARKS","0,180"),",",fixed=TRUE)[[1]])
+  if(!length(values) || any(!values %in% c("0","180")) || anyDuplicated(values))
+    stop("COMPASS_AUGMENTATION_LANDMARKS must be distinct values from 0,180")
   results <- lapply(as.integer(values),function(landmark)
     run_checklist_augmentation_cell(config,stage,script_dir,prepare_overwrite,render_overwrite,dpi,landmark))
   invisible(stats::setNames(results,paste0("lm",values,"_h1825")))

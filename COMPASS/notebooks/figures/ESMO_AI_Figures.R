@@ -253,11 +253,11 @@ esmo_result3 <- function(performance, importance) {
   models <- c("Cox baseline (age)", "Elastic-Net Cox", "XGBoost Survival")
   d <- performance %>% filter(as.character(name) %in% models) %>%
     mutate(name = as.character(name))
-  esmo_grid(d, c("name", "landmark"), tidyr::expand_grid(name = models, landmark = c(0, 90, 180)),
+  esmo_grid(d, c("name", "landmark"), tidyr::expand_grid(name = models, landmark = c(0, 180)),
     "federated held-out performance")
   if (any(!is.finite(d$auc))) stop("Missing held-out mean AUC(t)")
   # These models must describe the same held-out population at each landmark.
-  if (nrow(distinct(d, landmark, n_test, n_events_test)) != 3L)
+  if (nrow(distinct(d, landmark, n_test, n_events_test)) != 2L)
     stop("Model families have inconsistent held-out patient/event counts")
   selected <- esmo_require(federated_manuscript_features(importance, "xgb", 180), "day-180 XGBoost gains")
   p1 <- esmo_auc_axis(plot_model_discrimination(d, "auc", "Held-out mean AUC(t)",
@@ -290,7 +290,7 @@ esmo_result3 <- function(performance, importance) {
     # Titles start at the left of each panel, so the long feature-panel title fits.
     plot_theme = theme(plot.margin = margin(4, 6, 4, 6), plot.title.position = "plot",
       legend.box.spacing = grid::unit(2, "pt"), legend.margin = margin(1, 1, 1, 1)),
-    caption = paste("Results 3. Four-center held-out test mean time-dependent AUC(t) at ADT days 0, 90 and 180.",
+    caption = paste("Results 3. Four-center held-out test mean time-dependent AUC(t) at ADT days 0 and 180.",
       "Age-only Cox, elastic-net Cox and XGBoost are shown; no uncertainty intervals are supplied by these exports.",
       "The AUC axis shows zero with a marked break before 0.25; values from 0.25 upward use a linear scale.",
       "The feature panel ranks up to 15 eligible positive-gain laboratory features at day 180, excluding age,",
@@ -327,9 +327,9 @@ esmo_transfer_gradient <- function(patients) {
 }
 
 esmo_result4 <- function(metrics, gradient) {
-  d <- metrics %>% filter(model_family == "xgboost_cox", config == "both", landmark_days %in% c(0, 90, 180))
+  d <- metrics %>% filter(model_family == "xgboost_cox", config == "both", landmark_days %in% c(0, 180))
   esmo_grid(d, c("endpoint", "landmark_days"),
-    tidyr::expand_grid(endpoint = names(FEDERATED_TRANSFER_ENDPOINTS), landmark_days = c(0, 90, 180)),
+    tidyr::expand_grid(endpoint = names(FEDERATED_TRANSFER_ENDPOINTS), landmark_days = c(0, 180)),
     "DFCI XGBoost transfer performance")
   if (any(!is.finite(d$mean_auc) | !is.finite(d$mean_auc_lo) | !is.finite(d$mean_auc_hi)) ||
       any(d$mean_auc_lo > d$mean_auc | d$mean_auc_hi < d$mean_auc))
@@ -376,7 +376,7 @@ esmo_result4 <- function(metrics, gradient) {
       plot.tag = element_text(hjust = 0, vjust = 1),
       plot.title = element_text(margin = margin(t = ESMO_TAG_BASELINE, b = 5.5))),
     caption = paste("Results 4. XGBoost trained for platinum without DFCI, transferred without refitting.",
-      "Top: mean AUC(t) and patient-bootstrap 95% CIs at ADT days 0/90/180; counts are endpoint-specific.",
+      "Top: mean AUC(t) and patient-bootstrap 95% CIs at ADT days 0/180; counts are endpoint-specific.",
       "The AUC axis shows zero with a marked break before 0.25; values from 0.25 upward use a linear scale.",
       "Bottom: five-year event probability (1 − KM survival) and 95% CI from 180 days after the sequencing report.",
       "For each endpoint, score, Gleason and TSG use the same sequenced patients with Gleason and known TP53/RB1/PTEN status.",

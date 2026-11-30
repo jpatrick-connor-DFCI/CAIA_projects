@@ -1,7 +1,7 @@
 source("COMPASS/figures/COMPASS_generate_figures_pipeline.R")
 source("COMPASS/figures/figure_workflow.R")
 
-metrics <- expand_grid(endpoint=c("platinum","avpc","nepc"),landmark_days=c(0,90,180),
+metrics <- expand_grid(endpoint=c("platinum","avpc","nepc"),landmark_days=c(0,180),
   model_family=c("xgboost_cox","elastic_net_cox"),config=c("both","baseline")) %>%
   mutate(bundle=model_family,n_patients=1000-landmark_days,n_events=30,
     mean_auc=if_else(config=="both",.7,.55),mean_auc_lo=mean_auc-.05,mean_auc_hi=mean_auc+.05)
@@ -11,7 +11,7 @@ clinical <- filter(metrics,config=="both") %>% select(-config) %>%
     mean_auc_lo=mean_auc-.04,mean_auc_hi=mean_auc+.04)
 prepared <- prepare_federated_transfer_clinical(clinical,"gleason")
 plot <- plot_federated_transfer_intervals(prepared,clinical=TRUE)
-stopifnot(nrow(plot$data)==45,length(unique(plot$data$comparison))==5,
+stopifnot(nrow(plot$data)==30,length(unique(plot$data$comparison))==5,
   is.null(plot$mapping$shape),all(plot$data$value==prepared$mean_auc),
   all(plot$data$lo==prepared$mean_auc_lo),all(plot$data$hi==prepared$mean_auc_hi))
 invisible(ggplot_build(plot))

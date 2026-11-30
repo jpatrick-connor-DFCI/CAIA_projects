@@ -289,10 +289,10 @@ def is_full_cohort_run(run: dict) -> bool:
 # landmark is a pure offset from the anchor with no anchor column. Arms
 # differ in (a) which anchor's Stage 1 survival cohort CSV restricts them
 # (--restrict-to-mrns), (b) which anchor's Stage 2 output feeds them, and
-# (c) both arms use landmarks [0, 90, 180].
+# (c) both arms use landmarks [0, 180].
 _ARM_SPECS = {
-    "arpi": dict(anchor="arpi", landmarks=[0, 90, 180], title="ARPI"),
-    "adt": dict(anchor="adt", landmarks=[0, 90, 180], title="ADT"),
+    "arpi": dict(anchor="arpi", landmarks=[0, 180], title="ARPI"),
+    "adt": dict(anchor="adt", landmarks=[0, 180], title="ADT"),
 }
 
 for v in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
@@ -1338,7 +1338,7 @@ def longitudinal_metrics_filename(model: str, config_dir: str, landmark: int, me
 def tasks_for_run(run: dict, specs=MULTIVARIATE_TASK_SPECS):
     """Cross a task-spec list with this run's own landmark list.
 
-    Both ARPI and ADT arms have landmarks=[0, 90, 180].
+    Both ARPI and ADT arms have landmarks=[0, 180].
     """
     return [
         (model, lm, config_dir, metrics_filename)

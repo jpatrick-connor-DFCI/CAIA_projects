@@ -683,7 +683,7 @@ CHECKLIST_HORIZON_DAYS = 365
 CHECKLIST_RULE = "checklist"
 # Supplement: the same figure at every landmark × horizon, in its own subdirectory.
 CHECKLIST_GRID_DIR = "checklist_grid"
-CHECKLIST_GRID_LANDMARKS = (0, 90, 180)
+CHECKLIST_GRID_LANDMARKS = (0, 180)
 CHECKLIST_GRID_HORIZONS = (365, 1825)
 GLEASON_HIGH_MIN = 8
 CHECKLIST_PATIENT_COLUMNS = ["endpoint", "bundle", "landmark_days", "model_horizon_days", ID_COL,

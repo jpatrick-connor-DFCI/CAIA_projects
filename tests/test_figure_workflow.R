@@ -38,18 +38,18 @@ local({
     inputs <- file.path(root, "survival_analysis", paste0("prediction_inputs_adt", suffix))
     dir.create(inputs, recursive = TRUE)
     write_csv(tibble(DFCI_MRN = ids, eligible_landmark_0 = TRUE), file.path(inputs, "landmark_mrn_availability.csv"))
-    jsonlite::write_json(list(eligible_by_landmark = list(`0` = 40L, `90` = 40L, `180` = 40L)),
+    jsonlite::write_json(list(eligible_by_landmark = list(`0` = 40L, `180` = 40L)),
       file.path(inputs, "landmark_attrition.json"), auto_unbox = TRUE)
     dir.create(file.path(inputs, "somatic_gleason"))
     jsonlite::write_json(list(cohort_sizes = list(gleason = 30L, sequencing_snv = 12L, sequencing_any = 15L),
-      available_case_sensitivities = list(gleason = list(n_patients_by_landmark = list(`0` = 30L, `90` = 31L)))),
+      available_case_sensitivities = list(gleason = list(n_patients_by_landmark = list(`0` = 30L, `180` = 31L)))),
       file.path(inputs, "somatic_gleason", "build_manifest.json"), auto_unbox = TRUE)
     for (subset in c("gleason_available_case", "sequencing_any")) {
       dir.create(file.path(inputs, "somatic_gleason", subset))
       write_csv(tibble(DFCI_MRN = head(ids, if (subset == "sequencing_any") 15L else 30L)),
         file.path(inputs, "somatic_gleason", subset, "aggregated_landmark0.csv"))
     }
-    for (lm in c(0L, 90L, 180L)) {
+    for (lm in c(0L, 180L)) {
       results <- file.path(root, "survival_analysis", paste0("local_runs_adt", suffix), "cox", paste0("landmark_", lm), "both")
       dir.create(results, recursive = TRUE)
       d <- tibble(landmark_days = lm, endpoint = endpoint,
@@ -65,8 +65,8 @@ local({
   }
   fed_path <- file.path(root, "federated.csv"); write_csv(bind_rows(federated), fed_path)
   site_dir <- file.path(root, "nvflare_within_site_univariate_cox"); dir.create(site_dir)
-  write_csv(tibble(site_name = rep(c("site_a", "site_b"), each = 3), analysis_label = "adt",
-                   landmark_days = rep(c(0, 90, 180), 2), n_patients = 40, n_events = 20),
+  write_csv(tibble(site_name = rep(c("site_a", "site_b"), each = 2), analysis_label = "adt",
+                   landmark_days = rep(c(0, 180), 2), n_patients = 40, n_events = 20),
             file.path(site_dir, "cox_within_site_all_sites_cohort.csv"))
   within_path <- file.path(site_dir, "cox_within_site_all_sites_results.csv")
   write_csv(bind_rows(lapply(c("site_a", "site_b"), function(site)
@@ -74,25 +74,25 @@ local({
   xgb_dir <- file.path(root,"federated_xgboost"); dir.create(xgb_dir)
   xgb_metrics_path <- file.path(xgb_dir,"xgboost_federated_metrics_adt.csv")
   xgb_importance_path <- file.path(xgb_dir,"xgboost_federated_importance_adt.csv")
-  write_csv(expand_grid(landmark_days=c(0,90,180),config=c("both","baseline")) %>%
+  write_csv(expand_grid(landmark_days=c(0,180),config=c("both","baseline")) %>%
     mutate(analysis_label="adt",endpoint="platinum",model="xgboost_cox",cohort="all",
       test_c_index=.7,test_mean_auc_t=.75,n_test=20,n_events_test=5),xgb_metrics_path)
-  write_csv(expand_grid(landmark_days=c(0,90,180),feature=c("PSA__mean","Testosterone__last","age")) %>%
+  write_csv(expand_grid(landmark_days=c(0,180),feature=c("PSA__mean","Testosterone__last","age")) %>%
     mutate(analysis_label="adt",endpoint="platinum",gain=seq_len(n())),xgb_importance_path)
   cox_dir <- file.path(root,"federated_cox_multivariate"); dir.create(cox_dir)
   cox_metrics_path <- file.path(cox_dir,"cox_federated_elasticnet_metrics_adt.csv")
   cox_coefficients_path <- file.path(cox_dir,"cox_federated_elasticnet_coefficients_adt.csv")
-  write_csv(expand_grid(landmark_days=c(0,90,180),config=c("both","baseline")) %>%
+  write_csv(expand_grid(landmark_days=c(0,180),config=c("both","baseline")) %>%
     mutate(analysis_label="adt",endpoint="platinum",model="elastic_net_cox",cohort="all",
       test_c_index=.68,test_mean_auc_t=.72,n_test=20,n_events_test=5),cox_metrics_path)
-  write_csv(expand_grid(landmark_days=c(0,90,180),feature=c("PSA__mean","Testosterone__last__missing","age")) %>%
-    mutate(analysis_label="adt",endpoint="platinum",coefficient=rep(c(.2,-.1,.3),3)),cox_coefficients_path)
+  write_csv(expand_grid(landmark_days=c(0,180),feature=c("PSA__mean","Testosterone__last__missing","age")) %>%
+    mutate(analysis_label="adt",endpoint="platinum",coefficient=rep(c(.2,-.1,.3),2)),cox_coefficients_path)
   # 04: bundles refit without Dana-Farber, scored on local endpoints.
   no_dfci_dir <- file.path(root,"rhino_data_v2","federated_transfer_adt_no_DFCI"); dir.create(no_dfci_dir,recursive=TRUE)
   transfer_metrics_path <- file.path(no_dfci_dir,"transfer_metrics.csv")
   write_csv(expand_grid(endpoint=c("nepc","avpc","platinum"),
       bundle=c("xgboost_federated_model_adt","cox_federated_elasticnet_model_adt"),
-      landmark_days=c(0,90,180),config=c("both","baseline")) %>%
+      landmark_days=c(0,180),config=c("both","baseline")) %>%
     mutate(model_family=if_else(startsWith(bundle,"xgboost"),"xgboost_cox","elastic_net_cox"),
       n_patients=40,n_events=8,c_index=if_else(config=="both",.66,.55),c_index_lo=c_index-.05,c_index_hi=c_index+.05,
       delta_c_vs_baseline=if_else(config=="both",.11,NA_real_),delta_c_lo=delta_c_vs_baseline-.04,
@@ -102,7 +102,7 @@ local({
   write_csv(expand_grid(endpoint="nepc",bundle="xgboost_federated_model_adt",landmark_days=0,config="both",
     horizon_days=c(365,730)) %>% mutate(auc=.7,n_cases=4),file.path(no_dfci_dir,"transfer_auc_t.csv"))
   no_dfci_clinical_path <- file.path(no_dfci_dir,"transfer_clinical_comparison.csv")
-  write_csv(expand_grid(endpoint=c("avpc","nepc","platinum"),landmark_days=c(0,90,180),
+  write_csv(expand_grid(endpoint=c("avpc","nepc","platinum"),landmark_days=c(0,180),
       subpopulation=c("gleason","trio","trio_gleason"),
       bundle=c("xgboost_federated_model_adt","cox_federated_elasticnet_model_adt"),
       model=c("transferred_labs","transferred_age","clinical_cox","combined_cox")) %>%
@@ -218,11 +218,11 @@ local({
             !any(c("elasticnet_performance", "psa_forest", "testosterone_forest") %in% federated_stems))
   coefficient_export <- read_csv(file.path(cfg$fig_root, "ADT_figure_data", "04_multivariate", "federated",
     "elasticnet_coefficients__platinum.csv"), show_col_types = FALSE)
-  stopifnot(nrow(coefficient_export) == 9L, sum(coefficient_export$displayed) == 6L,
+  stopifnot(nrow(coefficient_export) == 6L, sum(coefficient_export$displayed) == 4L,
     "last missing" %in% coefficient_export$feature_stat)
   transfer_export <- read_csv(file.path(cfg$fig_root, "ADT_figure_data", "05_transfer_survival",
     "transfer_discrimination_no_dfci__platinum.csv"), show_col_types = FALSE)
-  stopifnot(nrow(transfer_export) == 36L, file.exists(file.path(cfg$fig_root, "ADT_figure_data", "05_transfer_survival", c(
+  stopifnot(nrow(transfer_export) == 24L, file.exists(file.path(cfg$fig_root, "ADT_figure_data", "05_transfer_survival", c(
     "transfer_auc_t_no_dfci__platinum.csv", "transfer_clinical_comparison_no_dfci__platinum.csv"))))
   # Nothing is rendered for the removed with-Dana-Farber arm.
   stopifnot(!any(file.exists(file.path(cfg$fig_root, "ADT_figure_data", "05_transfer_survival", c(
@@ -254,7 +254,7 @@ local({
   for(suffix in c("","_no_DFCI")) {
     directory <- file.path(root,paste0("fast_federated_deephit",suffix))
     dir.create(directory)
-    write_csv(expand_grid(landmark_days=c(0,90,180),training_arm=c("landmark","dynamic")) %>%
+    write_csv(expand_grid(landmark_days=c(0,180),training_arm=c("landmark","dynamic")) %>%
       mutate(analysis_label="adt",endpoint="platinum",config="both",
         test_mean_auc_t=if_else(training_arm=="dynamic",.74,.70),
         test_c_index=.68,n_test=20,n_events_test=5),
@@ -262,7 +262,7 @@ local({
   }
   dh <- load_federated_dynamic_deephit(fed_path)
   dh_no_dfci <- load_federated_dynamic_deephit(fed_path,"no_dfci")
-  stopifnot(nrow(dh)==3L,nrow(dh_no_dfci)==3L,
+  stopifnot(nrow(dh)==2L,nrow(dh_no_dfci)==2L,
     all(dh$name=="Dynamic DeepHit"),
     all(dh_no_dfci$name=="Dynamic DeepHit, no DFCI"))
   render_federated_deephit_performance(file.path(cfg$fig_root,"ADT_figures"),fed_path,60,TRUE)

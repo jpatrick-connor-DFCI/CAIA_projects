@@ -305,13 +305,13 @@ prostate lab frame used by the current treatment-anchored analyses.
 ### 2.2 — `data_preprocessing/build_prediction_inputs.py` → `prediction_inputs/`
 
 The **single source of truth for model inputs**. It builds an independent eligible risk set at each
-landmark. Day-0 membership therefore does not require surviving event-free to day 90, avoiding an
+landmark. Day-0 membership therefore does not require surviving event-free to day 180, avoiding an
 immortal-time restriction on the earlier cohort. By default (`--split-mode shared`) the train/valid/test
 split is derived once on the union of MRNs across all landmarks and reindexed onto each landmark's risk
 set, so held-out results are comparable across landmarks; `--split-mode independent` derives a separate
 split within each landmark's risk set instead.
 
-- **Key CLI:** `--data`, `--landmark-days 0 90 180` (default from
+- **Key CLI:** `--data`, `--landmark-days 0 180` (default from
   `cox_aggregated.DEFAULT_LANDMARK_DAYS`),
   `--split-mode {shared,independent}` (default `shared`),
   `--seed`, `--test-frac`, `--val-frac`, `--time-unit-days 7`, `--min-patient-coverage`,
@@ -348,7 +348,7 @@ the `platinum` endpoint (time to first platinum) and additionally support `nepc`
 (time to the LLM NEPC / AVPC date from `primary_subtype_labels.parquet`) — see
 [Arms, cohorts, and endpoints](#arms-cohorts-and-endpoints). `--endpoints` is built from `cox.ENDPOINTS`, so every
 runner gets the choice for free. Both ARPI- and ADT-anchored
-arms use landmarks `[0, 90, 180]`. Metrics: Harrell C-index, IPCW
+arms use landmarks `[0, 180]`. Metrics: Harrell C-index, IPCW
 mean AUC(t), integrated IPCW Brier — horizons come from `build_manifest.json` so all models share a
 grid. The outer train+valid event-time quantiles define a bounded interval that is filled with up to
 25 evenly spaced time points (interior quantiles are provenance only, not horizons). The builders clamp
@@ -390,7 +390,7 @@ The [predictive checklists](COMPASS/multivariable_models/predictive_checklists/R
 `03_multivariate.ipynb` fits the Zhang et al. M-of-N model with a local inverse-censoring-weight
 extension on the full ADT cohort and on the Gleason + TP53/RB1/PTEN subset. Training is off by
 default (`RUN_CHECKLISTS`) until preflight counts have been reviewed. The runner reads the separate
-platinum/NEPC prebuilt input trees and existing splits; day 0 is primary, with day 90/180
+platinum/NEPC prebuilt input trees and existing splits; day 0 is primary, with day 180
 secondary, and default horizons are 1-5 years after each landmark. It exports calibrated horizon
 risks, matched age/Cox/XGBoost comparisons, solver diagnostics, and R figures. These are
 independent horizon classifiers, not continuous survival curves or competing-risk cumulative
@@ -404,7 +404,7 @@ on the merged `profile_data` run:
 
 - `01_preprocessing.ipynb` — drives preprocessing (cohort compile, ADT-intent
   stratum build and label review, longitudinal preprocessing, prediction-input build, diagnostics) for whichever
-  arms are selected (`arpi` and/or `adt`, with landmarks 0/90/180), over the common ADT-entry
+  arms are selected (`arpi` and/or `adt`, with landmarks 0/180), over the common ADT-entry
   eligible cohort. Each arm gets independent prediction inputs at its own landmark list, and
   Stage 2 runs `longitudinal_data_processing.py` once per anchor
   (`--anchor-med-set {arpi,adt}`) via `cp.stage2_runs(RUNS)`. **Stage 1b** writes the
@@ -419,7 +419,7 @@ on the merged `profile_data` run:
   `02`'s sequencing and Gleason univariate screens (`gleason`, `sequencing_snv`,
   `sequencing_any`, landmark 0) run once per endpoint on the full cohort only (cohort `all`,
   no exclusion); metastatic and pre-ADT-castrate runs skip them.
-  `03` also runs an available-case sensitivity at 0, +90, and +180 days:
+  `03` also runs an available-case sensitivity at 0 and +180 days:
   Gleason-versus-labs models among identical Gleason-available patients (the Figure 4C
   mean AUC(t) panel).
   (`tasks_for_run(run)` builds the per-run task grid from `run["landmarks"]`); either can be
@@ -678,7 +678,7 @@ A run is a (arm, cohort, endpoint) triple. The arm sets time 0, the cohort restr
 patients are modelled, and the endpoint sets the event. Neither the cohort nor the endpoint forks
 cohort assembly — Stages 0-2 are independent of both and write one survival cohort carrying every
 endpoint's columns. Stage 3 is where the fork happens, crossing
-**3 cohorts x 4 endpoints x 3 landmarks** for the ADT arm.
+**3 cohorts x 4 endpoints x 2 landmarks** for the ADT arm.
 
 ### Cohorts
 
@@ -1016,9 +1016,9 @@ data root (override with `COMPASS_RHINO_ROOT`):
 | --- | --- |
 | `cox_federated_univariate_adt.csv` | pooled univariate Cox across the four sites |
 | `within_site_cox_univariate/` | the same fits within each site |
-| `federated_elastic_net_cox_{w,no}_DFCI/` | elastic-net Cox trained with and without DFCI; one bundle holds landmarks 0/90/180 × full/age-only |
+| `federated_elastic_net_cox_{w,no}_DFCI/` | elastic-net Cox trained with and without DFCI; one bundle holds landmarks 0/180 × full/age-only |
 | `feature_set_models/{w,no}_DFCI/predictive_checklists/` | the default checklist: adjust-only (feature-set) refit, one bundle and metrics file for all landmarks |
-| `federated_predictive_checklists/lm_{0,90,180}/{w,no}_DFCI/` | the regular checklist, one bundle and its metrics per landmark; read only by Figure S1 |
+| `federated_predictive_checklists/lm_{0,180}/{w,no}_DFCI/` (older deliveries also carry `lm_90`, which notebook 04 skips) | the regular checklist, one bundle and its metrics per landmark; read only by Figure S1 |
 | `federated_xgboost*/lm_<days>/{w,no}_DFCI/`, `federated_*deephit*/lm_<days>/{w,no}_DFCI/` | landmark XGBoost and DeepHit, delivered like the checklists (optionally under `adt/`) |
 | `federated_transfer_adt_no_DFCI/` | 04's output |
 | `figure_data/` | aggregate KM curves and trajectories; see below |
@@ -1115,7 +1115,7 @@ XGBoost exports no age-only model, so its baseline series is left empty.
 The default predictive checklists trained with DFCI
 (the feature-set refits in `feature_set_models/w_DFCI/predictive_checklists/`) render as
 `figures/ADT_figures/04_multivariate/federated/checklist_supplement__platinum`. It has
-one column per landmark (0/90/180 days) and three rows:
+one column per landmark (0/180 days) and three rows:
 
 - a: held-out test AUC(t) at 1 and 5 years, with 95% intervals, for the checklist and the age-only checklist;
 - b: the 1-year checklist cards;
@@ -1155,14 +1155,14 @@ subfolder of its section (`03_univariate/federated/`, `04_multivariate/federated
 
 | File | Content |
 |---|---|
-| `federated_03_univariable` | Figure 3 layout: pooled univariable Cox volcanoes at days 0/90/180 (with a log-HR direction arrow under the key), pooled PSA/testosterone trajectories and day-180 extreme-decile KM curves (site `extreme_fraction`, 10% by default) |
+| `federated_03_univariable` | Figure 3 layout: pooled univariable Cox volcanoes at days 0/180 (with a log-HR direction arrow under the key), pooled PSA/testosterone trajectories and day-180 extreme-decile KM curves (site `extreme_fraction`, 10% by default) |
 | `federated_04_multivariable` | Pooled four-site models; excludes the XGBoost age baseline and ranks measured features after excluding observation counts and missingness indicators |
 | `federated_04_multivariable__full_features` | Complete model comparison and all supplied coefficients and gains, including observation counts and missingness indicators |
 | `federated_05_transfer_no_dfci__no_d` | Panels a–c only (no KM curves or probability panel); caption `federated_figure5_no_d` |
-| `federated_06_checklist_no_dfci__lm{0,90,180}_h{365,1825}` | Figure 6 for each landmark × horizon, from `checklist_grid/` (notebook 04); copied with the main and supplement figures to `ADT_figures/manuscript_renders/` |
-| `federated_06_checklist_guideline_no_dfci__lm{0,90,180}_h{365,1825}` | Generalized (guideline) version of the grid: same checklists with item thresholds rounded (<1 → nearest 0.25; single digits → whole number; tens → multiple of 5; hundreds → 10; thousands → 100, and so on), from `checklist_grid_guidelines/` (notebook 04); copied to `ADT_figures/manuscript_renders/supplement/generalized_federated_checklist_transfer/` |
+| `federated_06_checklist_no_dfci__lm{0,180}_h{365,1825}` | Figure 6 for each landmark × horizon, from `checklist_grid/` (notebook 04); copied with the main and supplement figures to `ADT_figures/manuscript_renders/` |
+| `federated_06_checklist_guideline_no_dfci__lm{0,180}_h{365,1825}` | Generalized (guideline) version of the grid: same checklists with item thresholds rounded (<1 → nearest 0.25; single digits → whole number; tens → multiple of 5; hundreds → 10; thousands → 100, and so on), from `checklist_grid_guidelines/` (notebook 04); copied to `ADT_figures/manuscript_renders/supplement/generalized_federated_checklist_transfer/` |
 | `S7_full_checklist_transfer` | Paired generalized and direct-transfer checklist bars for full Dana-Farber ADT-cohort horizon-specific IPCW AUC (balanced accuracy for the binary rule), with bootstrap confidence intervals, by endpoint, landmark and horizon. Requires full-cohort accuracy exports for both grids from notebook 04. |
-| `federated_06_checklist_no_dfci__extension_lm{0,90,180}` (S8) | Reviewer extension: the generalized checklist is applied frozen, exactly as transferred, and its yes/no result becomes one item of internal checklists learned on Dana-Farber platinum by 5-fold cross-fitting, with a Gleason item (≥ 7/8/9) and/or TP53, RB1, PTEN (separate items, or any of the three); the lab-checklist item is forced into the "Labs + …" checklists and the federated model is not re-tuned (`federated_models/checklist_extension.py`, last cell of notebook 04 → `checklist_extension/`). Out-of-fold horizon AUC and paired ΔAUC vs the transferred lab checklist per endpoint × cohort (Gleason available, ADT clock; sequenced, sequencing clock; sequenced with Gleason) × horizon, one page per landmark; copied to `ADT_figures/manuscript_renders/supplement/S8_checklist_extension/` |
+| `federated_06_checklist_no_dfci__extension_lm{0,180}` (S8) | Reviewer extension: the generalized checklist is applied frozen, exactly as transferred, and its yes/no result becomes one item of internal checklists learned on Dana-Farber platinum by 5-fold cross-fitting, with a Gleason item (≥ 7/8/9) and/or TP53, RB1, PTEN (separate items, or any of the three); the lab-checklist item is forced into the "Labs + …" checklists and the federated model is not re-tuned (`federated_models/checklist_extension.py`, last cell of notebook 04 → `checklist_extension/`). Out-of-fold horizon AUC and paired ΔAUC vs the transferred lab checklist per endpoint × cohort (Gleason available, ADT clock; sequenced, sequencing clock; sequenced with Gleason) × horizon, one page per landmark; copied to `ADT_figures/manuscript_renders/supplement/S8_checklist_extension/` |
 | `03_cohort_sensitivity_supplement`, `adt_vs_llm__platinum__all__incl` | Copied to `ADT_figures/manuscript_renders/supplement/` as `S3_cohort_sensitivity.pdf` and `S2_llm_metastatic_vs_adt_intent.pdf`, respectively. Figure 1 (`01_cohort_overview`) has panels a-e only and is copied as `S1_cohort_overview.pdf`. Checklist transfer figures gain a full-DFCI-cohort accuracy panel (b) from `transfer_checklist_full_accuracy*.csv` (rerun notebook 04); older exports fall back to the three-panel layout |
 
 The local Figure 3 (`03_dfci_univariable`) still uses DFCI patient-level data.
@@ -1188,7 +1188,7 @@ The local Figure 3 (`03_dfci_univariable`) still uses DFCI patient-level data.
   ```
 
   It imports the federated modules and asserts the wide frames match exactly,
-  over both cohort arms and all three landmarks; it exits non-zero on any
+  over both cohort arms and both landmarks; it exits non-zero on any
   difference. `tests/test_federated_scoring.py` pins the same rules from this
   side and runs in the normal suite.
 - **A high `n_covariates_absent_locally` means the extract is wrong**, usually a
