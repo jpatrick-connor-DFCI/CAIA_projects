@@ -28,7 +28,8 @@ FIGURES <- c(
   transfer_survival       = TRUE,  # 05_transfer_survival: federated Fig 5 (no-DFCI transfer)
   transfer_checklists     = TRUE,  # 06_transfer_checklists: federated Fig 6 (transfer checklists)
   checklist_augmentation  = FALSE, # notebook 07: main/alternative_06 (enable after its reproduction audit)
-  ihc_validation          = TRUE)  # notebook 11: raw/LR AUC, Cox HR, time-dependent AUC
+  ihc_validation          = TRUE,  # notebook 11: raw/LR AUC, Cox HR, time-dependent AUC
+  nepc_tier_specificity    = TRUE)  # notebook 04: NEPC tiers excluding higher tiers (supplement)
 
 # ---- Configuration ----------------------------------------------------------
 options(readr.num_threads = 1L, readr.read_lazy = FALSE)
@@ -100,7 +101,7 @@ if (length(env_groups)) {
 groups <- names(FIGURES)[FIGURES]
 if (!length(groups)) stop("Enable at least one figure group in FIGURES.")
 # Groups drawn only from federated exports skip the DFCI patient-level checks.
-federated_only <- all(vapply(FIGURE_GROUPS[setdiff(groups,c("checklist_augmentation","ihc_validation"))],
+federated_only <- all(vapply(FIGURE_GROUPS[setdiff(groups,c("checklist_augmentation","ihc_validation","nepc_tier_specificity"))],
   function(g) identical(g$jobs, "federated"), logical(1)))
 
 figure_config <- list(
@@ -119,6 +120,8 @@ figure_config <- list(
   ihc_validation_path = Sys.getenv("COMPASS_IHC_LR_ROOT",file.path(
     Sys.getenv("COMPASS_IHC_EXTRACTION_ROOT",file.path(NEPC_PROJ_PATH,"ihc_extraction")),"lr")),
   ihc_validation_cohort = Sys.getenv("COMPASS_IHC_FIGURE_COHORT","all"),
+  nepc_tier_specificity_path = Sys.getenv("COMPASS_NEPC_TIER_ROOT",
+    file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"nepc_tier_specificity")),
   manuscript_fig_root = Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT",file.path(FIG_ROOT,"ADT_figures")))
 
 message("Figure groups: ", paste(groups, collapse = ", "))

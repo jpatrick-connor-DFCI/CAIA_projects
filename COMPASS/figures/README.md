@@ -126,6 +126,33 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_checklists` | `06_transfer_checklists/` | Federated Fig 6: transfer checklists, plus one panel per landmark x horizon |
 | `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,180}_h1825/` | Notebook 07: five-year analyses at days 0/180, local Gleason/TSG augmentation, four-group risk |
 | `ihc_validation` (enabled by default) | `main/ihc_validation/` | Notebook 11: paired raw/LR binary AUC, full-population Cox HR with p-values, raw-score time-dependent AUC; days 0/180 |
+| `nepc_tier_specificity` (enabled by default) | `supplement/nepc_tier_specificity/` | Notebook 04: tiers 2+3 excluding tier 1, and tier 3 excluding tiers 1/2, each versus non-NEPC; raw-score AUC(t) and Cox HR at days 0/180 |
+
+The NEPC tier supplement is prepared in notebook 04 immediately after its protected
+score export. It reuses the frozen no-DFCI XGBoost risk scores for the union-NEPC
+endpoint, without fitting new prediction models. Higher-tier disease **anywhere in
+the recorded history** excludes a patient. Non-NEPC controls require broad NEPC=0
+and tier-1/2/3 union=0; missing labels and untiered broad NEPC are excluded. These
+are retrospective, overlapping sensitivity cohorts, not deployable subgroups.
+
+The figure shows full-population score-only Cox HRs per SD with 95% Wald CIs and
+nominal p-values, plus raw-score time-dependent AUC at 1/2/3/5 years after ADT
+landmarks 0/180 with patient-bootstrap CIs. Follow-up ends at last contact, death
+or ADT +3650 days. Exported source tables include cohort exclusions and horizon
+case/control counts. Patient audits remain in the protected data directory.
+
+`COMPASS_NEPC_TIER_ROOT` overrides the input directory (default:
+`<COMPASS_FEDERATED_TRANSFER_NO_DFCI>/nepc_tier_specificity`). The R group has its own
+checksum-validated snapshot and does not require notebook 05 when run alone:
+
+```bash
+COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/run_figure_render.R
+```
+
+Output: `supplement/nepc_tier_specificity/nepc_tiers_excluding_higher.pdf`, with
+aggregate CSVs, provenance and caption in `data/`. Validate with
+`pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
 
 The IHC group consumes the aggregate exports and final `figure_manifest.json` from
 [`11_LR_for_IHC.ipynb`](../notebooks/text_interpretability/post_landmark/11_LR_for_IHC.ipynb).

@@ -28,7 +28,7 @@ ihc_figure_tables <- function(tables, cohort="all") {
       tte_auc="auc_bootstrap_valid",
       tte_counts=c("n_scored","censored","n_event_after_censor","n_death_censored",
         "excluded_missing_score","excluded_missing_followup","excluded_no_followup_after_landmark",
-        "excluded_prior_event","excluded_undated_event"))
+        "excluded_prior_event","excluded_undated_event","excluded_nepc_before_ar_low"))
     # Source exports for the manuscript contain no concordance columns.
     tables[[name]] <- d[,unique(c(keys,required[[name]],intersect(diagnostics,names(d)))),drop=FALSE]
   }

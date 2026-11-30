@@ -57,7 +57,10 @@ and `PROFILE_DATA/parquet/` (`CDM_SPEC_CON_ids`, `IDM_CARG_DIAGNOSIS`). Override
   the strict `NEPC_ihc` flag;
 - `ar_low`: `ARaxis_any_neg & ~ARaxis_any_pos`, i.e. >=1 AR-axis marker negative and none positive, whatever the NE
   stains show. A prior AR-low specimen excludes the patient from this fit, as a prior NE-positive one does from the
-  two NE fits.
+  two NE fits. So does NEPC-like (`NEPC_ihc`) IHC before AR-low: the patient's earliest AR-low specimen in the
+  window is NEPC-like (same-date ties count as NEPC first), or an NEPC-like specimen is undated. A pure AR-low
+  specimen before a later NEPC-like one is still an event. The survival analysis applies the same exclusion
+  (audit reason `nepc_before_ar_low`).
 
 By default (`ONCOPANEL_ONLY = False`) the LR analyses all scored patients. Setting it to `True` restricts to the
 `MRN_INT`s of `oncopanel_prostate_specimen_ihc.csv`, matched to a report or not.

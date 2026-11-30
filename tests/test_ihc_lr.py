@@ -148,23 +148,42 @@ def test_flags_prior_ne_and_attrition():
         il.outcome_population(sub, "ne_pos_given_ihc")
 
 
-def test_ar_low_flags_and_prior_exclusion():
+def test_ar_low_flags_and_exclusions():
     specs = [
         (1, "a", 30, "arlow"),        # prior AR-low -> out of the ar_low population, still in the NE ones
         (1, "b", 200, "arlow"),
-        (2, "c", 200, "nepc"),        # NEPC-like is AR-low
+        (2, "c", 200, "nepc"),        # first future AR-low specimen is NEPC-like -> excluded from ar_low
         (3, "d", 200, "amphi"),       # AR axis positive: not AR-low
         (4, "e", 200, "arlow"),
         (5, "f", 30, "ne"),           # prior NE+ does not exclude from ar_low
         (5, "g", 200, "arlow"),
+        (6, "h", None, "nepc"),       # undated NEPC-like still excludes from ar_low
+        (7, "i", 200, "arlow"),       # pure AR-low before a later NEPC-like one -> stays in, event
+        (7, "j", 400, "nepc"),
+        (8, "k", 300, "nepc"),        # NEPC-like and pure AR-low on the same date -> NEPC counts as first
+        (8, "l", 300, "arlow"),
+        (9, "m", 200, "arlow"),       # NEPC-like beyond the window is not before an AR-low event
+        (9, "n", 5000, "nepc"),
     ]
-    f = _frame(specs, [1, 2, 3, 4, 5, 6]).loc[90]
-    assert f["prior_ar_low"].to_dict() == {1: 1, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
-    assert f["ar_low_future"].to_dict() == {1: 1, 2: 1, 3: 0, 4: 1, 5: 1, 6: 0}
-    assert f["ne_pos_future"].to_dict() == {1: 0, 2: 1, 3: 1, 4: 0, 5: 0, 6: 0}
+    f = _frame(specs, list(range(1, 11))).loc[90]
+    assert f["prior_ar_low"].to_dict() == {i: int(i == 1) for i in range(1, 11)}
+    assert f["ar_low_future"].to_dict() == {1: 1, 2: 1, 3: 0, 4: 1, 5: 1, 6: 0, 7: 1, 8: 1, 9: 1, 10: 0}
+    assert f["nepc_before_ar_low"].to_dict() == {i: int(i in (2, 6, 8)) for i in range(1, 11)}
+    assert f["ne_pos_future"].to_dict() == {i: int(i in (2, 3, 7, 8)) for i in range(1, 11)}
     sub = f.reset_index()
-    assert set(il.outcome_population(sub, "ar_low")["person_id"]) == {2, 3, 4, 5, 6}
-    assert set(il.outcome_population(sub, "ne_pos")["person_id"]) == {1, 2, 3, 4, 6}
+    assert set(il.outcome_population(sub, "ar_low")["person_id"]) == {3, 4, 5, 7, 9, 10}
+    # The NEPC-like exclusion applies to ar_low only.
+    assert set(il.outcome_population(sub, "ne_pos")["person_id"]) == set(range(1, 11)) - {5}
+    assert set(il.outcome_population(sub, "nepc_like")["person_id"]) == set(range(1, 11)) - {5}
+    assert set(il.outcome_population(sub, "ihc_any")["person_id"]) == set(range(1, 11))
+
+
+def test_nepc_before_ar_low_depends_on_landmark():
+    # NEPC-like at day 100 is first in the window at landmark 0; at 180 it is prior (prior_ar_low covers it),
+    # so the first future AR-low specimen is the pure one at day 300.
+    f = _frame([(1, "a", 100, "nepc"), (1, "b", 300, "arlow")], [1], landmarks=(0, 180))
+    assert f["nepc_before_ar_low"].to_dict() == {(0, 1): 1, (180, 1): 0}
+    assert f["prior_ar_low"].to_dict() == {(0, 1): 0, (180, 1): 1}
 
 
 def test_landmark_changes_prior_vs_future():
@@ -205,6 +224,7 @@ def _synthetic(n=600, seed=3):
         "ihc_future": ihc, "ne_pos_future": ne * (1 - prior), "nepc_like_future": nepc * (1 - prior),
         "prior_ne_pos": prior, "ar_low_future": ar_low * (1 - prior_ar), "prior_ar_low": prior_ar,
         "unmatched_specimen_future": 0, "undated_ihc_specimen": 0,
+        "nepc_before_ar_low": np.maximum(nepc, (rng.random(n) < 0.02).astype(int)),
     })
 
 
@@ -223,8 +243,11 @@ def test_run_ihc_lr_recovers_signal_and_counts():
     assert c["events_nepc_like"] <= c["events_ne_pos"] <= c["n_ihc_future"]
     row = models.set_index("outcome").loc["nepc_like"]
     assert row["n"] == c["n_nepc_like"] and row["events"] == c["events_nepc_like"]
-    assert c["n_ar_low"] == c["n_at_risk"] - c["n_prior_ar_low"]
-    assert c["events_ar_low"] == c["n_ar_low_future"]
+    scored = frame[frame["risk_score"].notna()]
+    ar_pop = scored[scored["prior_ar_low"].eq(0) & scored["nepc_before_ar_low"].eq(0)]
+    assert c["n_nepc_before_ar_low"] == scored["nepc_before_ar_low"].sum() > 0
+    assert c["n_ar_low"] == len(ar_pop) < c["n_at_risk"] - c["n_prior_ar_low"]
+    assert c["events_ar_low"] == ar_pop["ar_low_future"].sum() < c["n_ar_low_future"]
     row = models.set_index("outcome").loc["ar_low"]
     assert row["n"] == c["n_ar_low"] and row["events"] == c["events_ar_low"]
 

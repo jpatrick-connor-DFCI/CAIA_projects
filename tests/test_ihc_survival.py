@@ -34,6 +34,30 @@ def specimen_rows(specs):
         for i, (pid, d, kind) in enumerate(specs)])
 
 
+def test_ar_low_excludes_nepc_before_ar_low():
+    scores = pd.DataFrame({"person_id": range(1, 9), "landmark_days": 90, "risk_score": np.arange(8.)})
+    specs = [(1, 120, "nepc"),                      # NEPC-like is the first AR-low specimen
+             (2, 120, "arlow"), (2, 300, "nepc"),   # pure AR-low first -> event at 120
+             (3, 120, "arlow"),
+             (4, 30, "nepc"),                       # prior
+             (5, None, "nepc"),                     # undated
+             (6, 200, "arlow"), (6, 200, "nepc"),   # same-date tie -> NEPC first
+             (7, 150, "arlow"), (7, 5000, "nepc")]  # NEPC-like beyond the window is ignored
+    audit = its.build_survival_frame(scores, specimen_rows(specs), its.load_followup(followup(8)), (90,))
+    ar = audit.query("outcome == 'ar_low'").set_index("person_id")
+    assert ar["exclusion_reason"].to_dict() == {1: "nepc_before_ar_low", 2: "", 3: "", 4: "prior_event",
+                                                5: "undated_event", 6: "nepc_before_ar_low", 7: "", 8: ""}
+    assert ar.loc[2, "event"] == 1 and ar.loc[2, "duration_days"] == 30
+    assert ar.loc[[3, 7], "event"].eq(1).all() and ar.loc[8, "event"] == 0
+    ne = audit.query("outcome == 'ne_pos'").set_index("person_id")
+    assert ne.loc[[1, 2, 3, 6, 7, 8], "eligible"].all() and ne.loc[1, "event"] == 1
+    assert not audit.query("outcome != 'ar_low'")["exclusion_reason"].eq("nepc_before_ar_low").any()
+    _, _, counts = its.run_survival(audit, {"all": None}, n_bootstrap=0)
+    c = counts.set_index("outcome")
+    assert c.loc["ar_low", "excluded_nepc_before_ar_low"] == 2 and c.loc["ar_low", "n"] == 4
+    assert c.loc["ne_pos", "excluded_nepc_before_ar_low"] == 0
+
+
 def test_event_dates_censoring_exclusions_and_union():
     f = followup()
     f.loc[f.DFCI_MRN.eq(3), "LAST_CONTACT_DATE"] = day(110)

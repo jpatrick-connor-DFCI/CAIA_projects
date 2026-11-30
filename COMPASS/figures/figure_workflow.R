@@ -4477,7 +4477,8 @@ FIGURE_GROUPS <- list(
   transfer_survival = list(jobs = "federated", prefix = "05_transfer_survival/"),
   transfer_checklists = list(jobs = "federated", prefix = "06_transfer_checklists/"),
   checklist_augmentation = list(jobs = "checklist_augmentation", prefix = "main/alternative_06/"),
-  ihc_validation = list(jobs = "ihc_validation", prefix = "main/ihc_validation/"))
+  ihc_validation = list(jobs = "ihc_validation", prefix = "main/ihc_validation/"),
+  nepc_tier_specificity = list(jobs = "nepc_tier_specificity", prefix = "supplement/nepc_tier_specificity/"))
 
 run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     prepare_workers = 1L, render_workers = 2L, dpi = 200, pdf = FALSE,
@@ -4488,6 +4489,14 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
   unknown <- setdiff(groups, names(FIGURE_GROUPS))
   if (length(unknown)) stop("Unknown figure group(s): ", paste(unknown, collapse = ", "))
   if (!length(groups)) stop("No figure groups are enabled.")
+  tiers <- NULL
+  if("nepc_tier_specificity" %in% groups) {
+    source(file.path(dirname(pipeline_path),"nepc_tier_specificity.R"),local=TRUE)
+    tiers <- run_nepc_tier_workflow(config,stage,dirname(pipeline_path),
+      prepare_overwrite=prepare_overwrite,render_overwrite=render_overwrite,dpi=dpi)
+    groups <- setdiff(groups,"nepc_tier_specificity")
+    if(!length(groups)) return(invisible(list(tiers=tiers)))
+  }
   # Notebook 11 supplies its own aggregate-only snapshot, independent of notebook 05.
   ihc <- NULL
   if("ihc_validation" %in% groups) {
@@ -4495,7 +4504,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     ihc <- run_ihc_validation_workflow(config,stage,dirname(pipeline_path),
       prepare_overwrite=prepare_overwrite,render_overwrite=render_overwrite,dpi=dpi)
     groups <- setdiff(groups,"ihc_validation")
-    if(!length(groups)) return(invisible(list(ihc=ihc)))
+    if(!length(groups)) return(invisible(list(ihc=ihc,tiers=tiers)))
   }
   # Notebook 07 is independently prepared and has its own aggregate-only receipt.
   # Its dedicated R snapshot needs neither notebook 05 nor unrelated federated inputs.
@@ -4505,10 +4514,10 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     augmentation <- run_checklist_augmentation_workflow(config,stage,dirname(pipeline_path),
       prepare_overwrite=prepare_overwrite,render_overwrite=render_overwrite,dpi=dpi)
     groups <- setdiff(groups,"checklist_augmentation")
-    if(!length(groups)) return(invisible(list(augmentation=augmentation,ihc=ihc)))
+    if(!length(groups)) return(invisible(list(augmentation=augmentation,ihc=ihc,tiers=tiers)))
   }
   # Archiving/flattening sweeps the whole export tree, so only a full run does it.
-  all_groups <- setequal(groups, setdiff(names(FIGURE_GROUPS),c("checklist_augmentation","ihc_validation")))
+  all_groups <- setequal(groups, setdiff(names(FIGURE_GROUPS),c("checklist_augmentation","ihc_validation","nepc_tier_specificity")))
   started <- proc.time()[["elapsed"]]
   for (name in c("data_root", "cache_root", "fig_root"))
     config[[name]] <- figure_absolute_path(config[[name]])
@@ -4665,5 +4674,5 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     if (all_groups && !isTRUE(manuscript_only)) figure_archive_old_exports(config,prepared)
     if (!isTRUE(manuscript_only)) figure_write_catalog(config,prepared)
   }
-  invisible(list(prepared = prepared, rendered = render_results, augmentation=augmentation))
+  invisible(list(prepared = prepared, rendered = render_results, augmentation=augmentation,ihc=ihc,tiers=tiers))
 }

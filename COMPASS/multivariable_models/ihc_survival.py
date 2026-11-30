@@ -110,11 +110,16 @@ def build_survival_frame(scores, specimens, followup, landmarks, *, max_days=il.
             prior_ids = set(qualifying.loc[qualifying["days_from_adt"].le(lm), il.LOCAL_ID_COL])
             pop["prior_event"] = pop[il.ID_COL].isin(prior_ids) if outcome != "ihc_any" else False
             pop["undated_event"] = pop[il.ID_COL].isin(undated_ids)
+            # Same rule as the LR: NEPC-like IHC before (or with) the first AR-low specimen in the window.
+            pop["nepc_before_ar_low"] = (pop[il.ID_COL].isin(il.nepc_before_ar_low_ids(spec, lm, max_days))
+                                         if outcome == "ar_low" else False)
             pop["event_after_censor"] = pop["first_future_event_date"].gt(pop["censor_date"])
             pop["exclusion_reason"] = np.select(
                 [~np.isfinite(pop[il.RISK_COL]), pop["last_contact_date"].isna(),
-                 pop["censor_date"].le(pop["landmark_date"]), pop["prior_event"], pop["undated_event"]],
-                ["missing_score", "missing_followup", "no_followup_after_landmark", "prior_event", "undated_event"],
+                 pop["censor_date"].le(pop["landmark_date"]), pop["prior_event"], pop["undated_event"],
+                 pop["nepc_before_ar_low"]],
+                ["missing_score", "missing_followup", "no_followup_after_landmark", "prior_event", "undated_event",
+                 "nepc_before_ar_low"],
                 default="")
             pop["eligible"] = pop["exclusion_reason"].eq("")
             pop["event"] = (pop["eligible"] & pop["first_future_event_date"].le(pop["censor_date"])).astype(int)
@@ -208,7 +213,8 @@ def run_survival(audit, members, *, horizons_days=HORIZONS_DAYS, min_events=1,
                      "censored": int((~event).sum()),
                      "n_event_after_censor": int(pop["event_after_censor"].sum()),
                      "n_death_censored": int((pop["event"].eq(0) & pop["censor_reason"].eq("death")).sum())}
-            for reason in ("missing_score", "missing_followup", "no_followup_after_landmark", "prior_event", "undated_event"):
+            for reason in ("missing_score", "missing_followup", "no_followup_after_landmark", "prior_event", "undated_event",
+                           "nepc_before_ar_low"):
                 count[f"excluded_{reason}"] = int(candidate["exclusion_reason"].eq(reason).sum())
             counts.append(count)
             c = _concordance(duration, event, score)
