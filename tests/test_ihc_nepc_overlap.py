@@ -36,7 +36,7 @@ def labels():
 
 
 def inputs():
-    # 1 has a prior NE-positive specimen and a future NEPC-like one.
+    # 1 has prior and future NE-positive specimens.
     # 2 has negative then positive samples; 3 has equivocal testing;
     # 4 is unmatched; 5 has undated positive IHC; 6 has no label row.
     specs = [(1, "a", 0, "positive"), (1, "b", 150, "positive"),
@@ -46,9 +46,8 @@ def inputs():
     raw, lng = [], []
     for pid, sid, dt, call in specs:
         raw.append({"MRN_INT": pid, "UNIQUE_SAMPLE_ID": sid, "path_matched": pid != 4,
-                    "NE_any_pos": call == "positive", "NEPC_ihc": sid == "b",
+                    "NE_any_pos": call == "positive",
                     "NE_stained": call is not None, "ARaxis_any_pos": sid == "d",
-                    "ARaxis_any_neg": sid == "b",
                     "ihc_phenotype": "unused", "collection_date": day(dt or 0),
                     **{m: call if m == "Synaptophysin" else None for m in ino.NE_MARKERS}})
         if pid != 4:
@@ -86,7 +85,7 @@ def test_tested_status_and_exact_lr_populations():
     assert p.loc[2, "ihc_state"] == "NE_positive"  # positive overrides earlier negative
     assert p.loc[3, "ihc_state"] == "NE_tested_unresolved"
     assert p.loc[4, "ihc_state"] == "no_observed_IHC"
-    assert p.loc[5, "ne_pos"] and pd.isna(p.loc[5, "first_ne_pos_date"])
+    assert p.loc[5, "ne_pos"]
     assert p.loc[6, "ihc_state"] == "NE_tested_negative"
     assert len(lr.query("landmark_days == 0 and population == 'ihc_any'")) == 7
     assert len(lr.query("landmark_days == 0 and population == 'ne_pos'")) == 6
@@ -97,18 +96,8 @@ def test_tested_status_and_exact_lr_populations():
     assert lr.query("person_id == 1")["tier_group"].eq("t1").all()  # full-record dx
 
 
-def test_coarse_undated_diagnoses_and_timing_boundaries():
-    raw, _, spec, _, anchors, frame = inputs()
+def test_undated_positive_diagnosis_survives():
     labs = labels()
-    labs.loc[0, "nepc_t1_date_precision"] = "month"
-    labs.loc[0, "stated_nepc_dx_date"] = day(180)
-    overall, _ = ino.build_linkage(frame, ino.enrich_specimens(spec, raw), ino.load_labels(labs),
-                                   anchors, {"all": None}, near_days=30)
-    p = overall.set_index("person_id")
-    assert p.loc[1, "nepc_like_vs_t1_timing"] == "diagnosis_date_missing_or_coarse"
-    assert pd.isna(p.loc[1, "nepc_like_vs_t1_days_ihc_minus_dx"])
-    assert p.loc[1, "nepc_like_vs_explicit_dx_timing"] == "IHC_around_dx"  # exactly -30
-    assert p.loc[1, "ihc_any_vs_explicit_dx_timing"] == "IHC_before_dx"
     labs.loc[0, "nepc_t1_date"] = None
     labels_loaded = ino.load_labels(labs)
     assert labels_loaded.loc[0, "nepc_t1"]  # undated positive survives
@@ -120,7 +109,7 @@ def test_validation_and_group_denominators():
     with pytest.raises(ValueError, match="one nonmissing"):
         ino.load_labels(pd.concat([labels(), labels().iloc[:1]]))
     overall, lr = linkage()
-    overlap, groups, timing = ino.summarize(pd.concat([overall, lr], ignore_index=True))
+    overlap, groups = ino.summarize(pd.concat([overall, lr], ignore_index=True))
     assert overlap.groupby(ino.STRATA)["pct_population"].sum().round(6).eq(100).all()
     assert overlap.groupby([*ino.STRATA, "ihc_state"])["pct_within_ihc_state"].sum().round(6).eq(100).all()
     assert overlap.groupby([*ino.STRATA, "tier_group", "dx_status"])["pct_within_tier_dx"].sum().round(6).eq(100).all()
@@ -129,7 +118,7 @@ def test_validation_and_group_denominators():
     assert g.loc["missing_labels", "n"] == 1
     assert g.loc["all_patients", "n"] == 6
     assert g.loc["all_patients", "n_scored"] == 0
-    assert timing.groupby([*ino.STRATA, "comparison"])["n"].sum().max() == 7
+    assert not {"NEPC_like_IHC", "AR_low_IHC"} & set(groups["group"])
 
 
 def test_empty_lr_population_and_cohort_membership():
@@ -137,8 +126,7 @@ def test_empty_lr_population_and_cohort_membership():
     _, lr = ino.build_linkage(frame, ino.enrich_specimens(spec, raw), ino.load_labels(labels()),
                               anchors, {"single": {1}, "empty": {999}})
     assert set(lr["person_id"]) == {1}
-    assert set(lr["population"]) == {"ihc_any", "ar_low"}  # NE prior and AR prior differ
-    assert set(lr.loc[lr["population"].eq("ar_low"), "landmark_days"]) == {0}
+    assert set(lr["population"]) == {"ihc_any"}  # prior NE-positive excludes 1 from ne_pos
 
 
 def test_notebook_runs_with_synthetic_inputs(tmp_path, monkeypatch):
@@ -182,4 +170,5 @@ def test_notebook_runs_with_synthetic_inputs(tmp_path, monkeypatch):
     assert (out / "ihc_nepc_overlap.csv").exists()
     assert len(pd.read_parquet(out / "ihc_nepc_all_oncopanel_patients.parquet")) == 6
     meta = json.loads((out / "ihc_nepc_overlap_meta.json").read_text())
-    assert meta["near_diagnosis_days"] == 30 and len(meta["subtype_sha256"]) == 64
+    assert "near_diagnosis_days" not in meta and len(meta["subtype_sha256"]) == 64
+    assert not (out / "ihc_nepc_timing.csv").exists()

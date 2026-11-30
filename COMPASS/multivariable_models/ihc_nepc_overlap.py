@@ -2,7 +2,7 @@
 
 Diagnosis labels describe the full annotation record, not status at a landmark.
 Only IHC is restricted to the LR window in the landmark tables. Missing reviews
-are never reference negatives, and coarse diagnosis dates are not ordered.
+are never reference negatives.
 """
 from pathlib import Path
 
@@ -70,7 +70,6 @@ def enrich_specimens(specimens, raw):
     out["ne_negative"] = out["ne_tested"] & ~out["ne_pos"] & only_negative
     out["ne_unresolved"] = out["ne_tested"] & ~out["ne_pos"] & ~out["ne_negative"]
     out["ne_ar_positive"] = out["ne_pos"] & out["ARaxis_any_pos"]
-    out["ne_ar_unresolved"] = out["ne_pos"] & ~out["nepc_like"] & ~out["ne_ar_positive"]
     return out
 
 
@@ -98,48 +97,22 @@ def _diagnosis_columns(out):
     return out
 
 
-def _timing(out, ihc_date, flag, dx_date, prefix, near_days):
-    positive = out[flag].eq(True).fillna(False)
-    dated = out[ihc_date].notna() & out[dx_date].notna()
-    exact = out[f"{dx_date}_precision"].eq("day").fillna(False)
-    valid = positive & dated & exact
-    delta = (out[ihc_date] - out[dx_date]).dt.days.where(valid)
-    status = pd.Series("diagnosis_unresolved", index=out.index)
-    status.loc[out["nepc_review_status"].eq("ok") & out[flag].eq(False).fillna(False)] = "no_documented_diagnosis"
-    status.loc[positive] = "diagnosis_date_missing_or_coarse"
-    status.loc[valid & delta.lt(-near_days)] = "IHC_before_dx"
-    status.loc[valid & delta.abs().le(near_days)] = "IHC_around_dx"
-    status.loc[valid & delta.gt(near_days)] = "IHC_after_dx"
-    status.loc[out[ihc_date].isna()] = "no_dated_IHC"
-    out[f"{prefix}_days_ihc_minus_dx"] = delta
-    out[f"{prefix}_timing"] = status
-
-
-def _patient_frame(base, specimens, labels, near_days):
+def _patient_frame(base, specimens, labels):
     out = base.merge(labels, on=il.ID_COL, how="left", validate="many_to_one")
     grouped = specimens.groupby(il.LOCAL_ID_COL)
     out["n_specimens_in_scope"] = out[il.ID_COL].map(grouped.size()).fillna(0).astype(int)
-    flags = ("path_matched", "ihc_any", "ne_tested", "ne_pos", "nepc_like", "ar_low", "ne_negative",
-             "ne_unresolved", "ne_ar_positive", "ne_ar_unresolved")
+    flags = ("path_matched", "ihc_any", "ne_tested", "ne_pos", "ne_negative", "ne_unresolved",
+             "ne_ar_positive")
     for flag in flags:
         out[flag] = out[il.ID_COL].map(grouped[flag].any()).eq(True).fillna(False).astype(bool)
-    for flag in ("ihc_any", "ne_pos", "nepc_like"):
-        first = specimens.loc[specimens[flag]].groupby(il.LOCAL_ID_COL)["specimen_date"].min()
-        out[f"first_{flag}_date"] = pd.to_datetime(out[il.ID_COL].map(first))
     out["ihc_state"] = np.select(
         [out["ne_pos"], out["ne_unresolved"], out["ne_negative"], out["ihc_any"]],
         ["NE_positive", "NE_tested_unresolved", "NE_tested_negative", "IHC_without_NE_testing"],
         default="no_observed_IHC")
-    out = _diagnosis_columns(out)
-    for flag, date, name in (("nepc_t1", "nepc_t1_date", "t1"),
-                             ("has_stated_nepc_dx", "stated_nepc_dx_date", "explicit_dx")):
-        for ihc in ("ihc_any", "ne_pos", "nepc_like"):
-            _timing(out, f"first_{ihc}_date", flag, date, f"{ihc}_vs_{name}", near_days)
-    return out
+    return _diagnosis_columns(out)
 
 
-def build_linkage(frame, specimens, labels, anchors, members, *, max_days=il.MAX_FOLLOWUP_DAYS,
-                  near_days=30):
+def build_linkage(frame, specimens, labels, anchors, members, *, max_days=il.MAX_FOLLOWUP_DAYS):
     """Return overall OncoPanel and exact LR-population patient linkage tables.
 
     Overall includes every patient in the specimen table, including unmatched
@@ -147,12 +120,10 @@ def build_linkage(frame, specimens, labels, anchors, members, *, max_days=il.MAX
     future specimens dated in (ADT + landmark, ADT + max_days]. Diagnosis
     labels remain full-record in both tables. No future tier is a predictor.
     """
-    if near_days < 0:
-        raise ValueError("near_days must be nonnegative")
     if frame.duplicated([il.ID_COL, "landmark_days"]).any():
         raise ValueError("Duplicate patient x landmark rows")
     base = pd.DataFrame({il.ID_COL: specimens[il.LOCAL_ID_COL].drop_duplicates().to_numpy()})
-    overall = _patient_frame(base, specimens, labels, near_days)
+    overall = _patient_frame(base, specimens, labels)
     overall["cohort"] = "all_oncopanel"
     overall["landmark_days"] = -1  # explicit sentinel: no landmark restriction
     overall["population"] = "all_oncopanel"
@@ -167,7 +138,7 @@ def build_linkage(frame, specimens, labels, anchors, members, *, max_days=il.MAX
             future = dated[dated["days_from_adt"].gt(lm) & dated["days_from_adt"].le(max_days)]
             for population in il.OUTCOMES:
                 pop = il.outcome_population(base, population)
-                linked = _patient_frame(pop, future, labels, near_days)
+                linked = _patient_frame(pop, future, labels)
                 linked["cohort"] = cohort
                 linked["population"] = population
                 # Ensure the linkage counts reproduce the existing LR labels.
@@ -179,7 +150,7 @@ def build_linkage(frame, specimens, labels, anchors, members, *, max_days=il.MAX
 
 
 def summarize(linked):
-    """Counts/percentages, clinical contrasts, score distributions, and timing.
+    """Counts/percentages, clinical contrasts, and score distributions.
 
     Overlap rows partition each population. Clinical contrasts overlap and
     should not be summed. Negative diagnosis assertions require complete review.
@@ -191,7 +162,7 @@ def summarize(linked):
     row_keys, col_keys = [*STRATA, "ihc_state"], [*STRATA, "tier_group", "dx_status"]
     overlap["pct_within_ihc_state"] = 100 * overlap["n"] / overlap.groupby(row_keys)["n"].transform("sum")
     overlap["pct_within_tier_dx"] = 100 * overlap["n"] / overlap.groupby(col_keys)["n"].transform("sum")
-    groups, timing = [], []
+    groups = []
     for tags, pop in linked.groupby(STRATA):
         tags = dict(zip(STRATA, tags))
         no_dx = pop["no_definitive_or_explicit_dx"]
@@ -202,10 +173,7 @@ def summarize(linked):
             "any_IHC": pop["ihc_any"],
             "NE_tested": pop["ne_tested"],
             "NE_positive": pop["ne_pos"],
-            "NEPC_like_IHC": pop["nepc_like"],
-            "AR_low_IHC": pop["ar_low"],
             "NE_positive_AR_axis_positive": pop["ne_ar_positive"],
-            "NE_positive_AR_axis_unresolved": pop["ne_ar_unresolved"],
             "IHC_and_definitive_or_explicit_dx": pop["ihc_any"] & pop["definitive_or_explicit_dx"],
             "IHC_without_definitive_or_explicit_dx": pop["ihc_any"] & no_dx,
             "IHC_with_T2_T3_without_dx": pop["ihc_any"] & ne_features & no_dx,
@@ -224,8 +192,4 @@ def summarize(linked):
                            "pct_population": 100 * len(sub) / len(pop), "n_scored": len(score),
                            "score_q25": score.quantile(.25), "score_median": score.median(),
                            "score_q75": score.quantile(.75)})
-        for col in (c for c in pop if c.endswith("_timing")):
-            for category, n in pop[col].value_counts().items():
-                timing.append({**tags, "comparison": col, "timing": category, "n": n,
-                               "population_n": len(pop)})
-    return overlap, pd.DataFrame(groups), pd.DataFrame(timing)
+    return overlap, pd.DataFrame(groups)
