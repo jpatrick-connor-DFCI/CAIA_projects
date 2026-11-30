@@ -48,23 +48,13 @@ def _tables(specs):
     return pd.DataFrame(srows), long
 
 
-def _labels(rows=()):
-    """rows: dicts of primary_subtype_labels columns (DFCI_MRN required); unspecified columns are null."""
-    cols = ["DFCI_MRN", *il.LABEL_REQUIRED]
-    return pd.DataFrame(list(rows), columns=cols)
-
-
-NO_LABELS = il.load_label_events(_labels())
-
-
-def _frame(specs, mrns, landmarks=(90,), labels=NO_LABELS):
+def _frame(specs, mrns, landmarks=(90,)):
     specimen, long = _tables(specs)
     spec = il.load_oncopanel_ihc(specimen, long)
     anchors = pd.Series(ANCHOR, index=pd.Index(mrns, name="DFCI_MRN"))
     scores = pd.DataFrame([{"person_id": m, "landmark_days": lm, "risk_score": float(m)}
                            for lm in landmarks for m in mrns])
-    return il.build_ihc_frame(scores, spec, landmarks, anchors=anchors,
-                              labels=labels).set_index(["landmark_days", "person_id"])
+    return il.build_ihc_frame(scores, spec, landmarks, anchors=anchors).set_index(["landmark_days", "person_id"])
 
 
 # --------------------------------------------------------------------------- #
@@ -77,7 +67,10 @@ def test_load_oncopanel_ihc_flags_and_dates():
     out = il.load_oncopanel_ihc(specimen, long).set_index("UNIQUE_SAMPLE_ID")
     assert out["ihc_any"].to_dict() == {"a": True, "b": True, "c": False, "d": False, "e": True, "f": True, "g": True}
     assert out["ne_pos"].to_dict() == {"a": True, "b": False, "c": False, "d": False, "e": True, "f": False, "g": True}
-    assert "nepc_like" not in out and "ar_low" not in out
+    assert out["nepc_like"].to_dict() == {"a": True, "b": False, "c": False, "d": False, "e": False, "f": False,
+                                          "g": False}
+    # AR-low = AR axis negative and not positive, whatever NE shows: NEPC-like and AR-low-only, not amphicrine.
+    assert out["ar_low"].to_dict() == {"a": True, "b": False, "c": False, "d": False, "e": False, "f": True, "g": False}
     assert out.loc["a", "specimen_date"] == pd.Timestamp(_day(100))      # lesional row, not background
     assert pd.isna(out.loc["c", "specimen_date"]) and pd.isna(out.loc["d", "specimen_date"])
     assert out.loc["d", "collection_date"] == pd.Timestamp(_day(400))
@@ -87,15 +80,12 @@ def test_load_oncopanel_ihc_rejects_bad_inputs():
     specimen, long = _tables([(1, "a", 100, "ne")])
     with pytest.raises(ValueError, match="duplicate"):
         il.load_oncopanel_ihc(pd.concat([specimen, specimen]), long)
-    for col in ("NE_any_pos", "path_matched"):
+    for col in ("NEPC_ihc", "ARaxis_any_pos", "ARaxis_any_neg"):
         with pytest.raises(ValueError, match="lacks columns"):
             il.load_oncopanel_ihc(specimen.drop(columns=col), long)
-    # The AR-axis / NEPC-like columns are no longer needed.
-    il.load_oncopanel_ihc(specimen.drop(columns=["NEPC_ihc", "ARaxis_any_pos", "ARaxis_any_neg"]), long)
-    s, l0 = _tables([(1, "a", 100, "none")])
-    s["NE_any_pos"] = "true"                           # NE-positive without any stain call
+    s = specimen.copy(); s["NEPC_ihc"] = "true"        # NEPC-like but AR axis not negative
     with pytest.raises(ValueError, match="Inconsistent"):
-        il.load_oncopanel_ihc(s, l0)
+        il.load_oncopanel_ihc(s, long)
     bad = long.copy(); bad.loc[bad["target"].eq("lesional"), "specimen_date"] = "not a date"
     with pytest.raises(ValueError, match="Unparseable"):
         il.load_oncopanel_ihc(specimen, bad)
@@ -134,7 +124,7 @@ def test_window_boundaries():
 def test_flags_prior_ne_and_attrition():
     specs = [
         (1, "a", 30, "ne"),           # prior NE-positive
-        (1, "b", 200, "nepc"),        # and a future NE-positive one
+        (1, "b", 200, "nepc"),        # also a future NEPC-like one
         (2, "c", 200, "nepc"),
         (3, "d", 200, "ne"),
         (4, "e", 200, "unmatched"),   # never an event
@@ -145,77 +135,35 @@ def test_flags_prior_ne_and_attrition():
     assert f["prior_ne_pos"].to_dict() == {1: 1, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
     assert f["ihc_future"].to_dict() == {1: 1, 2: 1, 3: 1, 4: 0, 5: 0, 6: 0}
     assert f["ne_pos_future"].to_dict() == {1: 1, 2: 1, 3: 1, 4: 0, 5: 0, 6: 0}
+    assert f["nepc_like_future"].to_dict() == {1: 1, 2: 1, 3: 0, 4: 0, 5: 0, 6: 0}
     assert f["unmatched_specimen_future"].to_dict() == {1: 0, 2: 0, 3: 0, 4: 1, 5: 0, 6: 0}
     assert f["undated_ihc_specimen"].to_dict() == {1: 0, 2: 0, 3: 0, 4: 0, 5: 1, 6: 0}
 
     sub = f.reset_index()
     assert set(il.outcome_population(sub, "ihc_any")["person_id"]) == {1, 2, 3, 4, 5, 6}
     assert set(il.outcome_population(sub, "ne_pos")["person_id"]) == {2, 3, 4, 5, 6}
-    for outcome in il.LABEL_OUTCOMES:   # no labels: everyone kept, no events
-        assert set(il.outcome_population(sub, outcome)["person_id"]) == {1, 2, 3, 4, 5, 6}
-        assert sub[f"{outcome}_future"].sum() == 0
+    assert set(il.outcome_population(sub, "nepc_like")["person_id"]) == {2, 3, 4, 5, 6}
     with pytest.raises(ValueError):
         il.outcome_population(sub, "ne_pos_given_ihc")
 
 
-def test_load_label_events_follows_compiler_rules():
-    rows = [
-        {"DFCI_MRN": "1.0", "nepc_status": "nepc", "nepc_date": _day(200)},
-        {"DFCI_MRN": 2, "nepc_status": "nepc", "nepc_date": "garbage", "stated_nepc_dx_date": _day(300)},
-        {"DFCI_MRN": 3, "nepc_status": "nepc"},                          # undated, no fallback
-        {"DFCI_MRN": 4, "nepc_status": "non_nepc", "nepc_date": _day(10),  # negative: date ignored
-         "is_avpc": False, "avpc_date": _day(50),
-         "is_avpc_adjacent": True, "avpc_adjacent_date": _day(400)},
-        {"DFCI_MRN": 5, "is_avpc": True, "avpc_date": _day(500),
-         "is_avpc_adjacent": True, "avpc_adjacent_date": _day(300)},     # union -> earliest positive arm
-        {"DFCI_MRN": 6, "is_avpc": None, "is_avpc_adjacent": None},      # unread -> not positive
-        {"DFCI_MRN": 7, "is_avpc": "true", "stated_nepc_dx_date": _day(600)},   # AVPC undated -> fallback
+def test_ar_low_flags_and_prior_exclusion():
+    specs = [
+        (1, "a", 30, "arlow"),        # prior AR-low -> out of the ar_low population, still in the NE ones
+        (1, "b", 200, "arlow"),
+        (2, "c", 200, "nepc"),        # NEPC-like is AR-low
+        (3, "d", 200, "amphi"),       # AR axis positive: not AR-low
+        (4, "e", 200, "arlow"),
+        (5, "f", 30, "ne"),           # prior NE+ does not exclude from ar_low
+        (5, "g", 200, "arlow"),
     ]
-    ev = il.load_label_events(_labels(rows)).set_index("DFCI_MRN")
-    assert ev["nepc_llm_positive"].to_dict() == {1: True, 2: True, 3: True, 4: False, 5: False, 6: False, 7: False}
-    assert ev.loc[1, "nepc_llm_date"] == pd.Timestamp(_day(200))
-    assert ev.loc[2, "nepc_llm_date"] == pd.Timestamp(_day(300))
-    assert ev.loc[2, "nepc_llm_date_source"] == "stated_dx_fallback"
-    assert pd.isna(ev.loc[3, "nepc_llm_date"]) and ev.loc[3, "nepc_llm_date_source"] is None
-    assert pd.isna(ev.loc[4, "nepc_llm_date"])
-    assert ev["avpc_positive"].to_dict() == {1: False, 2: False, 3: False, 4: False, 5: True, 6: False, 7: True}
-    assert ev["avpc_or_adjacent_positive"].to_dict() == {1: False, 2: False, 3: False, 4: True, 5: True,
-                                                         6: False, 7: True}
-    assert ev.loc[4, "avpc_or_adjacent_date"] == pd.Timestamp(_day(400))   # negative AVPC arm's date ignored
-    assert ev.loc[5, "avpc_date"] == pd.Timestamp(_day(500))
-    assert ev.loc[5, "avpc_or_adjacent_date"] == pd.Timestamp(_day(300))
-    assert ev.loc[7, "avpc_date"] == pd.Timestamp(_day(600))
-    with pytest.raises(ValueError, match="lack"):
-        il.load_label_events(_labels(rows).drop(columns="is_avpc_adjacent"))
-    with pytest.raises(ValueError, match="one nonmissing"):
-        il.load_label_events(_labels(rows + rows[:1]))
-
-
-def test_label_outcome_flags_window_and_exclusions():
-    rows = [
-        {"DFCI_MRN": 1, "nepc_status": "nepc", "nepc_date": _day(30)},     # prior -> excluded
-        {"DFCI_MRN": 2, "nepc_status": "nepc", "nepc_date": _day(91)},     # first future day
-        {"DFCI_MRN": 3, "nepc_status": "nepc", "nepc_date": _day(3651)},   # beyond the cap -> non-event
-        {"DFCI_MRN": 4, "nepc_status": "nepc"},                            # undated -> excluded
-        {"DFCI_MRN": 5, "is_avpc": True, "avpc_date": _day(3650),          # last future day
-         "is_avpc_adjacent": True, "avpc_adjacent_date": _day(60)},        # but adjacent is prior
-        {"DFCI_MRN": 99, "nepc_status": "nepc", "nepc_date": _day(200)},   # not scored: ignored
-    ]                                                                      # 6: no label row -> non-event
-    labels = il.load_label_events(_labels(rows))
-    f = _frame([(6, "z", 200, "none")], [1, 2, 3, 4, 5, 6], labels=labels).loc[90]
-    assert f["nepc_llm_future"].to_dict() == {1: 0, 2: 1, 3: 0, 4: 0, 5: 0, 6: 0}
-    assert f["prior_nepc_llm"].to_dict() == {1: 1, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
-    assert f["undated_nepc_llm"].to_dict() == {1: 0, 2: 0, 3: 0, 4: 1, 5: 0, 6: 0}
-    assert f["avpc_future"].to_dict() == {1: 0, 2: 0, 3: 0, 4: 0, 5: 1, 6: 0}
-    assert f["avpc_or_adjacent_future"].to_dict() == {i: 0 for i in range(1, 7)}
-    assert f["prior_avpc_or_adjacent"].to_dict() == {1: 0, 2: 0, 3: 0, 4: 0, 5: 1, 6: 0}
+    f = _frame(specs, [1, 2, 3, 4, 5, 6]).loc[90]
+    assert f["prior_ar_low"].to_dict() == {1: 1, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
+    assert f["ar_low_future"].to_dict() == {1: 1, 2: 1, 3: 0, 4: 1, 5: 1, 6: 0}
+    assert f["ne_pos_future"].to_dict() == {1: 0, 2: 1, 3: 1, 4: 0, 5: 0, 6: 0}
     sub = f.reset_index()
-    assert set(il.outcome_population(sub, "nepc_llm")["person_id"]) == {2, 3, 5, 6}
-    assert set(il.outcome_population(sub, "avpc")["person_id"]) == {1, 2, 3, 4, 5, 6}
-    assert set(il.outcome_population(sub, "avpc_or_adjacent")["person_id"]) == {1, 2, 3, 4, 6}
-    counts = il._counts(sub, {}, None)
-    assert counts["n_nepc_llm"] == 4 and counts["events_nepc_llm"] == 1
-    assert counts["n_prior_nepc_llm"] == 1 and counts["n_undated_nepc_llm"] == 1
+    assert set(il.outcome_population(sub, "ar_low")["person_id"]) == {2, 3, 4, 5, 6}
+    assert set(il.outcome_population(sub, "ne_pos")["person_id"]) == {1, 2, 3, 4, 6}
 
 
 def test_landmark_changes_prior_vs_future():
@@ -236,7 +184,7 @@ def test_missing_anchor_fails_even_without_specimens(missing_patient):
     scores = pd.DataFrame({"person_id": [1, 2], "landmark_days": 0, "risk_score": [0.1, 0.2]})
     anchors = pd.Series({1: ANCHOR})
     with pytest.raises(ValueError, match="lack an ADT anchor"):
-        il.build_ihc_frame(scores, spec, (0,), anchors=anchors, labels=NO_LABELS)
+        il.build_ihc_frame(scores, spec, (0,), anchors=anchors)
 
 
 # --------------------------------------------------------------------------- #
@@ -247,18 +195,16 @@ def _synthetic(n=600, seed=3):
     risk = rng.normal(size=n)
     ihc = rng.binomial(1, 1 / (1 + np.exp(-(-0.5 + 1.0 * risk))))
     ne = ihc * rng.binomial(1, 1 / (1 + np.exp(-(-0.5 + 1.0 * risk))))
+    nepc = ne * rng.binomial(1, 1 / (1 + np.exp(-(0.0 + 1.0 * risk))))
     prior = (rng.random(n) < 0.03).astype(int)
-    frame = pd.DataFrame({
+    ar_low = np.maximum(nepc, ihc * rng.binomial(1, 1 / (1 + np.exp(-(-1.0 + 1.0 * risk)))))
+    prior_ar = (rng.random(n) < 0.05).astype(int)
+    return pd.DataFrame({
         "person_id": np.arange(n), "landmark_days": 0, "risk_score": risk * 3 + 10,
-        "ihc_future": ihc, "ne_pos_future": ne * (1 - prior), "prior_ne_pos": prior,
+        "ihc_future": ihc, "ne_pos_future": ne * (1 - prior), "nepc_like_future": nepc * (1 - prior),
+        "prior_ne_pos": prior, "ar_low_future": ar_low * (1 - prior_ar), "prior_ar_low": prior_ar,
         "unmatched_specimen_future": 0, "undated_ihc_specimen": 0,
     })
-    for o in il.LABEL_OUTCOMES:
-        event = rng.binomial(1, 1 / (1 + np.exp(-(-1.0 + 1.0 * risk))))
-        prior_o, undated_o = (rng.random(n) < 0.03).astype(int), (rng.random(n) < 0.02).astype(int)
-        frame[f"{o}_future"] = event * (1 - prior_o) * (1 - undated_o)
-        frame[f"prior_{o}"], frame[f"undated_{o}"] = prior_o, undated_o
-    return frame
 
 
 def test_run_ihc_lr_recovers_signal_and_counts():
@@ -272,25 +218,24 @@ def test_run_ihc_lr_recovers_signal_and_counts():
     assert (coefs["term"] == "RISK_Z").all() and (coefs["odds_ratio"] > 1).all()
     c = counts.iloc[0]
     assert c["n_at_risk"] == len(frame) - 1
-    assert c["n_ne_pos"] == c["n_at_risk"] - c["n_prior_ne_pos"]
-    assert c["events_ne_pos"] <= c["n_ihc_future"]
-    sub = frame[frame["risk_score"].notna()]
-    for o in il.LABEL_OUTCOMES:
-        excluded = (sub[f"prior_{o}"].eq(1) | sub[f"undated_{o}"].eq(1)).sum()
-        assert c[f"n_{o}"] == c["n_at_risk"] - excluded
-        assert c[f"events_{o}"] == c[f"n_{o}_future"]
-        row = models.set_index("outcome").loc[o]
-        assert row["n"] == c[f"n_{o}"] and row["events"] == c[f"events_{o}"]
+    assert c["n_ne_pos"] == c["n_nepc_like"] == c["n_at_risk"] - c["n_prior_ne_pos"]
+    assert c["events_nepc_like"] <= c["events_ne_pos"] <= c["n_ihc_future"]
+    row = models.set_index("outcome").loc["nepc_like"]
+    assert row["n"] == c["n_nepc_like"] and row["events"] == c["events_nepc_like"]
+    assert c["n_ar_low"] == c["n_at_risk"] - c["n_prior_ar_low"]
+    assert c["events_ar_low"] == c["n_ar_low_future"]
+    row = models.set_index("outcome").loc["ar_low"]
+    assert row["n"] == c["n_ar_low"] and row["events"] == c["events_ar_low"]
 
 
 def test_few_events_gives_count_only_row():
     frame = _synthetic(n=100)
-    frame["nepc_llm_future"] = 0
-    frame.loc[:2, "nepc_llm_future"] = 1
-    frame[["prior_nepc_llm", "undated_nepc_llm"]] = 0
-    frame["avpc_future"] = 0
+    frame["nepc_like_future"] = 0
+    frame.loc[:2, "nepc_like_future"] = 1
+    frame["prior_ne_pos"] = 0
+    frame["ar_low_future"] = 0
     models, coefs, _ = il.run_ihc_lr(frame, {"all": None}, (0,), n_bootstrap=0)
-    for outcome in ("nepc_llm", "avpc"):
+    for outcome in ("nepc_like", "ar_low"):
         row = models.set_index("outcome").loc[outcome]
         assert "fewer than 5" in row["note"] and pd.isna(row["auc"])
         assert outcome not in set(coefs["outcome"])

@@ -51,11 +51,11 @@ and `PROFILE_DATA/parquet/` (`CDM_SPEC_CON_ids`, `IDM_CARG_DIAGNOSIS`). Override
 `ihc_extraction/results/`. The LR outcomes come from matched specimens only, dated by the earliest lesional
 `specimen_date`:
 - `ihc_any`: >=1 lesional row in the long CSV, so Ki-67-only workups count;
-- `ne_pos`: `NE_any_pos`. A prior NE-positive specimen excludes the patient from this fit.
-
-The notebook also fits three LLM-label outcomes from `primary_subtype_labels.parquet` (not from this code):
-`nepc_llm` (broad `nepc_status == "nepc"`), `avpc` (`is_avpc`) and `avpc_or_adjacent` (`is_avpc | is_avpc_adjacent`),
-on the same future window and with the cohort compiler's date rules (`ihc_lr.load_label_events`).
+- `ne_pos`: `NE_any_pos`;
+- `nepc_like`: `NEPC_ihc`;
+- `ar_low`: `ARaxis_any_neg & ~ARaxis_any_pos`, i.e. >=1 AR-axis marker negative and none positive, whatever the NE
+  stains show. A prior AR-low specimen excludes the patient from this fit, as a prior NE-positive one does from the
+  two NE fits.
 
 By default (`ONCOPANEL_ONLY = True`) the LR analyses only scored patients in the prostate OncoPanel cohort, i.e. the
 `MRN_INT`s of `oncopanel_prostate_specimen_ihc.csv`, matched to a report or not.

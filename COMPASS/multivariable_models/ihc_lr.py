@@ -1,31 +1,25 @@
-"""Logistic regression of future prostate OncoPanel IHC and LLM NEPC / AVPC labels on the federated risk score.
+"""Logistic regression of future prostate OncoPanel IHC (and NE / NEPC-like IHC) on the federated risk score.
 
 Backs ``notebooks/text_interpretability/post_landmark/11_LR_for_IHC.ipynb``. For each ADT landmark, the frozen
 federated (no-DFCI) platinum-trained XGBoost score from notebook 04 (``endpoint == "nepc"`` rows: patients
 with NEPC or censoring at/before the landmark are not at risk) is the only predictor, z-scored within each
-fit, in five unpenalized LRs:
+fit, in four unpenalized LRs:
 
-* ``ihc_any``          -- a future sequenced specimen whose matched pathology report has >=1 lesional stain
-                          call; all at-risk patients.
-* ``ne_pos``           -- a future sequenced specimen that is NE-positive (``NE_any_pos``: synaptophysin,
-                          chromogranin, INSM1 or CD56 positive); at-risk patients without a prior NE-positive one.
-* ``nepc_llm``         -- a future positive LLM NEPC label (``nepc_status == "nepc"``, the broad label,
-                          dated by ``nepc_date``).
-* ``avpc``             -- a future LLM AVPC label (``is_avpc``, dated by ``avpc_date``).
-* ``avpc_or_adjacent`` -- a future LLM AVPC or AVPC-adjacent label (``is_avpc | is_avpc_adjacent``, dated by
-                          the earliest dated positive component).
-
-The three label outcomes come from ``primary_subtype_labels.parquet`` (``load_label_events``) with the
-cohort compiler's rules (``compile_COMPASS_cohort_data.load_subtype_labels``): a positive whose own date is
-missing or unparseable is dated by ``stated_nepc_dx_date``; a positive still undated is excluded from that
-outcome (never counted as a non-event); a patient missing from the file or with a null label is a non-event.
-A positive dated at or before ADT + landmark excludes the patient from that outcome.
+* ``ihc_any``   -- a future sequenced specimen whose matched pathology report has >=1 lesional stain call;
+                   all at-risk patients.
+* ``ne_pos``    -- a future sequenced specimen that is NE-positive (``NE_any_pos``: synaptophysin,
+                   chromogranin, INSM1 or CD56 positive); at-risk patients without a prior NE-positive one.
+* ``nepc_like`` -- a future sequenced specimen that is NEPC-like (``NEPC_ihc``: NE-positive, AR axis
+                   negative, no AR-axis marker positive); same population as ``ne_pos``.
+* ``ar_low``    -- a future sequenced specimen that is AR-axis low (``ARaxis_any_neg & ~ARaxis_any_pos``:
+                   >=1 of AR, PSA, NKX3.1, PSAP, PSMA, prostein negative and none positive), whatever the NE
+                   stains show; at-risk patients without a prior AR-low specimen.
 
 **IHC source.** The prostate_ihc extraction (``COMPASS/prostate_ihc``), step 2:
 ``oncopanel_prostate_specimen_ihc.csv`` (one row per OncoPanel prostate specimen) and
 ``oncopanel_prostate_ihc_long.csv`` (stain mentions on the matched reports). Only specimens matched to a
 pathology report (``path_matched``) can be events; unmatched ones are counted for attrition only. No LLM
-findings are used for the IHC outcomes. The CSV flags are used as written (a discordant marker counts as neither positive nor
+findings are used. The CSV flags are used as written (a discordant marker counts as neither positive nor
 negative, as in the original scripts).
 
 **Population.** Notebook 11 restricts the scored patients to the prostate OncoPanel cohort of the step-2
@@ -35,7 +29,8 @@ output (``load_oncopanel_patients``: every ``MRN_INT`` in the specimen CSV, matc
 ``specimen_date`` in the long table for that ``UNIQUE_SAMPLE_ID``. "Future" = ADT + landmark < date <=
 ADT + MAX_FOLLOWUP_DAYS (the models' 10-year cap); the label is "ever during that window", not
 fixed-horizon. Prior IHC excludes no one; a prior NE-positive specimen (at or before ADT + landmark)
-excludes the patient from ``ne_pos``. Label outcomes use the same window on the label date.
+excludes the patient from both NE outcomes (NEPC-like is a subset of NE-positive); a prior AR-low
+specimen excludes the patient from ``ar_low``.
 
 AUC is from out-of-fold predictions (stratified K-fold) with a patient bootstrap 95% CI, plus the AUC of
 the untransformed score (``auc_raw_score``, preferred). Odds ratios (per SD), Wald CIs and LRT p-values
@@ -63,28 +58,21 @@ IHC_SOURCE_VERSION = "prostate-ihc-oncopanel-original-csv"  # pre-existing step-
 MARKER_COLUMNS = ['AR', 'PSA', 'NKX3.1', 'PSAP', 'PSMA', 'Prostein/P501S', 'ERG', 'Synaptophysin', 'Chromogranin',
                   'INSM1', 'CD56', 'ASCL1', 'NEUROD1', 'DLL3', 'SSTR2', 'TTF-1', 'YAP1', 'SOX2', 'RB1', 'p53', 'PTEN',
                   'p63', 'HMWCK (34bE12)', 'CK5/6', 'PIN4 cocktail', 'AMACR', 'GATA3', 'CK7', 'CK20']
-SPECIMEN_REQUIRED = [SOURCE_ID_COL, SPECIMEN_ID_COL, "path_matched", "NE_any_pos", "collection_date"]
+SPECIMEN_REQUIRED = [SOURCE_ID_COL, SPECIMEN_ID_COL, "path_matched", "NE_any_pos", "NEPC_ihc",
+                     "ARaxis_any_pos", "ARaxis_any_neg", "collection_date"]
 LONG_REQUIRED = [SPECIMEN_ID_COL, "specimen_date", "target"]
 
-# Specimen (IHC) outcomes and LLM-label outcomes. Outcome -> event column; the population is set by
-# outcome_population().
-SPECIMEN_OUTCOMES = {"ihc_any": "ihc_future", "ne_pos": "ne_pos_future"}
-# Label outcome -> components (flag column, date column). ``nepc_status`` is a string label ("nepc" =
-# positive); the others are booleans. A union is dated at its earliest dated positive component.
-LABEL_OUTCOMES = {
-    "nepc_llm": (("nepc_status", "nepc_date"),),
-    "avpc": (("is_avpc", "avpc_date"),),
-    "avpc_or_adjacent": (("is_avpc", "avpc_date"), ("is_avpc_adjacent", "avpc_adjacent_date")),
+# Outcome -> event column; the population is set by outcome_population().
+OUTCOMES = {
+    "ihc_any": "ihc_future",
+    "ne_pos": "ne_pos_future",
+    "nepc_like": "nepc_like_future",
+    "ar_low": "ar_low_future",
 }
-LABEL_FALLBACK_DATE = "stated_nepc_dx_date"   # the only stated-diagnosis date upstream (both arms)
-LABEL_REQUIRED = sorted({LABEL_FALLBACK_DATE, *(c for comps in LABEL_OUTCOMES.values() for comp in comps
-                                                for c in comp)})
-OUTCOMES = {**SPECIMEN_OUTCOMES, **{o: f"{o}_future" for o in LABEL_OUTCOMES}}
-# Outcome -> flags whose patients are excluded from that outcome's population: a prior event, and for label
-# outcomes a positive with no usable date.
-EXCLUSIONS = {"ihc_any": (), "ne_pos": ("prior_ne_pos",),
-              **{o: (f"prior_{o}", f"undated_{o}") for o in LABEL_OUTCOMES}}
-EXCLUDED_OUTCOMES = tuple(o for o, f in EXCLUSIONS.items() if f)
+NE_OUTCOMES = ("ne_pos", "nepc_like")
+# Outcome -> prior flag whose patients are excluded from that outcome's population.
+PRIOR_EXCLUSION = {"ihc_any": None, "ne_pos": "prior_ne_pos", "nepc_like": "prior_ne_pos", "ar_low": "prior_ar_low"}
+EXCLUDED_OUTCOMES = tuple(o for o, f in PRIOR_EXCLUSION.items() if f)
 
 MODEL_COLUMNS = [
     "cohort", "landmark_days", "outcome", "n", "events", "lrt_stat", "lrt_df", "p_lrt",
@@ -97,14 +85,14 @@ COEF_COLUMNS = [
 ]
 COUNT_COLUMNS = [
     "cohort", "landmark_days", "n_cohort_list", "n_at_risk",
-    "n_ihc_future", "n_ne_pos_future", "n_prior_ne_pos", "n_ne_pos", "events_ne_pos",
-    *(c for o in LABEL_OUTCOMES for c in (f"n_{o}_future", f"n_prior_{o}", f"n_undated_{o}",
-                                          f"n_{o}", f"events_{o}")),
+    "n_ihc_future", "n_ne_pos_future", "n_nepc_like_future", "n_prior_ne_pos",
+    "n_ne_pos", "events_ne_pos", "n_nepc_like", "events_nepc_like",
+    "n_ar_low_future", "n_prior_ar_low", "n_ar_low", "events_ar_low",
     "n_unmatched_specimen_future", "n_undated_ihc_specimen",
 ]
 AUDIT_COLUMNS = [
     LOCAL_ID_COL, SPECIMEN_ID_COL, "specimen_date", "days_from_adt", "collection_date",
-    "path_matched", "ihc_any", "ne_pos", "ihc_phenotype",
+    "path_matched", "ihc_any", "ne_pos", "nepc_like", "ar_low", "ihc_phenotype",
 ]
 # Per-patient OOF predictions; ``event`` is that outcome's label (OUTCOMES[outcome]).
 PREDICTION_COLUMNS = ["cohort", "landmark_days", "outcome", *nsl.PREDICTION_KEY_COLUMNS]
@@ -143,8 +131,8 @@ def load_oncopanel_ihc(specimen, long) -> pd.DataFrame:
     """One row per OncoPanel prostate specimen with the outcome flags and its pathology date.
 
     ``specimen`` / ``long`` are the two step-2 CSVs (paths or frames). Returns ``DFCI_MRN,
-    UNIQUE_SAMPLE_ID, path_matched, specimen_date, collection_date, ihc_any, ne_pos,
-    ihc_phenotype``. Flags are False for unmatched specimens.
+    UNIQUE_SAMPLE_ID, path_matched, specimen_date, collection_date, ihc_any, ne_pos, nepc_like,
+    ar_low, ihc_phenotype``. Flags are False for unmatched specimens.
     """
     spec = _read(specimen, "OncoPanel specimen IHC table")
     lng = _read(long, "OncoPanel IHC long table")
@@ -165,6 +153,10 @@ def load_oncopanel_ihc(specimen, long) -> pd.DataFrame:
     les = lng[lng["target"].astype(str).eq("lesional")].copy()
     out["ihc_any"] = out["path_matched"] & out[SPECIMEN_ID_COL].isin(les[SPECIMEN_ID_COL].astype(str))
     out["ne_pos"] = out["path_matched"] & _as_bool(spec["NE_any_pos"], "NE_any_pos").to_numpy()
+    out["nepc_like"] = out["path_matched"] & _as_bool(spec["NEPC_ihc"], "NEPC_ihc").to_numpy()
+    ar_pos = _as_bool(spec["ARaxis_any_pos"], "ARaxis_any_pos").to_numpy()
+    ar_neg = _as_bool(spec["ARaxis_any_neg"], "ARaxis_any_neg").to_numpy()
+    out["ar_low"] = out["path_matched"] & ar_neg & ~ar_pos
     out["ihc_phenotype"] = spec["ihc_phenotype"].to_numpy() if "ihc_phenotype" in spec.columns else None
     out["collection_date"] = _dates(spec["collection_date"], "collection_date")
 
@@ -172,8 +164,10 @@ def load_oncopanel_ihc(specimen, long) -> pd.DataFrame:
     first = les.groupby(les[SPECIMEN_ID_COL].astype(str))["specimen_date"].min()
     out["specimen_date"] = out[SPECIMEN_ID_COL].map(first)
     out.loc[~out["path_matched"], "specimen_date"] = pd.NaT
-    if (out["ne_pos"] & ~out["ihc_any"]).any():
-        raise ValueError("Inconsistent flags: NE-positive without a stain call.")
+    if ((out["ne_pos"] | out["ar_low"]) & ~out["ihc_any"]).any() or (out["nepc_like"] & ~out["ne_pos"]).any() \
+            or (out["nepc_like"] & ~out["ar_low"]).any():
+        raise ValueError("Inconsistent flags: NE-positive / AR-low without a stain call, or NEPC-like without "
+                         "NE-positive and AR-low.")
     return out
 
 
@@ -203,49 +197,6 @@ def load_oncopanel_patients(path=None) -> set[int]:
     if mrn.empty:
         raise ValueError(f"No patients in {path}.")
     return set(mrn)
-
-
-def load_label_events(source) -> pd.DataFrame:
-    """Per-patient LLM label events: ``DFCI_MRN`` plus ``{outcome}_positive`` / ``{outcome}_date``.
-
-    ``source`` is ``primary_subtype_labels.parquet`` (path) or that table as a frame. Follows the cohort
-    compiler: a null flag counts as not positive; a union is dated at its earliest dated positive component;
-    a positive whose date is missing or unparseable falls back to ``stated_nepc_dx_date``; a positive still
-    undated keeps ``positive`` with a null date (``build_ihc_frame`` excludes it from that outcome).
-    ``{outcome}_date_source`` is ``"label"``, ``"stated_dx_fallback"`` or null.
-    """
-    labels = source.copy() if isinstance(source, pd.DataFrame) else pd.read_parquet(Path(source))
-    missing = [c for c in [LOCAL_ID_COL, *LABEL_REQUIRED] if c not in labels.columns]
-    if missing:
-        raise ValueError(f"Subtype labels lack {missing}; expected the primary_subtype_labels.parquet schema.")
-    # Exact-integer MRNs, as upstream; never round-trip through floats.
-    ids = labels[LOCAL_ID_COL].astype("string").str.strip().str.replace(r"\.0$", "", regex=True)
-    ids = pd.to_numeric(ids, errors="coerce").astype("Int64")
-    if ids.isna().any() or ids.duplicated().any():
-        raise ValueError("Subtype labels require one nonmissing DFCI_MRN per patient.")
-
-    def flag(col):
-        if col == "nepc_status":
-            return labels[col].astype("string").str.strip().eq("nepc").fillna(False).astype(bool)
-        return _as_bool(labels[col], col)          # null (unread) -> not positive
-
-    def date(col):   # permissive, like the compiler: unparseable -> missing (then the fallback)
-        raw = labels[col].astype("string").str.slice(0, 10)
-        return pd.to_datetime(raw, errors="coerce", format="%Y-%m-%d")
-
-    fallback = date(LABEL_FALLBACK_DATE)
-    out = pd.DataFrame({LOCAL_ID_COL: ids.astype(int).to_numpy()})
-    for outcome, components in LABEL_OUTCOMES.items():
-        positive = [flag(f) for f, _ in components]
-        dated = pd.concat([date(d).where(p) for p, (_, d) in zip(positive, components)], axis=1).min(axis=1)
-        any_pos = pd.concat(positive, axis=1).any(axis=1)
-        fill = any_pos & dated.isna() & fallback.notna()
-        out[f"{outcome}_positive"] = any_pos.to_numpy()
-        out[f"{outcome}_date"] = dated.where(~fill, fallback).to_numpy()
-        out[f"{outcome}_date_source"] = np.select(
-            [fill.to_numpy(), (any_pos & dated.notna()).to_numpy()], ["stated_dx_fallback", "label"],
-            default=None)
-    return out
 
 
 def load_anchor_dates(path) -> pd.Series:
@@ -289,26 +240,18 @@ def add_days_from_adt(specimens: pd.DataFrame, anchors: pd.Series) -> pd.DataFra
 
 
 def build_ihc_frame(scores: pd.DataFrame, specimens: pd.DataFrame, landmarks, *,
-                    anchors: pd.Series, labels: pd.DataFrame,
-                    max_days: int = MAX_FOLLOWUP_DAYS) -> pd.DataFrame:
-    """One row per scored patient x landmark with the IHC and LLM-label outcome flags.
+                    anchors: pd.Series, max_days: int = MAX_FOLLOWUP_DAYS) -> pd.DataFrame:
+    """One row per scored patient x landmark with the IHC outcome flags.
 
-    Specimen flags: ``ihc_future``, ``ne_pos_future`` (matched specimen dated in (ADT + landmark,
-    ADT + max_days]), ``prior_ne_pos`` (NE-positive specimen dated at or before ADT + landmark), plus
-    attrition: ``unmatched_specimen_future`` (an unmatched sequenced specimen collected in the window)
-    and ``undated_ihc_specimen`` (a stained specimen with no pathology date, never counted).
-
-    Label flags (``labels`` from ``load_label_events``), per label outcome ``o``: ``{o}_future`` (positive,
-    dated in the same window), ``prior_{o}`` (positive, dated at or before ADT + landmark) and
-    ``undated_{o}`` (positive with no usable date). Patients absent from ``labels`` are non-events.
+    Flags: ``ihc_future``, ``ne_pos_future``, ``nepc_like_future``, ``ar_low_future`` (matched
+    specimen dated in (ADT + landmark, ADT + max_days]), ``prior_ne_pos`` / ``prior_ar_low``
+    (NE-positive / AR-low specimen dated at or before ADT + landmark), plus attrition: ``unmatched_specimen_future`` (an unmatched sequenced
+    specimen collected in the window) and ``undated_ihc_specimen`` (a stained specimen with no
+    pathology date, never counted).
     """
     validate_anchor_coverage(scores, anchors)
     s = add_days_from_adt(specimens, anchors)
     undated = set(s.loc[s["ihc_any"] & s["days_from_adt"].isna(), LOCAL_ID_COL].astype(int))
-    lab = labels.copy()
-    if lab[LOCAL_ID_COL].duplicated().any():
-        raise ValueError("Label events must have one row per patient.")
-    anchor = lab[LOCAL_ID_COL].map(anchors)
     rows = []
     for lm in landmarks:
         lm = int(lm)
@@ -325,16 +268,13 @@ def build_ihc_frame(scores: pd.DataFrame, specimens: pd.DataFrame, landmarks, *,
         flags = {
             "ihc_future": ids(fut[fut["ihc_any"]]),
             "ne_pos_future": ids(fut[fut["ne_pos"]]),
+            "nepc_like_future": ids(fut[fut["nepc_like"]]),
+            "ar_low_future": ids(fut[fut["ar_low"]]),
             "prior_ne_pos": ids(prior[prior["ne_pos"]]),
+            "prior_ar_low": ids(prior[prior["ar_low"]]),
             "unmatched_specimen_future": ids(unmatched),
             "undated_ihc_specimen": undated,
         }
-        for o in LABEL_OUTCOMES:
-            pos = lab[f"{o}_positive"].astype(bool)
-            days = (pd.to_datetime(lab[f"{o}_date"]) - anchor).dt.days
-            flags[f"{o}_future"] = ids(lab[pos & (days > lm) & (days <= max_days)])
-            flags[f"prior_{o}"] = ids(lab[pos & (days <= lm)])
-            flags[f"undated_{o}"] = ids(lab[pos & lab[f"{o}_date"].isna()])
         for name, members in flags.items():
             sc[name] = sc[ID_COL].isin(members).astype(int)
         rows.append(sc)
@@ -345,11 +285,10 @@ def build_ihc_frame(scores: pd.DataFrame, specimens: pd.DataFrame, landmarks, *,
 # LR driver
 # --------------------------------------------------------------------------- #
 def outcome_population(sub: pd.DataFrame, outcome: str) -> pd.DataFrame:
-    if outcome not in EXCLUSIONS:
+    if outcome not in PRIOR_EXCLUSION:
         raise ValueError(f"Unknown outcome {outcome!r}")
-    for flag in EXCLUSIONS[outcome]:
-        sub = sub[sub[flag].eq(0)]
-    return sub
+    flag = PRIOR_EXCLUSION[outcome]
+    return sub if flag is None else sub[sub[flag].eq(0)]
 
 
 def _fit_outcome(pop, outcome, tags, *, min_events, n_folds, n_bootstrap, seed):
@@ -388,9 +327,8 @@ def _counts(sub: pd.DataFrame, tags: dict, n_list) -> dict:
     s = lambda col: int(sub[col].sum())  # noqa: E731
     out = {**tags, "n_cohort_list": n_list, "n_at_risk": len(sub),
            "n_ihc_future": s("ihc_future"), "n_ne_pos_future": s("ne_pos_future"),
-           "n_prior_ne_pos": s("prior_ne_pos"),
-           **{k: s(k[2:]) for o in LABEL_OUTCOMES
-              for k in (f"n_{o}_future", f"n_prior_{o}", f"n_undated_{o}")},
+           "n_nepc_like_future": s("nepc_like_future"), "n_prior_ne_pos": s("prior_ne_pos"),
+           "n_ar_low_future": s("ar_low_future"), "n_prior_ar_low": s("prior_ar_low"),
            "n_unmatched_specimen_future": s("unmatched_specimen_future"),
            "n_undated_ihc_specimen": s("undated_ihc_specimen")}
     for outcome in EXCLUDED_OUTCOMES:
