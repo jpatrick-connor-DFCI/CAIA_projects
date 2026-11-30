@@ -119,7 +119,7 @@ def _patient_frame(base, specimens, labels, near_days):
     out = base.merge(labels, on=il.ID_COL, how="left", validate="many_to_one")
     grouped = specimens.groupby(il.LOCAL_ID_COL)
     out["n_specimens_in_scope"] = out[il.ID_COL].map(grouped.size()).fillna(0).astype(int)
-    flags = ("path_matched", "ihc_any", "ne_tested", "ne_pos", "nepc_like", "ne_negative",
+    flags = ("path_matched", "ihc_any", "ne_tested", "ne_pos", "nepc_like", "ar_low", "ne_negative",
              "ne_unresolved", "ne_ar_positive", "ne_ar_unresolved")
     for flag in flags:
         out[flag] = out[il.ID_COL].map(grouped[flag].any()).eq(True).fillna(False).astype(bool)
@@ -165,14 +165,13 @@ def build_linkage(frame, specimens, labels, anchors, members, *, max_days=il.MAX
             if ids is not None:
                 base = base[base[il.ID_COL].isin(ids)]
             future = dated[dated["days_from_adt"].gt(lm) & dated["days_from_adt"].le(max_days)]
-            for population in ("ihc_any", "ne_pos", "nepc_like"):
+            for population in il.OUTCOMES:
                 pop = il.outcome_population(base, population)
                 linked = _patient_frame(pop, future, labels, near_days)
                 linked["cohort"] = cohort
                 linked["population"] = population
                 # Ensure the linkage counts reproduce the existing LR labels.
-                for flag, col in (("ihc_any", "ihc_future"), ("ne_pos", "ne_pos_future"),
-                                  ("nepc_like", "nepc_like_future")):
+                for flag, col in il.OUTCOMES.items():
                     if not linked[flag].eq(linked[col].astype(bool)).all():
                         raise ValueError(f"Overlap {flag} disagrees with LR frame at landmark {lm}")
                 rows.append(linked)
@@ -204,6 +203,7 @@ def summarize(linked):
             "NE_tested": pop["ne_tested"],
             "NE_positive": pop["ne_pos"],
             "NEPC_like_IHC": pop["nepc_like"],
+            "AR_low_IHC": pop["ar_low"],
             "NE_positive_AR_axis_positive": pop["ne_ar_positive"],
             "NE_positive_AR_axis_unresolved": pop["ne_ar_unresolved"],
             "IHC_and_definitive_or_explicit_dx": pop["ihc_any"] & pop["definitive_or_explicit_dx"],

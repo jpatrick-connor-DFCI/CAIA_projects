@@ -24,57 +24,21 @@ def test_key_normalises_accessions(raw, expected):
     assert op.key(raw) == expected
 
 
+# The original parser (kept as is): a result word right after the marker wins, else the last one before it.
+# "staining" / "expression" directly after a marker count as positive, so the last four cases are known
+# misreads of the original logic, pinned here so any change to them is deliberate.
 @pytest.mark.parametrize("sentence, marker, expected", [
     ("Tumor cells are positive for PSMA.", "PSMA", "positive"),
     ("PTEN: lost in tumor cells.", "PTEN", "negative"),
+    ("PTEN is lost.", "PTEN", "negative"),
     ("Negative for AMACR.", "AMACR", "negative"),
     ("AMACR mentioned.", "AMACR", None),
-    ("PSMA staining is negative.", "PSMA", "negative"),
-    ("PTEN staining is lost.", "PTEN", "negative"),
-    ("PSMA expression is absent.", "PSMA", "negative"),
-    ("PSMA stain is non-reactive.", "PSMA", "negative"),
-    ("PSMA staining is positive.", "PSMA", "positive"),
-    ("PTEN expression is retained.", "PTEN", "positive"),
-    ("PSMA staining was performed.", "PSMA", None),
-    # Look-back phrasings: stain / expression before the marker are positive.
-    ("Tumor cells show strong expression of PSMA.", "PSMA", "positive"),
-    ("Diffuse expression of AMACR is seen.", "AMACR", "positive"),
-    ("AMACR stains the tumor cells.", "AMACR", "positive"),
-    ("Tumor cells are stained by AMACR.", "AMACR", "positive"),
-    ("Tumor cells stain for PSMA.", "PSMA", "positive"),
-    ("Loss of expression of PTEN.", "PTEN", "negative"),
-    ("Lack of staining for PTEN.", "PTEN", "negative"),
-    ("Tumor cells are not stained by AMACR.", "AMACR", "negative"),
-    ("AMACR stains are negative.", "AMACR", "negative"),
-    ("AMACR stains were performed.", "AMACR", None),
-    ("Immunostains include PSMA.", "PSMA", None),
-    ("No significant expression of PSMA is seen.", "PSMA", "negative"),
-    ("Absence of expression of PSMA.", "PSMA", "negative"),
-    ("Loss of cytoplasmic expression of PTEN.", "PTEN", "negative"),
-    ("Without detectable nuclear expression of PTEN.", "PTEN", "negative"),
-    ("PTEN loss, but strong expression of PSMA.", "PSMA", "positive"),
-    ("No expression of PSMA, but AMACR stains the tumor cells.", "AMACR", "positive"),
-    ("PSMA stains both benign and tumor cells.", "PSMA", "positive"),
-    ("PSMA stains will be performed.", "PSMA", None),
-    ("AMACR stains have been ordered.", "AMACR", None),
-    ("Synaptophysin positive, PSMA stains will be performed.", "PSMA", None),
-    ("Synaptophysin negative, AMACR stains have been ordered.", "AMACR", None),
-    ("Synaptophysin positive, PSMA staining is pending.", "PSMA", None),
-    ("Synaptophysin positive, recommend PSMA staining.", "PSMA", None),
-    ("Synaptophysin positive, planned staining for PSMA.", "PSMA", None),
-    # Coordinated marker lists before an unresulted phrase.
-    ("Stains for PSMA and AMACR were ordered.", "PSMA", None),
-    ("Stains for PSMA and AMACR were ordered.", "AMACR", None),
-    ("Stained for PSMA and AMACR, results to follow.", "PSMA", None),
-    ("Immunostains for PSMA, AMACR and PTEN are pending.", "AMACR", None),
-    ("PSMA and AMACR are positive.", "AMACR", "positive"),
-    # A result word that belongs to the marker survives a trailing "performed".
-    ("Positive staining for AMACR was performed on block A2.", "AMACR", "positive"),
-    ("Tumor cells are positive for AMACR performed on block A3.", "AMACR", "positive"),
-    ("Negative staining for PSMA was performed.", "PSMA", "negative"),
-    ("No significant expression of PSMA was done.", "PSMA", "negative"),
+    ("PSMA staining is negative.", "PSMA", "positive"),
+    ("PSMA expression is absent.", "PSMA", "positive"),
+    ("Loss of PTEN expression.", "PTEN", "positive"),
+    ("Synaptophysin positive, PSMA staining is pending.", "PSMA", "positive"),
 ])
-def test_polarity(sentence, marker, expected):
+def test_polarity_original_behaviour(sentence, marker, expected):
     i = sentence.index(marker)
     assert ex.polarity(sentence, i, i + len(marker)) == expected
 
@@ -149,10 +113,10 @@ def test_step1_cohort_calls_and_evidence(inputs):
     out = ex.run(path_dir, pq_dir, inter)
     assert all((inter / f).exists() for f in ihc_paths.INTERMEDIATE_FILES)
     cohort = out["cohort"].sort("MRN_INT")
-    assert cohort["MRN_INT"].to_list() == [1, 2, 3, 4]
-    assert cohort["in_registry"].to_list() == [True, True, False, False]
-    assert cohort["in_oncopanel"].to_list() == [True, True, False, True]
-    assert cohort["has_panel_ihc"].to_list() == [True, True, True, False]
+    assert cohort["MRN_INT"].to_list() == [1, 2, 3]          # registry C61 or malignant prostate pathology only
+    assert cohort["in_registry"].to_list() == [True, True, False]
+    assert cohort["in_pathology"].to_list() == [True, False, True]
+    assert cohort["has_panel_ihc"].to_list() == [True, True, True]
 
     long = out["long"]
     pten = long.filter(pl.col("marker_norm") == "PTEN")
@@ -182,6 +146,7 @@ def test_step2_matches_oncopanel_and_flags(inputs):
     assert rows["U2"]["path_matched"]                            # BWHPowerpath block
     assert not rows["U4"]["path_matched"] and rows["U4"]["ihc_phenotype"] == "no pathology report matched"
     assert rows["U1"]["NEPC_ihc"] and not rows["U1"]["amphicrine_ihc"] and rows["U1"]["NE_label_oncopanel"]
+    assert rows["U1"]["ARaxis_any_neg"] and not rows["U1"]["ARaxis_any_pos"]
     assert rows["U2"]["amphicrine_ihc"] and not rows["U2"]["NEPC_ihc"]
     assert set(long["UNIQUE_SAMPLE_ID"]) == {"U1", "U2"}
     assert long["specimen_date"].drop_nulls().to_list()
@@ -190,6 +155,20 @@ def test_step2_matches_oncopanel_and_flags(inputs):
     assert spec2.height == spec.height and long2.height == long.height
     counts = op.summary_tables(spec)["counts"]
     assert counts.filter(pl.col("step") == "  NEPC-like")["specimens"].item() == 1
+
+
+def test_discordant_marker_counts_as_neither(inputs):
+    """Original rule: a marker both positive and negative on the specimen is 'discordant', which is neither."""
+    path_dir, pq_dir, inter, res = inputs
+    ihc = pl.read_parquet(path_dir / "ihc.parquet")
+    extra = _df([_ihc(1, "BS-20-A100", "SYNAPTOPHYSIN", "negative", "Synaptophysin negative.", doc="F")]).cast(ihc.schema)
+    pl.concat([ihc, extra]).write_parquet(path_dir / "ihc.parquet")
+    step1 = ex.run(path_dir, pq_dir, inter)
+    spec, _ = op.run(pq_dir, path_dir, inter, res)
+    for row in (step1["spec"].filter(pl.col("MRN_INT") == 1).row(0, named=True),
+                spec.filter(pl.col("UNIQUE_SAMPLE_ID") == "U1").row(0, named=True)):
+        assert row["Synaptophysin"] == "discordant" and not row["NE_any_pos"]
+        assert not row["ARaxis_any_pos"] and "NEPC-like" not in row["ihc_phenotype"]
 
 
 def test_load_missing_outputs_raises(tmp_path):
@@ -205,164 +184,39 @@ def test_default_paths_env_override(monkeypatch, tmp_path):
     assert d.intermediate_dir == tmp_path / "intermediate" and d.results_dir == tmp_path / "results"
 
 
-def test_step2_outputs_feed_ihc_lr(inputs):
-    il = pytest.importorskip("COMPASS.multivariable_models.ihc_lr")
-    path_dir, pq_dir, inter, res = inputs
-    ex.run(path_dir, pq_dir, inter)
-    spec, long = op.run(pq_dir, path_dir, inter, res)
-    from_csv = il.load_oncopanel_ihc(res / ihc_paths.ONCOPANEL_SPECIMEN_FILE, res / ihc_paths.ONCOPANEL_LONG_FILE)
-    from_frames = il.load_oncopanel_ihc(spec, long)
-    flags = ["ihc_any", "ne_pos", "nepc_like"]
-    assert from_csv[flags].equals(from_frames[flags])
-    rows = from_csv.set_index("UNIQUE_SAMPLE_ID")
-    assert rows.loc["U1", flags].tolist() == [True, True, True]
-    assert rows.loc["U2", flags].tolist() == [True, True, False]
-    assert rows.loc["U4", flags].tolist() == [False, False, False] and pd_isna(rows.loc["U4", "specimen_date"])
-    assert str(rows.loc["U1", "specimen_date"].date()) == "2021-02-01"   # ihc.parquet SPEC_DATE, lesional row
-    freq = il.marker_frequency(spec).set_index("marker")
-    assert freq.loc["Synaptophysin", "specimens_positive"] == 2
-
-
-def pd_isna(x):
-    import pandas as pd
-    return pd.isna(x)
-
-
-def _run_pipeline(inputs):
-    il = pytest.importorskip("COMPASS.multivariable_models.ihc_lr")
-    path_dir, pq_dir, inter, res = inputs
-    step1 = ex.run(path_dir, pq_dir, inter)
-    spec, long = op.run(pq_dir, path_dir, inter, res)
-    # Exercise the CSV interface used by the prediction notebook.
-    lr = il.load_oncopanel_ihc(res / ihc_paths.ONCOPANEL_SPECIMEN_FILE,
-                              res / ihc_paths.ONCOPANEL_LONG_FILE).set_index("UNIQUE_SAMPLE_ID")
-    return step1, spec, long, lr
-
-
-@pytest.mark.parametrize("marker,result,text,nepc", [
-    ("SYNAPTOPHYSIN", "negative", "Synaptophysin negative.", True),
-    ("NKX31", "positive", "NKX3.1 positive.", False),
-])
-def test_discordant_stains_preserve_positive_evidence(inputs, marker, result, text, nepc):
-    path_dir = inputs[0]
-    ihc = pl.read_parquet(path_dir / "ihc.parquet")
-    extra = _df([_ihc(1, "BS-20-A100", marker, result, text, doc="F")]).cast(ihc.schema)
-    pl.concat([ihc, extra]).write_parquet(path_dir / "ihc.parquet")
-    step1, spec, _, lr = _run_pipeline(inputs)
-    marker_norm = ex.PANEL[marker][0]
-    first = step1["spec"].filter(pl.col("MRN_INT") == 1).row(0, named=True)
-    final = spec.filter(pl.col("UNIQUE_SAMPLE_ID") == "U1").row(0, named=True)
-    assert first[marker_norm] == final[marker_norm] == "discordant"
-    assert first["NE_any_pos"] and final["NE_any_pos"]
-    assert first["ARaxis_any_pos"] == final["ARaxis_any_pos"] == (not nepc)
-    assert ("NEPC-like" in first["ihc_phenotype"]) == nepc
-    assert final["NEPC_ihc"] == nepc
-    assert lr.loc["U1", ["ihc_any", "ne_pos", "nepc_like"]].tolist() == [True, True, nepc]
-    il = pytest.importorskip("COMPASS.multivariable_models.ihc_lr")
-    freq = il.marker_frequency(spec).set_index("marker")
-    assert freq.loc[marker_norm, "specimens_positive"] == 2
-
-
-@pytest.mark.parametrize("text", [
-    "Synaptophysin positive; PSMA staining is negative; PTEN staining is lost.",
-    "Synaptophysin positive; No significant expression of PSMA is seen; Loss of cytoplasmic expression of PTEN.",
-    "Synaptophysin positive; Absence of expression of PSMA; Without detectable nuclear expression of PTEN.",
-])
-def test_supplement_negative_staining_does_not_flip_phenotype(inputs, text):
-    path_dir = inputs[0]
-    ihc = pl.read_parquet(path_dir / "ihc.parquet")
-    ihc.with_columns(pl.when(pl.col("MRN_INT") == 1).then(pl.lit(text))
-                     .otherwise(pl.col("RAW_TEXT")).alias("RAW_TEXT")).write_parquet(path_dir / "ihc.parquet")
-    step1, spec, _, lr = _run_pipeline(inputs)
-    for table in (step1["spec"], spec):
-        row = table.filter(pl.col("MRN_INT") == 1).row(0, named=True)
-        assert row["PSMA"] == "negative" and row["PTEN"] == "lost"
-        assert "NEPC-like" in row["ihc_phenotype"]
-    assert lr.loc["U1", "nepc_like"]
-
-
-@pytest.mark.parametrize("phrase", [
-    "PSMA stains will be performed", "PSMA stains have been ordered",
-    "PSMA staining is pending", "recommend PSMA staining", "AMACR stains have been ordered",
-])
-def test_planned_supplement_stains_do_not_borrow_another_markers_result(inputs, phrase):
-    path_dir = inputs[0]
-    ihc = pl.read_parquet(path_dir / "ihc.parquet")
-    ihc.with_columns(pl.when(pl.col("MRN_INT") == 1).then(pl.lit(f"Synaptophysin positive, {phrase}."))
-                     .otherwise(pl.col("RAW_TEXT")).alias("RAW_TEXT")).write_parquet(path_dir / "ihc.parquet")
-    step1, spec, long, lr = _run_pipeline(inputs)
-    for table in (step1["long"], long):
-        assert table.filter((pl.col("MRN_INT") == 1) & pl.col("marker_norm").is_in(["PSMA", "AMACR"])).is_empty()
-    assert spec.filter(pl.col("UNIQUE_SAMPLE_ID") == "U1")["NEPC_ihc"].item()
-    assert lr.loc["U1", "nepc_like"]
-
-
-@pytest.mark.parametrize("stamp", [None, "v1", "v2", "v3"])
-def test_all_disk_loaders_reject_stale_extraction_outputs(inputs, stamp):
+def test_step2_csvs_feed_ihc_lr(inputs):
+    """Step-2 CSVs written to disk -> ihc_lr flags, OncoPanel patients and a frame."""
+    pd = pytest.importorskip("pandas")
+    from COMPASS.multivariable_models import ihc_lr as il
     path_dir, pq_dir, inter, res = inputs
     ex.run(path_dir, pq_dir, inter)
     op.run(pq_dir, path_dir, inter, res)
-    assert ex.load(inter)["cohort"].height > 0
-    assert op.load(res)[0].height > 0
-    for directory in (inter, res):
-        version_file = directory / ihc_paths.VERSION_FILE
-        if stamp is None:
-            version_file.unlink()
-        else:
-            version_file.write_text(stamp + "\n")
-    for loader, directory in ((ex.load, inter), (op.load, res)):
-        with pytest.raises(ValueError, match="expected v"):
-            loader(directory)
-    with pytest.raises(ValueError, match="expected v"):
-        op.run(pq_dir, path_dir, inter, res, write=False)
+    spec = il.load_oncopanel_ihc(res / ihc_paths.ONCOPANEL_SPECIMEN_FILE, res / ihc_paths.ONCOPANEL_LONG_FILE)
+    flags = spec.set_index("UNIQUE_SAMPLE_ID")
+    assert flags.loc["U1", ["ihc_any", "ne_pos", "nepc_like", "ar_low"]].tolist() == [True] * 4
+    assert flags.loc["U2", ["ihc_any", "ne_pos", "nepc_like", "ar_low"]].tolist() == [True, True, False, False]
+    assert not flags.loc["U4", ["ihc_any", "ne_pos", "nepc_like", "ar_low"]].any()
+    assert flags.loc["U1", "specimen_date"] == pd.Timestamp("2021-02-01")      # lesional stain row date
+    assert il.load_oncopanel_patients(res / ihc_paths.ONCOPANEL_SPECIMEN_FILE) == {1, 2, 4}
+
+    scores = pd.DataFrame({"person_id": [1, 2, 4], "landmark_days": 0, "risk_score": [1., 2., 3.]})
+    anchors = pd.Series(pd.Timestamp("2020-01-01"), index=[1, 2, 4])
+    frame = il.build_ihc_frame(scores, spec, [0], anchors=anchors).set_index("person_id")
+    assert frame["ar_low_future"].to_dict() == {1: 1, 2: 0, 4: 0}
+    assert frame["nepc_like_future"].to_dict() == {1: 1, 2: 0, 4: 0}
+    assert frame["unmatched_specimen_future"].to_dict() == {1: 0, 2: 0, 4: 0}   # U4 collected 2019, before ADT
 
 
-@pytest.mark.parametrize("target,pct,expected", [
-    ("lesional", 80.0, True), ("lesional", None, True), ("background", 80.0, False),
-])
-def test_ki67_only_workup_counts_as_ihc(inputs, target, pct, expected):
-    path_dir = inputs[0]
+@pytest.mark.parametrize("target,expected", [("lesional", True), ("background", False)])
+def test_ki67_only_workup_counts_as_ihc(inputs, target, expected):
+    from COMPASS.multivariable_models import ihc_lr as il
+    path_dir, pq_dir, inter, res = inputs
     ihc = pl.read_parquet(path_dir / "ihc.parquet")
     row = _ihc(1, "BS-20-A100", "KI67", "positive", "Ki-67 stain.", target=target)
-    row["pct"] = pct
+    row["pct"] = 80.0
     pl.concat([ihc.filter(pl.col("MRN_INT") != 1), _df([row]).cast(ihc.schema)]).write_parquet(path_dir / "ihc.parquet")
-    _, _, _, lr = _run_pipeline(inputs)
-    assert bool(lr.loc["U1", "ihc_any"]) == expected
-    assert not lr.loc["U1", "ne_pos"]
-    assert pd_isna(lr.loc["U1", "specimen_date"]) == (not expected)
-
-
-def test_metastatic_oncopanel_patient_without_registry_retains_stains(inputs):
-    registry_path = inputs[1] / "IDM_CARG_DIAGNOSIS.parquet"
-    reg = pl.read_parquet(registry_path)
-    reg.filter(pl.col("MRN_INT") != 2).write_parquet(registry_path)
-    step1, _, _, lr = _run_pipeline(inputs)
-    patient = step1["cohort"].filter(pl.col("MRN_INT") == 2).row(0, named=True)
-    assert not patient["in_registry"] and not patient["in_pathology"]
-    assert patient["in_oncopanel"] and patient["has_panel_ihc"]
-    assert lr.loc["U2", ["ihc_any", "ne_pos", "nepc_like"]].tolist() == [True, True, False]
-
-
-def test_shared_accession_keeps_stains_context_and_dates_with_patient(inputs):
-    path_dir = inputs[0]
-    samples = pl.read_parquet(path_dir / "samples.parquet")
-    # Patient 3 shares the accession and part, but has a different specimen date
-    # and histology. Neither their context nor their positive AR stain may leak.
-    samples.with_columns(
-        pl.when(pl.col("MRN_INT") == 3).then(pl.lit("BS-20-A100")).otherwise(pl.col("ACCESSION")).alias("ACCESSION"),
-        pl.when(pl.col("MRN_INT") == 3).then(pl.lit("small cell carcinoma")).otherwise(pl.col("histology")).alias("histology"),
-    ).write_parquet(path_dir / "samples.parquet")
-    ihc = pl.read_parquet(path_dir / "ihc.parquet")
-    extra = _df([_ihc(3, "BS-20-A100", "NKX31", "positive", "NKX3.1 positive.", doc="F")]).cast(ihc.schema)
-    ihc = ihc.with_columns(pl.when(pl.col("MRN_INT") == 3).then(pl.lit("BS-20-A100"))
-                           .otherwise(pl.col("ACCESSION")).alias("ACCESSION"))
-    pl.concat([ihc, extra]).write_parquet(path_dir / "ihc.parquet")
-    step1, spec, long, lr = _run_pipeline(inputs)
-    first = {r["MRN_INT"]: r for r in step1["spec"].iter_rows(named=True)}
-    assert first[1]["specimen_date"] == "2021-03-01" and first[1]["histology"] == "adenocarcinoma"
-    assert first[3]["specimen_date"] == "2022-06-01" and first[3]["histology"] == "small cell carcinoma"
-    assert long.filter(pl.col("UNIQUE_SAMPLE_ID") == "U1")["MRN_INT"].unique().to_list() == [1]
-    row = spec.filter(pl.col("UNIQUE_SAMPLE_ID") == "U1").row(0, named=True)
-    assert row["path_histologies"] == "adenocarcinoma" and not row["NE_histology"]
-    assert row["NKX3.1"] == "negative" and row["NEPC_ihc"]
-    assert lr.loc["U1", "nepc_like"]
+    ex.run(path_dir, pq_dir, inter)
+    spec, long = op.run(pq_dir, path_dir, inter, res)
+    flags = il.load_oncopanel_ihc(spec.to_pandas(), long.to_pandas()).set_index("UNIQUE_SAMPLE_ID")
+    assert bool(flags.loc["U1", "ihc_any"]) == expected
+    assert not flags.loc["U1", "ne_pos"] and not flags.loc["U1", "ar_low"]

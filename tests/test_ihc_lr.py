@@ -8,6 +8,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from COMPASS.multivariable_models import ihc_lr as il  # noqa: E402
+from COMPASS.prostate_ihc import paths as ihc_paths  # noqa: E402
 
 ANCHOR = pd.Timestamp("2020-01-01")
 
@@ -17,21 +18,26 @@ def _day(d):
 
 
 def _tables(specs):
-    """specs: (mrn, usid, day or None, kind) with kind in none/stain/ne/nepc/unmatched -> (specimen, long) CSV frames."""
+    """specs: (mrn, usid, day or None, kind) -> (specimen, long) CSV frames.
+
+    kind: none (matched, no stain), stain (p63 only), ne (NE+, AR axis not stained), nepc (NE+, AR axis negative),
+    arlow (AR axis negative, NE not stained), amphi (NE+, AR axis positive), unmatched.
+    """
     srows, lrows = [], []
     for mrn, usid, day, kind in specs:
         matched = kind != "unmatched"
-        ne, nepc = kind in ("ne", "nepc"), kind == "nepc"
+        ne, nepc = kind in ("ne", "nepc", "amphi"), kind == "nepc"
+        ar_neg, ar_pos = kind in ("nepc", "arlow"), kind == "amphi"
         srows.append({
             "MRN_INT": mrn, "SAMPLE_ID": f"S{usid}", "UNIQUE_SAMPLE_ID": usid,
             "collection_date": _day(day if day is not None else 0),
             "path_matched": "true" if matched else "false",
-            "ihc_phenotype": "x", "NEPC_ihc": str(nepc).lower(), "amphicrine_ihc": "false",
+            "ihc_phenotype": "x", "NEPC_ihc": str(nepc).lower(), "amphicrine_ihc": str(ar_pos).lower(),
             "NE_stained": str(ne).lower(), "NE_any_pos": str(ne).lower(),
-            "ARaxis_any_pos": "false", "ARaxis_any_neg": str(nepc).lower(), "NE_histology": "false",
+            "ARaxis_any_pos": str(ar_pos).lower(), "ARaxis_any_neg": str(ar_neg).lower(), "NE_histology": "false",
             "Synaptophysin": "positive" if ne else None,
             "p63": "negative" if kind == "stain" else None,
-            "NKX3.1": "negative" if nepc else None,
+            "NKX3.1": "negative" if ar_neg else ("positive" if ar_pos else None),
         })
         if matched and kind != "none":
             lrows.append({"UNIQUE_SAMPLE_ID": usid, "specimen_date": None if day is None else _day(day),
@@ -56,11 +62,15 @@ def _frame(specs, mrns, landmarks=(90,)):
 # --------------------------------------------------------------------------- #
 def test_load_oncopanel_ihc_flags_and_dates():
     specimen, long = _tables([(1, "a", 100, "nepc"), (2, "b", 200, "stain"), (3, "c", 300, "none"),
-                              (4, "d", 400, "unmatched"), (5, "e", 500, "ne")])
+                              (4, "d", 400, "unmatched"), (5, "e", 500, "ne"), (6, "f", 600, "arlow"),
+                              (7, "g", 700, "amphi")])
     out = il.load_oncopanel_ihc(specimen, long).set_index("UNIQUE_SAMPLE_ID")
-    assert out["ihc_any"].to_dict() == {"a": True, "b": True, "c": False, "d": False, "e": True}
-    assert out["ne_pos"].to_dict() == {"a": True, "b": False, "c": False, "d": False, "e": True}
-    assert out["nepc_like"].to_dict() == {"a": True, "b": False, "c": False, "d": False, "e": False}
+    assert out["ihc_any"].to_dict() == {"a": True, "b": True, "c": False, "d": False, "e": True, "f": True, "g": True}
+    assert out["ne_pos"].to_dict() == {"a": True, "b": False, "c": False, "d": False, "e": True, "f": False, "g": True}
+    assert out["nepc_like"].to_dict() == {"a": True, "b": False, "c": False, "d": False, "e": False, "f": False,
+                                          "g": False}
+    # AR-low = AR axis negative and not positive, whatever NE shows: NEPC-like and AR-low-only, not amphicrine.
+    assert out["ar_low"].to_dict() == {"a": True, "b": False, "c": False, "d": False, "e": False, "f": True, "g": False}
     assert out.loc["a", "specimen_date"] == pd.Timestamp(_day(100))      # lesional row, not background
     assert pd.isna(out.loc["c", "specimen_date"]) and pd.isna(out.loc["d", "specimen_date"])
     assert out.loc["d", "collection_date"] == pd.Timestamp(_day(400))
@@ -70,8 +80,12 @@ def test_load_oncopanel_ihc_rejects_bad_inputs():
     specimen, long = _tables([(1, "a", 100, "ne")])
     with pytest.raises(ValueError, match="duplicate"):
         il.load_oncopanel_ihc(pd.concat([specimen, specimen]), long)
-    with pytest.raises(ValueError, match="lacks columns"):
-        il.load_oncopanel_ihc(specimen.drop(columns="NEPC_ihc"), long)
+    for col in ("NEPC_ihc", "ARaxis_any_pos", "ARaxis_any_neg"):
+        with pytest.raises(ValueError, match="lacks columns"):
+            il.load_oncopanel_ihc(specimen.drop(columns=col), long)
+    s = specimen.copy(); s["NEPC_ihc"] = "true"        # NEPC-like but AR axis not negative
+    with pytest.raises(ValueError, match="Inconsistent"):
+        il.load_oncopanel_ihc(s, long)
     bad = long.copy(); bad.loc[bad["target"].eq("lesional"), "specimen_date"] = "not a date"
     with pytest.raises(ValueError, match="Unparseable"):
         il.load_oncopanel_ihc(specimen, bad)
@@ -133,6 +147,25 @@ def test_flags_prior_ne_and_attrition():
         il.outcome_population(sub, "ne_pos_given_ihc")
 
 
+def test_ar_low_flags_and_prior_exclusion():
+    specs = [
+        (1, "a", 30, "arlow"),        # prior AR-low -> out of the ar_low population, still in the NE ones
+        (1, "b", 200, "arlow"),
+        (2, "c", 200, "nepc"),        # NEPC-like is AR-low
+        (3, "d", 200, "amphi"),       # AR axis positive: not AR-low
+        (4, "e", 200, "arlow"),
+        (5, "f", 30, "ne"),           # prior NE+ does not exclude from ar_low
+        (5, "g", 200, "arlow"),
+    ]
+    f = _frame(specs, [1, 2, 3, 4, 5, 6]).loc[90]
+    assert f["prior_ar_low"].to_dict() == {1: 1, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
+    assert f["ar_low_future"].to_dict() == {1: 1, 2: 1, 3: 0, 4: 1, 5: 1, 6: 0}
+    assert f["ne_pos_future"].to_dict() == {1: 0, 2: 1, 3: 1, 4: 0, 5: 0, 6: 0}
+    sub = f.reset_index()
+    assert set(il.outcome_population(sub, "ar_low")["person_id"]) == {2, 3, 4, 5, 6}
+    assert set(il.outcome_population(sub, "ne_pos")["person_id"]) == {1, 2, 3, 4, 6}
+
+
 def test_landmark_changes_prior_vs_future():
     f = _frame([(1, "a", 100, "ne")], [1], landmarks=(0, 180))
     assert f.loc[(0, 1), "ne_pos_future"] == 1 and f.loc[(0, 1), "prior_ne_pos"] == 0
@@ -164,10 +197,13 @@ def _synthetic(n=600, seed=3):
     ne = ihc * rng.binomial(1, 1 / (1 + np.exp(-(-0.5 + 1.0 * risk))))
     nepc = ne * rng.binomial(1, 1 / (1 + np.exp(-(0.0 + 1.0 * risk))))
     prior = (rng.random(n) < 0.03).astype(int)
+    ar_low = np.maximum(nepc, ihc * rng.binomial(1, 1 / (1 + np.exp(-(-1.0 + 1.0 * risk)))))
+    prior_ar = (rng.random(n) < 0.05).astype(int)
     return pd.DataFrame({
         "person_id": np.arange(n), "landmark_days": 0, "risk_score": risk * 3 + 10,
         "ihc_future": ihc, "ne_pos_future": ne * (1 - prior), "nepc_like_future": nepc * (1 - prior),
-        "prior_ne_pos": prior, "unmatched_specimen_future": 0, "undated_ihc_specimen": 0,
+        "prior_ne_pos": prior, "ar_low_future": ar_low * (1 - prior_ar), "prior_ar_low": prior_ar,
+        "unmatched_specimen_future": 0, "undated_ihc_specimen": 0,
     })
 
 
@@ -186,6 +222,10 @@ def test_run_ihc_lr_recovers_signal_and_counts():
     assert c["events_nepc_like"] <= c["events_ne_pos"] <= c["n_ihc_future"]
     row = models.set_index("outcome").loc["nepc_like"]
     assert row["n"] == c["n_nepc_like"] and row["events"] == c["events_nepc_like"]
+    assert c["n_ar_low"] == c["n_at_risk"] - c["n_prior_ar_low"]
+    assert c["events_ar_low"] == c["n_ar_low_future"]
+    row = models.set_index("outcome").loc["ar_low"]
+    assert row["n"] == c["n_ar_low"] and row["events"] == c["events_ar_low"]
 
 
 def test_few_events_gives_count_only_row():
@@ -193,10 +233,12 @@ def test_few_events_gives_count_only_row():
     frame["nepc_like_future"] = 0
     frame.loc[:2, "nepc_like_future"] = 1
     frame["prior_ne_pos"] = 0
+    frame["ar_low_future"] = 0
     models, coefs, _ = il.run_ihc_lr(frame, {"all": None}, (0,), n_bootstrap=0)
-    nepc = models.set_index("outcome").loc["nepc_like"]
-    assert "fewer than 5" in nepc["note"] and pd.isna(nepc["auc"])
-    assert "nepc_like" not in set(coefs["outcome"])
+    for outcome in ("nepc_like", "ar_low"):
+        row = models.set_index("outcome").loc[outcome]
+        assert "fewer than 5" in row["note"] and pd.isna(row["auc"])
+        assert outcome not in set(coefs["outcome"])
 
 
 def test_cohort_restriction():
@@ -223,3 +265,15 @@ def test_marker_frequency():
     assert out.loc["Synaptophysin"].tolist() == [1, 1, 1]
     assert out.loc["p63"].tolist() == [1, 0, 0]
     assert out.loc["NKX3.1"].tolist() == [1, 0, 1]
+
+
+def test_load_oncopanel_patients(tmp_path):
+    p = tmp_path / ihc_paths.ONCOPANEL_SPECIMEN_FILE
+    pd.DataFrame({"MRN_INT": [3, 3, 7, None], "UNIQUE_SAMPLE_ID": ["a", "b", "c", "d"],
+                  "path_matched": [True, False, True, False]}).to_csv(p, index=False)
+    assert il.load_oncopanel_patients(p) == {3, 7}          # matched or not; one row per specimen
+    with pytest.raises(FileNotFoundError, match="step-2"):
+        il.load_oncopanel_patients(tmp_path / "missing.csv")
+    pd.DataFrame({"MRN_INT": []}).to_csv(p, index=False)
+    with pytest.raises(ValueError, match="No patients"):
+        il.load_oncopanel_patients(p)

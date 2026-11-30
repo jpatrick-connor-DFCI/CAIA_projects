@@ -48,6 +48,7 @@ def inputs():
         raw.append({"MRN_INT": pid, "UNIQUE_SAMPLE_ID": sid, "path_matched": pid != 4,
                     "NE_any_pos": call == "positive", "NEPC_ihc": sid == "b",
                     "NE_stained": call is not None, "ARaxis_any_pos": sid == "d",
+                    "ARaxis_any_neg": sid == "b",
                     "ihc_phenotype": "unused", "collection_date": day(dt or 0),
                     **{m: call if m == "Synaptophysin" else None for m in ino.NE_MARKERS}})
         if pid != 4:
@@ -136,7 +137,8 @@ def test_empty_lr_population_and_cohort_membership():
     _, lr = ino.build_linkage(frame, ino.enrich_specimens(spec, raw), ino.load_labels(labels()),
                               anchors, {"single": {1}, "empty": {999}})
     assert set(lr["person_id"]) == {1}
-    assert set(lr["population"]) == {"ihc_any"}  # prior-positive excluded from NE outcomes
+    assert set(lr["population"]) == {"ihc_any", "ar_low"}  # NE prior and AR prior differ
+    assert set(lr.loc[lr["population"].eq("ar_low"), "landmark_days"]) == {0}
 
 
 def test_notebook_runs_with_synthetic_inputs(tmp_path, monkeypatch):
@@ -173,6 +175,10 @@ def test_notebook_runs_with_synthetic_inputs(tmp_path, monkeypatch):
         sys.path[:] = old_path
     out = data / "ihc_extraction" / "lr"
     assert (out / "lr_models.csv").exists()
+    assert set(ns["models"]["outcome"]) == set(il.OUTCOMES)
+    assert set(ns["lr_linkage"]["population"]) == set(il.OUTCOMES)
+    assert 7 not in set(ns["lr_linkage"]["person_id"])  # OncoPanel restriction retained
+    assert ns["LANDMARKS"] == (0, 180)
     assert (out / "ihc_nepc_overlap.csv").exists()
     assert len(pd.read_parquet(out / "ihc_nepc_all_oncopanel_patients.parquet")) == 6
     meta = json.loads((out / "ihc_nepc_overlap_meta.json").read_text())
