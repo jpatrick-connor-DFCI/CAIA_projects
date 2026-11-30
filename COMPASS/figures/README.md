@@ -125,14 +125,15 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
 | `transfer_checklists` | `06_transfer_checklists/` | Federated Fig 6: transfer checklists, plus one panel per landmark x horizon |
 | `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,180}_h1825/` | Notebook 07: five-year analyses at days 0/180, local Gleason/TSG augmentation, four-group risk |
-| `ihc_validation` (opt-in) | `{main,supplement}/ihc_validation/` | Notebook 11: paired raw/LR binary AUC, full-population Cox HR with p-values, raw-score time-dependent AUC; days 0/180 main, day 90 supplement |
+| `ihc_validation` (enabled by default) | `main/ihc_validation/` | Notebook 11: paired raw/LR binary AUC, full-population Cox HR with p-values, raw-score time-dependent AUC; days 0/180 |
 
 The IHC group consumes the aggregate exports and final `figure_manifest.json` from
 [`11_LR_for_IHC.ipynb`](../notebooks/text_interpretability/post_landmark/11_LR_for_IHC.ipynb).
 Run all notebook cells first, then:
 
 ```bash
-export COMPASS_FIGURE_GROUPS=ihc_validation
+# Optional: run only this group (it is also included in the default full run).
+# export COMPASS_FIGURE_GROUPS=ihc_validation
 # Optional input override; otherwise uses COMPASS_IHC_EXTRACTION_ROOT/lr
 # (default: COMPASS_DATA_ROOT/ihc_extraction/lr).
 # export COMPASS_IHC_LR_ROOT=/path/to/ihc_extraction/lr
@@ -144,8 +145,8 @@ This group independently prepares a snapshot without notebook 05. Rendering uses
 only that snapshot; rerun preparation after changing notebook exports. Input checksums,
 analysis keys, settings and survival denominators are validated during preparation.
 `COMPASS_IHC_FIGURE_COHORT` selects a cohort (default `all`). The figure requires days
-0/90/180 and horizons 365/730/1095/1825 days. Main `ihc_lm0_180.pdf` and supplementary
-`ihc_lm90.pdf` live under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
+0/180 and horizons 365/730/1095/1825 days. Main `ihc_lm0_180.pdf`
+lives under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
 `COMPASS_FIG_ROOT/ADT_figures`), with aggregate CSVs, caption and provenance in each
 figure's `data/` folder. No patient predictions or audits are read or copied.
 

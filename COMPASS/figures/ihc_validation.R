@@ -14,12 +14,12 @@ ihc_figure_tables <- function(tables, cohort="all") {
     if(name=="tte_auc") keys <- c(keys,"horizon_days")
     if(!all(c(keys,required[[name]]) %in% names(d))) stop("Incomplete notebook 11 table: ",name)
     if(anyNA(d[keys]) || anyDuplicated(d[keys])) stop("Missing/duplicate analysis keys in ",name)
-    d <- d[d$cohort==cohort & d$landmark_days %in% c(0,90,180) &
+    d <- d[d$cohort==cohort & d$landmark_days %in% c(0,180) &
       d$outcome %in% names(IHC_FIGURE_OUTCOMES),,drop=FALSE]
     if(name=="tte_auc") d <- d[d$horizon_days %in% IHC_FIGURE_HORIZONS,,drop=FALSE]
-    expected <- if(name=="tte_auc") 36L else 9L
+    expected <- if(name=="tte_auc") 24L else 6L
     if(nrow(d)!=expected) stop("Missing outcome, landmark or horizon in ",name,
-      "; rerun notebook 11 for days 0, 90, 180 and horizons 1, 2, 3, 5 years")
+      "; rerun notebook 11 for days 0, 180 and horizons 1, 2, 3, 5 years")
     if(any(!is.finite(d$n) | d$n<0)) stop("Invalid population counts in ",name)
     # Keep fit/bootstrap/eligibility diagnostics alongside the plotted values.
     diagnostics <- switch(name,
@@ -137,8 +137,8 @@ ihc_time_auc_panel <- function(tables,landmarks) {
     ggplot2::geom_text(data=no_ci,ggplot2::aes(label="†"),vjust=-.7,size=3,
       family=FIGURE_FONT,show.legend=FALSE) +
     ggplot2::facet_wrap(~outcome,nrow=1,drop=FALSE) +
-    ggplot2::scale_color_manual(values=c(`ADT +0 days`="#7656a5",`ADT +90 days`="#52514e",`ADT +180 days`="#187c80")) +
-    ggplot2::scale_shape_manual(values=c(`ADT +0 days`=16,`ADT +90 days`=15,`ADT +180 days`=17)) +
+    ggplot2::scale_color_manual(values=c(`ADT +0 days`="#7656a5",`ADT +180 days`="#187c80")) +
+    ggplot2::scale_shape_manual(values=c(`ADT +0 days`=16,`ADT +180 days`=17)) +
     ggplot2::scale_x_continuous(breaks=c(1,2,3,5),limits=c(.8,5.2)) +
     ggplot2::scale_y_continuous(limits=c(0,1),breaks=seq(0,1,.25)) +
     ggplot2::labs(title="c  Time-dependent discrimination of the raw score",
@@ -209,7 +209,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
         utils::read.csv(file.path(input,paste0(name,".csv")),check.names=FALSE,stringsAsFactors=FALSE)),names)
       tables <- ihc_figure_tables(tables,cohort)
       prepared <- list(signature=signature,tables=tables,lr_meta=lr_meta,tte_meta=tte_meta,
-        plots=list(main=ihc_figure_scene(tables,c(0,180)),supplement=ihc_figure_scene(tables,90)))
+        plots=list(main=ihc_figure_scene(tables,c(0,180))))
       temporary <- tempfile("ihc-",tmpdir=cache)
       saveRDS(prepared,temporary)
       if(!file.rename(temporary,snapshot)) stop("Could not publish IHC figure snapshot")
@@ -223,10 +223,10 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
     previous <- if(file.exists(receipt)) readRDS(receipt) else NULL
     signature <- list(prepared=prepared$signature,output=absolute(output_root),dpi=dpi)
     files <- character()
-    for(part in names(prepared$plots)) {
+    for(part in "main") {
       output <- file.path(output_root,part,"ihc_validation")
       dir.create(output,recursive=TRUE,showWarnings=FALSE)
-      path <- file.path(output,if(part=="main") "ihc_lm0_180.pdf" else "ihc_lm90.pdf")
+      path <- file.path(output,"ihc_lm0_180.pdf")
       unchanged <- file.exists(path) && identical(previous$files[[part]],unname(tools::md5sum(path)))
       if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
         temporary <- tempfile(".ihc-",tmpdir=output,fileext=".pdf")
@@ -238,7 +238,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
       dir.create(data_out,recursive=TRUE,showWarnings=FALSE)
       for(name in names(prepared$tables)) {
         d <- prepared$tables[[name]]
-        d <- d[d$landmark_days %in% (if(part=="main") c(0,180) else 90),,drop=FALSE]
+        d <- d[d$landmark_days %in% c(0,180),,drop=FALSE]
         utils::write.csv(d,file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
       }
       writeLines(c("Transferred risk score and subsequent IHC findings",paste0("Population: ",prepared$lr_meta$population,"; cohort: ",prepared$signature$cohort,"."),
@@ -252,7 +252,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
         "All estimates, including nonsignificant results, are retained. Missing estimates/CIs are labeled; diagnostics and horizon-specific case/control counts accompany the figure.",
         "LR uncertainty is conditional on the exported out-of-fold predictions. No inference on the difference between raw and LR AUCs is claimed."),file.path(data_out,"caption.txt"))
       jsonlite::write_json(list(schema_version=1,source_checksums=prepared$signature$inputs,
-        cohort=prepared$signature$cohort,landmarks=if(part=="main") c(0,180) else 90),
+        cohort=prepared$signature$cohort,landmarks=c(0,180)),
         file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)
     }
     saveRDS(list(signature=signature,files=as.list(stats::setNames(unname(tools::md5sum(files)),names(files)))),receipt)

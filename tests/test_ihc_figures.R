@@ -6,10 +6,10 @@ local({
   else on.exit(unlink(root,recursive=TRUE))
   input <- file.path(root,"data","ihc_extraction","lr")
   dir.create(input,recursive=TRUE)
-  keys <- expand.grid(cohort="all",landmark_days=c(0,90,180),
+  keys <- expand.grid(cohort="all",landmark_days=c(0,180),
     outcome=c("ihc_any","ne_pos","nepc_like","ar_low"),stringsAsFactors=FALSE)
   binary <- keys
-  binary$n <- 800L; binary$events <- rep(c(70,60,50),4)
+  binary$n <- 800L; binary$events <- rep(c(70,50),4)
   binary$auc <- .67; binary$auc_lo <- .58; binary$auc_hi <- .75
   binary$auc_raw_score <- .72; binary$auc_raw_score_lo <- .63; binary$auc_raw_score_hi <- .8
   binary$note <- ""
@@ -34,7 +34,7 @@ local({
   auc[auc$outcome=="ne_pos" & auc$horizon_days==1825,c("raw_auc_lo","raw_auc_hi")] <- NA
   counts <- summary[,c(names(keys),"n","events")]
   tables <- list(lr_models=binary,tte_summary=summary,tte_auc=auc,tte_counts=counts)
-  settings <- list(cohorts="all",landmarks=c(0,90,180),min_events=1L,n_bootstrap=200L,seed=0L,
+  settings <- list(cohorts="all",landmarks=c(0,180),min_events=1L,n_bootstrap=200L,seed=0L,
     nepc_like_rule="NE_any_pos OR NEPC_ihc",population="every scored patient",alpha=.05,oncopanel_only=FALSE)
   publish <- function() {
     for(name in names(tables)) write.csv(tables[[name]],file.path(input,paste0(name,".csv")),row.names=FALSE,na="")
@@ -60,7 +60,7 @@ local({
   entry("final_figure_data_prep")
   stopifnot(!dir.exists(file.path(root,"figures")))
   prepared <- readRDS(file.path(root,"cache","ihc_validation","prepared.rds"))
-  stopifnot(nrow(prepared$tables$lr_models)==9,nrow(prepared$tables$tte_auc)==36,
+  stopifnot(nrow(prepared$tables$lr_models)==6,nrow(prepared$tables$tte_auc)==24,
     !"raw_c" %in% names(prepared$tables$tte_summary),
     !any(prepared$tables$lr_models$outcome=="nepc_like"),
     anyNA(prepared$tables$lr_models$auc),any(prepared$tables$tte_summary$p_wald>.05,na.rm=TRUE),
@@ -69,18 +69,18 @@ local({
   stopifnot(file.rename(input,paste0(input,".hidden")))
   entry("run_figure_render")
   files <- list.files(file.path(root,"figures"),pattern="[.]pdf$",recursive=TRUE,full.names=TRUE)
-  stopifnot(length(files)==2,all(file.info(files)$size>1000),
+  stopifnot(length(files)==1,all(file.info(files)$size>1000),
     any(grepl("main/ihc_validation/ihc_lm0_180.pdf",files)),
-    any(grepl("supplement/ihc_validation/ihc_lm90.pdf",files)))
+    !dir.exists(file.path(root,"figures","supplement","ihc_validation")))
   before <- file.info(files)$mtime
   entry("run_figure_render")
   stopifnot(identical(before,file.info(files)$mtime))
   writeLines("broken",files[1]); entry("run_figure_render")
   stopifnot(file.info(files[1])$size>1000)
-  for(part in c("main","supplement")) {
+  for(part in "main") {
     output <- file.path(root,"figures",part,"ihc_validation","data")
     d <- read.csv(file.path(output,"tte_auc.csv"))
-    stopifnot(setequal(d$landmark_days,if(part=="main") c(0,180) else 90),
+    stopifnot(setequal(d$landmark_days,c(0,180)),
       !any(grepl("person_id|raw_c|nepc_like",readLines(file.path(output,"tte_summary.csv")),fixed=FALSE)))
   }
   stopifnot(file.rename(paste0(input,".hidden"),input))

@@ -4483,7 +4483,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     prepare_workers = 1L, render_workers = 2L, dpi = 200, pdf = FALSE,
     prepare_overwrite = FALSE, render_overwrite = FALSE,
     metastatic_config = NULL, forest_config = NULL, federated_config = NULL,
-    groups = setdiff(names(FIGURE_GROUPS), c("checklist_augmentation","ihc_validation")), manuscript_only = TRUE) {
+    groups = setdiff(names(FIGURE_GROUPS), "checklist_augmentation"), manuscript_only = TRUE) {
   stage <- match.arg(stage, c("all", "prepare", "render"))
   unknown <- setdiff(groups, names(FIGURE_GROUPS))
   if (length(unknown)) stop("Unknown figure group(s): ", paste(unknown, collapse = ", "))
