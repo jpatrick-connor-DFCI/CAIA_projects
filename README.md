@@ -93,15 +93,11 @@ COMPASS/
 │   │   ├── 10_subgroup_mcrpc_transfer.ipynb
 │   │   └── 11_prostate_ihc_extraction.ipynb # summarise the pre-existing step-2 OncoPanel IHC CSVs (no raw reads)
 │   ├── text_interpretability/            # what the clinical text says about the risk score
-│   │   ├── post_landmark/                # 11-12 plus 13-16 on notes AFTER each landmark (ADT + lm < date <= ADT + 10 y)
-│   │   │   ├── 11_LR_for_IHC.ipynb           # risk score -> future OncoPanel IHC / NE+ / NEPC-like / AR-low (step-2 CSVs)
-│   │   │   ├── 12_lexicon_note_review.ipynb  # lexicon-matching post-landmark notes + patient risk table, for reading
-│   │   │   ├── 13_pathology_topics_vs_risk.ipynb # TF-IDF: top vs bottom decile; term/lexicon comparisons
-│   │   │   ├── 14_clinical_notes_topics_vs_risk.ipynb # same on pooled Clinician/Imaging/Pathology notes
-│   │   │   ├── 15_pathology_bertopic_vs_risk.ipynb # BERTopic on pathology reports; topic enrichment + continuous risk
-│   │   │   └── 16_clinical_notes_bertopic_vs_risk.ipynb # shared BERTopic across note types; pooled + per-type risk
-│   │   └── pre_landmark/                 # 13-16 again on notes UP TO each landmark (date <= ADT + lm, pre-ADT included)
-│   │       └── 13-16 (same names)        # outputs go to pre_landmark/ next to the post_landmark/ ones
+│   │   ├── IHC_testing.ipynb             # Part 1: risk score -> future OncoPanel IHC / NE+ / NEPC-like / AR-low (LR + survival); Part 2: lexicon-matching post-landmark notes, patient risk table, NE/IHC term enrichment top vs bottom
+│   │   ├── 13_pathology_topics_vs_risk.ipynb # TF-IDF on notes AFTER each landmark (ADT + lm < date <= ADT + 10 y): top vs bottom decile
+│   │   ├── 14_clinical_notes_topics_vs_risk.ipynb # same on pooled Clinician/Imaging/Pathology notes
+│   │   ├── 15_pathology_bertopic_vs_risk.ipynb # BERTopic on pathology reports; topic enrichment + continuous risk
+│   │   └── 16_clinical_notes_bertopic_vs_risk.ipynb # shared BERTopic across note types; pooled + per-type risk
 │   ├── patient_extraction/               # data requests (PHI outputs go to the protected data root)
 │   │   └── 01_high_vs_low_risk_transfer_pxs.ipynb  # Elio request: high vs low risk patient manifest + pathology reports
 │   └── figures/                          # R entry scripts (code they source stays in COMPASS/figures/)

@@ -94,7 +94,7 @@ def build_survival_frame(scores, specimens, followup, landmarks, *, max_days=il.
     base.loc[base["death_recorded"].eq(True) & base["censor_date"].eq(base["death_date"]), "censor_reason"] = "death"
     spec = il.add_days_from_adt(specimens, anchors)
     masks = {"ihc_any": spec["ihc_any"], "ne_pos": spec["ne_pos"],
-             "nepc_like": spec["ne_pos"] | spec["nepc_like"], "ar_low": spec["ar_low"]}
+             "nepc_like": spec["nepc_like"], "ne_pos_excl_nepc": spec["ne_pos"], "ar_low": spec["ar_low"]}
     rows = []
     for outcome, mask in masks.items():
         qualifying = spec.loc[mask & spec["path_matched"]]
@@ -113,13 +113,15 @@ def build_survival_frame(scores, specimens, followup, landmarks, *, max_days=il.
             # Same rule as the LR: NEPC-like IHC before (or with) the first AR-low specimen in the window.
             pop["nepc_before_ar_low"] = (pop[il.ID_COL].isin(il.nepc_before_ar_low_ids(spec, lm, max_days))
                                          if outcome == "ar_low" else False)
+            pop["nepc_before_ne_pos"] = (pop[il.ID_COL].isin(il.nepc_before_ne_pos_ids(spec, lm, max_days))
+                                         if outcome == "ne_pos_excl_nepc" else False)
             pop["event_after_censor"] = pop["first_future_event_date"].gt(pop["censor_date"])
             pop["exclusion_reason"] = np.select(
                 [~np.isfinite(pop[il.RISK_COL]), pop["last_contact_date"].isna(),
                  pop["censor_date"].le(pop["landmark_date"]), pop["prior_event"], pop["undated_event"],
-                 pop["nepc_before_ar_low"]],
+                 pop["nepc_before_ar_low"], pop["nepc_before_ne_pos"]],
                 ["missing_score", "missing_followup", "no_followup_after_landmark", "prior_event", "undated_event",
-                 "nepc_before_ar_low"],
+                 "nepc_before_ar_low", "nepc_before_ne_pos"],
                 default="")
             pop["eligible"] = pop["exclusion_reason"].eq("")
             pop["event"] = (pop["eligible"] & pop["first_future_event_date"].le(pop["censor_date"])).astype(int)
@@ -214,7 +216,7 @@ def run_survival(audit, members, *, horizons_days=HORIZONS_DAYS, min_events=1,
                      "n_event_after_censor": int(pop["event_after_censor"].sum()),
                      "n_death_censored": int((pop["event"].eq(0) & pop["censor_reason"].eq("death")).sum())}
             for reason in ("missing_score", "missing_followup", "no_followup_after_landmark", "prior_event", "undated_event",
-                           "nepc_before_ar_low"):
+                           "nepc_before_ar_low", "nepc_before_ne_pos"):
                 count[f"excluded_{reason}"] = int(candidate["exclusion_reason"].eq(reason).sum())
             counts.append(count)
             c = _concordance(duration, event, score)

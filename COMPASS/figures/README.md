@@ -170,7 +170,7 @@ aggregate CSVs, provenance and caption in `data/`. Validate with
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
 
 The IHC group consumes the aggregate exports and final `figure_manifest.json` from
-[`11_LR_for_IHC.ipynb`](../notebooks/text_interpretability/post_landmark/11_LR_for_IHC.ipynb).
+[`IHC_testing.ipynb`](../notebooks/text_interpretability/IHC_testing.ipynb).
 Run all notebook cells first, then:
 
 ```bash
@@ -193,7 +193,7 @@ lives under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
 figure's `data/` folder. No patient predictions or audits are read or copied.
 
 All three distinct outcomes (any IHC, NE-positive IHC, AR-low) are retained regardless
-of significance. The union `nepc_like` duplicates NE-positive IHC and is omitted.
+of significance. The strict `nepc_like` and `ne_pos_excl_nepc` (NE-positive without the NEPC group) outcomes are in the LR and survival tables but not the figure.
 The figure contains no C-index. HRs use the full eligible population, with 95% Wald
 CIs and nominal two-sided Wald p-values; the asterisk denotes p<0.05. Raw-score and
 out-of-fold LR binary AUCs have patient-bootstrap CIs. Time-dependent AUCs use the

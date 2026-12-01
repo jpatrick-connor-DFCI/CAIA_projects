@@ -47,14 +47,15 @@ and `PROFILE_DATA/parquet/` (`CDM_SPEC_CON_ids`, `IDM_CARG_DIAGNOSIS`). Override
 
 **Pipeline use.** The COMPASS notebooks do not run this code or read any raw data. Testing notebook
 `COMPASS/notebooks/testing/11_prostate_ihc_extraction.ipynb` and `ihc_lr.py` (notebook
-`text_interpretability/post_landmark/11_LR_for_IHC.ipynb`) read only the two pre-existing step-2 CSVs in
+`text_interpretability/IHC_testing.ipynb`) read only the two pre-existing step-2 CSVs in
 `ihc_extraction/results/`. The LR outcomes come from matched specimens only, dated by the earliest lesional
 `specimen_date`:
 - `ihc_any`: >=1 lesional row in the long CSV, so Ki-67-only workups count;
 - `ne_pos`: `NE_any_pos`;
-- `nepc_like`: `NE_any_pos | NEPC_ihc` (union LR outcome). Strict `NEPC_ihc` is a subset of
-  `NE_any_pos`, so this has the same events and population as `ne_pos`. The specimen audit retains
-  the strict `NEPC_ihc` flag;
+- `nepc_like`: strict `NEPC_ihc` only. It is a subset of `NE_any_pos`, so it shares `ne_pos`'s population with fewer events;
+- `ne_pos_excl_nepc`: `NE_any_pos` with the NEPC group removed, the NE analogue of the `ar_low` rule: patients whose
+  earliest future NE-positive specimen is NEPC-like (same-date ties count as NEPC first), or who have an undated
+  NEPC-like specimen, are excluded (audit reason `nepc_before_ne_pos`);
 - `ar_low`: `ARaxis_any_neg & ~ARaxis_any_pos`, i.e. >=1 AR-axis marker negative and none positive, whatever the NE
   stains show. A prior AR-low specimen excludes the patient from this fit, as a prior NE-positive one does from the
   two NE fits. So does NEPC-like (`NEPC_ihc`) IHC before AR-low: the patient's earliest AR-low specimen in the

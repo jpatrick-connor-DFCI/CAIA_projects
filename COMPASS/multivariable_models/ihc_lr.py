@@ -1,18 +1,20 @@
 """Logistic regression of future prostate OncoPanel IHC (and NE / NEPC-like IHC) on the federated risk score.
 
-Backs ``notebooks/text_interpretability/post_landmark/11_LR_for_IHC.ipynb``. For each ADT landmark, the frozen
+Backs ``notebooks/text_interpretability/IHC_testing.ipynb``. For each ADT landmark, the frozen
 federated (no-DFCI) platinum-trained XGBoost score from notebook 04 (``endpoint == "nepc"`` rows: patients
 with NEPC or censoring at/before the landmark are not at risk) is the only predictor, z-scored within each
-fit, in four unpenalized LRs:
+fit, in five unpenalized LRs:
 
 * ``ihc_any``   -- a future sequenced specimen whose matched pathology report has >=1 lesional stain call;
                    all at-risk patients.
 * ``ne_pos``    -- a future sequenced specimen that is NE-positive (``NE_any_pos``: synaptophysin,
                    chromogranin, INSM1 or CD56 positive); at-risk patients without a prior NE-positive one.
-* ``nepc_like`` -- a future sequenced specimen that is NE-positive OR strictly NEPC-like
-                   (``NE_any_pos | NEPC_ihc``); same population as ``ne_pos``. Strict NEPC-like
-                   is already a subset of NE-positive, so the two LR outcomes are equivalent.
-                   The specimen-level ``nepc_like`` audit flag remains the strict ``NEPC_ihc`` call.
+* ``nepc_like`` -- a future sequenced specimen that is strictly NEPC-like (``NEPC_ihc``) and nothing broader;
+                   same population as ``ne_pos``, so it is a subset of the ``ne_pos`` events.
+* ``ne_pos_excl_nepc`` -- the ``ne_pos`` event with the NEPC group removed, like ``ar_low``: at-risk patients
+                   without a prior NE-positive specimen, excluding patients whose earliest future NE-positive
+                   specimen is strictly NEPC-like (NEPC on the same date counts) or who have an undated NEPC-like
+                   specimen. A NE-positive, non-NEPC specimen before a later NEPC-like one is still an event.
 * ``ar_low``    -- a future sequenced specimen that is AR-axis low (``ARaxis_any_neg & ~ARaxis_any_pos``:
                    >=1 of AR, PSA, NKX3.1, PSAP, PSMA, prostein negative and none positive), whatever the NE
                    stains show; at-risk patients without a prior AR-low specimen, excluding patients whose
@@ -33,7 +35,7 @@ them to the prostate OncoPanel cohort (every ``MRN_INT`` in the specimen CSV, ma
 ``specimen_date`` in the long table for that ``UNIQUE_SAMPLE_ID``. "Future" = ADT + landmark < date <=
 ADT + MAX_FOLLOWUP_DAYS (the models' 10-year cap); the label is "ever during that window", not
 fixed-horizon. Prior IHC excludes no one; a prior NE-positive specimen (at or before ADT + landmark)
-excludes the patient from both NE outcomes (NEPC-like is a subset of NE-positive); a prior AR-low
+excludes the patient from the three NE outcomes (NEPC-like is a subset of NE-positive); a prior AR-low
 specimen excludes the patient from ``ar_low`` (this covers a prior NEPC-like one, which is AR-low too), as does
 NEPC-like IHC before AR-low: the earliest AR-low specimen in the window is NEPC-like (a same-date pure AR-low one
 does not rescue it), or an NEPC-like specimen is undated so its order is unknown. A pure AR-low specimen before
@@ -74,11 +76,13 @@ OUTCOMES = {
     "ihc_any": "ihc_future",
     "ne_pos": "ne_pos_future",
     "nepc_like": "nepc_like_future",
+    "ne_pos_excl_nepc": "ne_pos_future",
     "ar_low": "ar_low_future",
 }
-NE_OUTCOMES = ("ne_pos", "nepc_like")
+NE_OUTCOMES = ("ne_pos", "nepc_like", "ne_pos_excl_nepc")
 # Outcome -> flags whose patients are excluded from that outcome's population.
 PRIOR_EXCLUSION = {"ihc_any": (), "ne_pos": ("prior_ne_pos",), "nepc_like": ("prior_ne_pos",),
+                   "ne_pos_excl_nepc": ("prior_ne_pos", "nepc_before_ne_pos"),
                    "ar_low": ("prior_ar_low", "nepc_before_ar_low")}
 EXCLUDED_OUTCOMES = tuple(o for o, f in PRIOR_EXCLUSION.items() if f)
 
@@ -94,7 +98,8 @@ COEF_COLUMNS = [
 COUNT_COLUMNS = [
     "cohort", "landmark_days", "n_cohort_list", "n_at_risk",
     "n_ihc_future", "n_ne_pos_future", "n_nepc_like_future", "n_prior_ne_pos",
-    "n_ne_pos", "events_ne_pos", "n_nepc_like", "events_nepc_like",
+    "n_nepc_before_ne_pos", "n_ne_pos", "events_ne_pos", "n_nepc_like", "events_nepc_like",
+    "n_ne_pos_excl_nepc", "events_ne_pos_excl_nepc",
     "n_ar_low_future", "n_prior_ar_low", "n_nepc_before_ar_low", "n_ar_low", "events_ar_low",
     "n_unmatched_specimen_future", "n_undated_ihc_specimen",
 ]
@@ -247,20 +252,31 @@ def add_days_from_adt(specimens: pd.DataFrame, anchors: pd.Series) -> pd.DataFra
     return out
 
 
-def nepc_before_ar_low_ids(s: pd.DataFrame, lm: int, max_days: int = MAX_FOLLOWUP_DAYS) -> set[int]:
-    """Patients with NEPC-like IHC before AR-low, excluded from ``ar_low`` (user-approved 2026-11-30).
+def nepc_before_first_ids(s: pd.DataFrame, lm: int, event_col: str,
+                          max_days: int = MAX_FOLLOWUP_DAYS) -> set[int]:
+    """Patients whose NEPC-like IHC comes at or before their first ``event_col`` specimen in the window.
 
-    ``s`` is the specimen table with ``days_from_adt``. A patient qualifies when the earliest AR-low specimen in
-    (ADT + lm, ADT + max_days] is strictly NEPC-like (``nepc_like``; a pure AR-low one on the same date does not
+    ``s`` is the specimen table with ``days_from_adt``. A patient qualifies when the earliest ``event_col`` specimen
+    in (ADT + lm, ADT + max_days] is strictly NEPC-like (``nepc_like``; a non-NEPC one on the same date does not
     rescue it), or when any NEPC-like specimen is undated, so its order is unknown. NEPC-like at or before the
-    landmark is AR-low, so ``prior_ar_low`` already covers it.
+    landmark is also ``event_col`` (AR-low and NE-positive both contain it), so the prior-event flag covers it.
     """
     d = s["days_from_adt"]
-    win = s[s["ar_low"] & (d > lm) & (d <= max_days)]
+    win = s[s[event_col] & (d > lm) & (d <= max_days)]
     at_first = win["days_from_adt"].eq(win.groupby(LOCAL_ID_COL)["days_from_adt"].transform("min"))
     first_nepc = win.loc[at_first & win["nepc_like"], LOCAL_ID_COL]
     undated = s.loc[s["nepc_like"] & d.isna(), LOCAL_ID_COL]
     return set(first_nepc.astype(int)) | set(undated.astype(int))
+
+
+def nepc_before_ar_low_ids(s: pd.DataFrame, lm: int, max_days: int = MAX_FOLLOWUP_DAYS) -> set[int]:
+    """NEPC-like before AR-low, excluded from ``ar_low`` (user-approved 2026-11-30)."""
+    return nepc_before_first_ids(s, lm, "ar_low", max_days)
+
+
+def nepc_before_ne_pos_ids(s: pd.DataFrame, lm: int, max_days: int = MAX_FOLLOWUP_DAYS) -> set[int]:
+    """NEPC-like before (or with) the first NE-positive specimen, excluded from ``ne_pos_excl_nepc``."""
+    return nepc_before_first_ids(s, lm, "ne_pos", max_days)
 
 
 def build_ihc_frame(scores: pd.DataFrame, specimens: pd.DataFrame, landmarks, *,
@@ -270,12 +286,13 @@ def build_ihc_frame(scores: pd.DataFrame, specimens: pd.DataFrame, landmarks, *,
     Flags: ``ihc_future``, ``ne_pos_future``, ``nepc_like_future``, ``ar_low_future`` (matched
     specimen dated in (ADT + landmark, ADT + max_days]), ``prior_ne_pos`` / ``prior_ar_low``
     (NE-positive / AR-low specimen dated at or before ADT + landmark), ``nepc_before_ar_low``
-    (see :func:`nepc_before_ar_low_ids`; excludes from ``ar_low``), plus attrition: ``unmatched_specimen_future`` (an unmatched sequenced
+    (see :func:`nepc_before_ar_low_ids`; excludes from ``ar_low``), ``nepc_before_ne_pos`` (excludes from
+    ``ne_pos_excl_nepc``), plus attrition: ``unmatched_specimen_future`` (an unmatched sequenced
     specimen collected in the window) and ``undated_ihc_specimen`` (a stained specimen with no
     pathology date, never counted).
 
-    ``nepc_like_future`` is the union of specimen ``ne_pos`` and strict ``nepc_like``;
-    the strict specimen flag is preserved for auditing. Both NE outcomes exclude prior NE positivity.
+    ``nepc_like_future`` is the strict specimen ``nepc_like`` call only (no NE-positive-only specimens).
+    All NE outcomes exclude prior NE positivity.
     """
     validate_anchor_coverage(scores, anchors)
     s = add_days_from_adt(specimens, anchors)
@@ -296,11 +313,12 @@ def build_ihc_frame(scores: pd.DataFrame, specimens: pd.DataFrame, landmarks, *,
         flags = {
             "ihc_future": ids(fut[fut["ihc_any"]]),
             "ne_pos_future": ids(fut[fut["ne_pos"]]),
-            "nepc_like_future": ids(fut[fut["ne_pos"] | fut["nepc_like"]]),
+            "nepc_like_future": ids(fut[fut["nepc_like"]]),
             "ar_low_future": ids(fut[fut["ar_low"]]),
             "prior_ne_pos": ids(prior[prior["ne_pos"]]),
             "prior_ar_low": ids(prior[prior["ar_low"]]),
             "nepc_before_ar_low": nepc_before_ar_low_ids(s, lm, max_days),
+            "nepc_before_ne_pos": nepc_before_ne_pos_ids(s, lm, max_days),
             "unmatched_specimen_future": ids(unmatched),
             "undated_ihc_specimen": undated,
         }
@@ -360,7 +378,7 @@ def _counts(sub: pd.DataFrame, tags: dict, n_list) -> dict:
            "n_ihc_future": s("ihc_future"), "n_ne_pos_future": s("ne_pos_future"),
            "n_nepc_like_future": s("nepc_like_future"), "n_prior_ne_pos": s("prior_ne_pos"),
            "n_ar_low_future": s("ar_low_future"), "n_prior_ar_low": s("prior_ar_low"),
-           "n_nepc_before_ar_low": s("nepc_before_ar_low"),
+           "n_nepc_before_ar_low": s("nepc_before_ar_low"), "n_nepc_before_ne_pos": s("nepc_before_ne_pos"),
            "n_unmatched_specimen_future": s("unmatched_specimen_future"),
            "n_undated_ihc_specimen": s("undated_ihc_specimen")}
     for outcome in EXCLUDED_OUTCOMES:

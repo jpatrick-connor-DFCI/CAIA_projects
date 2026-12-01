@@ -135,8 +135,9 @@ def test_flags_prior_ne_and_attrition():
     assert f["prior_ne_pos"].to_dict() == {1: 1, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0}
     assert f["ihc_future"].to_dict() == {1: 1, 2: 1, 3: 1, 4: 0, 5: 0, 6: 0}
     assert f["ne_pos_future"].to_dict() == {1: 1, 2: 1, 3: 1, 4: 0, 5: 0, 6: 0}
-    # The LR outcome is NE-positive OR strict NEPC-like; NE-positive-only patient 3 is included.
-    assert f["nepc_like_future"].to_dict() == {1: 1, 2: 1, 3: 1, 4: 0, 5: 0, 6: 0}
+    # nepc_like is strict NEPC-like only: NE-positive-only patient 3 is not an event.
+    assert f["nepc_like_future"].to_dict() == {1: 1, 2: 1, 3: 0, 4: 0, 5: 0, 6: 0}
+    assert f["nepc_before_ne_pos"].to_dict() == {1: 1, 2: 1, 3: 0, 4: 0, 5: 0, 6: 0}
     assert f["unmatched_specimen_future"].to_dict() == {1: 0, 2: 0, 3: 0, 4: 1, 5: 0, 6: 0}
     assert f["undated_ihc_specimen"].to_dict() == {1: 0, 2: 0, 3: 0, 4: 0, 5: 1, 6: 0}
 
@@ -144,6 +145,8 @@ def test_flags_prior_ne_and_attrition():
     assert set(il.outcome_population(sub, "ihc_any")["person_id"]) == {1, 2, 3, 4, 5, 6}
     assert set(il.outcome_population(sub, "ne_pos")["person_id"]) == {2, 3, 4, 5, 6}
     assert set(il.outcome_population(sub, "nepc_like")["person_id"]) == {2, 3, 4, 5, 6}
+    # ne_pos without the NEPC group: patient 2's first NE-positive specimen is NEPC-like, so 2 is dropped.
+    assert set(il.outcome_population(sub, "ne_pos_excl_nepc")["person_id"]) == {3, 4, 5, 6}
     with pytest.raises(ValueError):
         il.outcome_population(sub, "ne_pos_given_ihc")
 
@@ -170,10 +173,14 @@ def test_ar_low_flags_and_exclusions():
     assert f["ar_low_future"].to_dict() == {1: 1, 2: 1, 3: 0, 4: 1, 5: 1, 6: 0, 7: 1, 8: 1, 9: 1, 10: 0}
     assert f["nepc_before_ar_low"].to_dict() == {i: int(i in (2, 6, 8)) for i in range(1, 11)}
     assert f["ne_pos_future"].to_dict() == {i: int(i in (2, 3, 7, 8)) for i in range(1, 11)}
+    assert f["nepc_like_future"].to_dict() == {i: int(i in (2, 7, 8)) for i in range(1, 11)}
+    # First NE-positive specimen is NEPC-like (2, 7, 8: same-date tie with pure AR-low is irrelevant) or undated NEPC (6).
+    assert f["nepc_before_ne_pos"].to_dict() == {i: int(i in (2, 6, 7, 8)) for i in range(1, 11)}
     sub = f.reset_index()
     assert set(il.outcome_population(sub, "ar_low")["person_id"]) == {3, 4, 5, 7, 9, 10}
-    # The NEPC-like exclusion applies to ar_low only.
+    # The ar_low exclusion applies to ar_low only; ne_pos_excl_nepc has its own NE-based one.
     assert set(il.outcome_population(sub, "ne_pos")["person_id"]) == set(range(1, 11)) - {5}
+    assert set(il.outcome_population(sub, "ne_pos_excl_nepc")["person_id"]) == {1, 3, 4, 9, 10}
     assert set(il.outcome_population(sub, "nepc_like")["person_id"]) == set(range(1, 11)) - {5}
     assert set(il.outcome_population(sub, "ihc_any")["person_id"]) == set(range(1, 11))
 
@@ -225,6 +232,7 @@ def _synthetic(n=600, seed=3):
         "prior_ne_pos": prior, "ar_low_future": ar_low * (1 - prior_ar), "prior_ar_low": prior_ar,
         "unmatched_specimen_future": 0, "undated_ihc_specimen": 0,
         "nepc_before_ar_low": np.maximum(nepc, (rng.random(n) < 0.02).astype(int)),
+        "nepc_before_ne_pos": np.maximum(nepc, (rng.random(n) < 0.02).astype(int)),
     })
 
 
@@ -248,6 +256,10 @@ def test_run_ihc_lr_recovers_signal_and_counts():
     assert c["n_nepc_before_ar_low"] == scored["nepc_before_ar_low"].sum() > 0
     assert c["n_ar_low"] == len(ar_pop) < c["n_at_risk"] - c["n_prior_ar_low"]
     assert c["events_ar_low"] == ar_pop["ar_low_future"].sum() < c["n_ar_low_future"]
+    ne_pop = scored[scored["prior_ne_pos"].eq(0) & scored["nepc_before_ne_pos"].eq(0)]
+    assert c["n_nepc_before_ne_pos"] == scored["nepc_before_ne_pos"].sum() > 0
+    assert c["n_ne_pos_excl_nepc"] == len(ne_pop) < c["n_ne_pos"]
+    assert c["events_ne_pos_excl_nepc"] == ne_pop["ne_pos_future"].sum() < c["events_ne_pos"]
     row = models.set_index("outcome").loc["ar_low"]
     assert row["n"] == c["n_ar_low"] and row["events"] == c["events_ar_low"]
 

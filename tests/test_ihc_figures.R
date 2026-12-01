@@ -35,7 +35,7 @@ local({
   counts <- summary[,c(names(keys),"n","events")]
   tables <- list(lr_models=binary,tte_summary=summary,tte_auc=auc,tte_counts=counts)
   settings <- list(cohorts="all",landmarks=c(0,180),min_events=1L,n_bootstrap=200L,seed=0L,
-    nepc_like_rule="NE_any_pos OR NEPC_ihc",population="every scored patient",alpha=.05,oncopanel_only=FALSE)
+    nepc_like_rule="NEPC_ihc only (strict)",population="every scored patient",alpha=.05,oncopanel_only=FALSE)
   publish <- function() {
     for(name in names(tables)) write.csv(tables[[name]],file.path(input,paste0(name,".csv")),row.names=FALSE,na="")
     for(name in c("run_meta","tte_meta")) jsonlite::write_json(settings,file.path(input,paste0(name,".json")),auto_unbox=TRUE)

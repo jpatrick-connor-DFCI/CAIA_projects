@@ -52,13 +52,20 @@ def test_ar_low_excludes_nepc_before_ar_low():
     ne = audit.query("outcome == 'ne_pos'").set_index("person_id")
     assert ne.loc[[1, 2, 3, 6, 7, 8], "eligible"].all() and ne.loc[1, "event"] == 1
     assert not audit.query("outcome != 'ar_low'")["exclusion_reason"].eq("nepc_before_ar_low").any()
+    # ne_pos without the NEPC group: first NE-positive specimen NEPC-like (1, 2, 6) is excluded; undated NEPC (5)
+    # reports as undated_event, 4 is prior, 7's NEPC-like is beyond the window.
+    excl = audit.query("outcome == 'ne_pos_excl_nepc'").set_index("person_id")
+    assert excl["exclusion_reason"].to_dict() == {1: "nepc_before_ne_pos", 2: "nepc_before_ne_pos", 3: "",
+                                                  4: "prior_event", 5: "undated_event",
+                                                  6: "nepc_before_ne_pos", 7: "", 8: ""}
+    assert not audit.query("outcome != 'ne_pos_excl_nepc'")["exclusion_reason"].eq("nepc_before_ne_pos").any()
     _, _, counts = its.run_survival(audit, {"all": None}, n_bootstrap=0)
     c = counts.set_index("outcome")
     assert c.loc["ar_low", "excluded_nepc_before_ar_low"] == 2 and c.loc["ar_low", "n"] == 4
     assert c.loc["ne_pos", "excluded_nepc_before_ar_low"] == 0
 
 
-def test_event_dates_censoring_exclusions_and_union():
+def test_event_dates_censoring_exclusions_and_strict_nepc():
     f = followup()
     f.loc[f.DFCI_MRN.eq(3), "LAST_CONTACT_DATE"] = day(110)
     f.loc[f.DFCI_MRN.eq(4), ["DEATH", "t_death"]] = [1, 115]
@@ -87,9 +94,10 @@ def test_event_dates_censoring_exclusions_and_union():
     assert ne.loc[11, "event"] == 0 and ne.loc[11, "eligible"]  # no specimen, still followed
     assert ne.loc[12, "event"] == 1 and ne.loc[12, "duration_days"] == 3560
     assert ne.loc[~ne.eligible, "duration_days"].isna().all()
-    union = audit.query("outcome == 'nepc_like'").set_index("person_id")
-    for col in ("event", "duration_days", "eligible", "exclusion_reason"):
-        pd.testing.assert_series_equal(ne[col], union[col])
+    # nepc_like is strict: only patient 1's NEPC-like specimen is an event; NE-positive-only patients are not.
+    strict = audit.query("outcome == 'nepc_like'").set_index("person_id")
+    assert strict.loc[1, "event"] == 1 and strict.loc[1, "duration_days"] == 30 and strict.loc[1, "eligible"]
+    assert strict.loc[[2, 3, 5, 12], "event"].eq(0).all()
 
 
 def test_followup_validation_death_sources_and_missing_anchor():
@@ -175,7 +183,7 @@ def test_notebook_survival_cells_execute_and_export(tmp_path):
               SPECIMEN_PATH=data_path, LONG_PATH=data_path, OUT_DIR=tmp_path / "out", scores=scores,
               specimens=spec, LANDMARKS=(0,), COHORTS=("all",), members={"all": None},
               MIN_EVENTS=1, N_BOOTSTRAP=0, SEED=0, ONCOPANEL_ONLY=False)
-    nb = nbformat.read(ROOT / "COMPASS/notebooks/text_interpretability/post_landmark/11_LR_for_IHC.ipynb", as_version=4)
+    nb = nbformat.read(ROOT / "COMPASS/notebooks/text_interpretability/IHC_testing.ipynb", as_version=4)
     nbformat.validate(nb)
     ns["display"] = lambda *_: None
     # fmt is an existing helper defined in the LR results cell.

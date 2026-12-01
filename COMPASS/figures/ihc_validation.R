@@ -181,7 +181,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
   snapshot <- file.path(cache,"prepared.rds")
   if(stage!="render") {
     receipt_path <- file.path(input,"figure_manifest.json")
-    if(!file.exists(receipt_path)) stop("Run all of 11_LR_for_IHC.ipynb, including its figure export cell: missing ",receipt_path)
+    if(!file.exists(receipt_path)) stop("Run all of IHC_testing.ipynb, including its figure export cell: missing ",receipt_path)
     manifest <- jsonlite::fromJSON(receipt_path)
     if(!identical(manifest$status,"complete") || manifest$schema_version!=1L) stop("Incomplete notebook 11 figure export")
     required <- c("lr_models.csv","tte_summary.csv","tte_auc.csv","tte_counts.csv","run_meta.json","tte_meta.json")
@@ -197,8 +197,8 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
     expected_population <- if(isTRUE(tte_meta$oncopanel_only))
       "scored patients in the prostate OncoPanel cohort (step-2 specimen CSV)" else "every scored patient"
     if(!identical(lr_meta$population,expected_population)) stop("LR and survival population settings disagree")
-    if(!grepl("OR",lr_meta$nepc_like_rule,fixed=TRUE) || !grepl("OR",tte_meta$nepc_like_rule,fixed=TRUE))
-      stop("Rerun notebook 11 with the union NEPC-like outcome")
+    if(!grepl("strict",lr_meta$nepc_like_rule,fixed=TRUE) || !grepl("strict",tte_meta$nepc_like_rule,fixed=TRUE))
+      stop("Rerun IHC_testing.ipynb with the strict NEPC-like outcome")
     signature <- list(inputs=manifest$files,cohort=cohort,
       code=unname(tools::md5sum(file.path(script_dir,c("ihc_validation.R","figure_typography.R")))),
       typography=FIGURE_TYPOGRAPHY,font=FIGURE_FONT)
@@ -248,7 +248,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
         "c. Raw-score IPCW cumulative/dynamic AUC at 1, 2, 3, 5 years after the landmark; censoring distribution estimated in that population. Patient-bootstrap 95% CIs.",
         "Survival follow-up ends at last contact, death or ADT +3650 days, whichever is earliest. Death is censored; these are cause-specific associations, not cumulative incidence estimates.",
         "Prior NE-positive or AR-low specimens exclude patients from that outcome; prior any-IHC is allowed. Undated qualifying events exclude patients from survival analyses. Binary and survival denominators can differ.",
-        "NE-positive IHC is shown once: the union NEPC-like outcome duplicates it. IHC findings are not synonymous with a clinical NEPC diagnosis.",
+        "Strict NEPC-like IHC and NE-positive IHC without the NEPC group are analysed in the tables but not shown. IHC findings are not synonymous with a clinical NEPC diagnosis.",
         "All estimates, including nonsignificant results, are retained. Missing estimates/CIs are labeled; diagnostics and horizon-specific case/control counts accompany the figure.",
         "LR uncertainty is conditional on the exported out-of-fold predictions. No inference on the difference between raw and LR AUCs is claimed."),file.path(data_out,"caption.txt"))
       jsonlite::write_json(list(schema_version=1,source_checksums=prepared$signature$inputs,
