@@ -1335,7 +1335,7 @@ FEDERATED_TRANSFER_ENDPOINTS <- FEDERATED_TRANSFER_ENDPOINTS_SHORT
 FEDERATED_TRANSFER_ENDPOINTS[["platinum"]] <- "Platinum (training endpoint)"
 FEDERATED_TRANSFER_DEFAULT_ENDPOINTS <- setdiff(names(FEDERATED_TRANSFER_ENDPOINTS),"nepc")
 # Main Figure 5 and Supplementary Figure 7 show a subset: mean AUC(t) / checklist accuracy for these
-# endpoints, and KM curves, Cox HRs and 10-year probabilities for the narrower set.
+# endpoints, and KM curves, Cox HRs and 5-year probabilities for the narrower set.
 MANUSCRIPT_TRANSFER_AUC_ENDPOINTS <- c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc")
 MANUSCRIPT_TRANSFER_KM_ENDPOINTS <- c("platinum","nepc_t1_t2_t3","avpc")
 
@@ -1691,8 +1691,8 @@ federated_transfer_free_phrase <- function(endpoint)
 FEDERATED_TRANSFER_ENDPOINT_COLORS <- setNames(
   c("#0072B2","#D55E00","#E69F00","#CC79A7","#009E73","#56B4E9","#882255"),
   unname(FEDERATED_TRANSFER_ENDPOINTS))
-# Event probabilities (Figure 5 f-h and the transfer gradient tables) are read at 10 years.
-FEDERATED_TRANSFER_KM_HORIZON <- 3650
+# Event probabilities (Figure 5 f-h and the transfer gradient tables) are read at 5 years.
+FEDERATED_TRANSFER_KM_HORIZON <- 1825
 # Panels with fewer events are not drawn.
 FEDERATED_TRANSFER_KM_MIN_EVENTS <- 5
 # Supplementary Figure S9 Cox cells: estimated whenever at least one event is observed.
@@ -2842,14 +2842,14 @@ manuscript_transfer_caption <- function(no_d=FALSE,km_panels=TRUE) {
       "Patients/events in panel a were 2,267/182 at day 0 and 2,197/158 at day 180 for platinum; 2,237/197 and 2,165/171 for AVPC; and 2,231/50 and 2,172/41 for NEPC. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve."))
 }
 
-# Federated Figure 5 variant: XGBoost only, with the 10-year platinum panel.
+# Federated Figure 5 variant: XGBoost only, with the 5-year platinum panel.
 manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
   settings <- manuscript_transfer_settings()
   caption <- paste(c(
-    "Federated Figure 5. External validation at Dana-Farber of a federated XGBoost platinum model trained without Dana-Farber, with time-to-event risk separation and 10-year platinum probability by the transferred score, Gleason score, and tumor suppressor gene status.",
+    "Federated Figure 5. External validation at Dana-Farber of a federated XGBoost platinum model trained without Dana-Farber, with time-to-event risk separation and 5-year platinum probability by the transferred score, Gleason score, and tumor suppressor gene status.",
     paste0("An XGBoost survival model trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data was applied unchanged to the Dana-Farber ADT cohort and evaluated against three local endpoints: platinum treatment (the training endpoint), aggressive-variant prostate cancer (AVPC), and neuroendocrine prostate cancer (NEPC). (a) Mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), of the full laboratory model at ",paste(settings$landmarks,collapse=", ")," days after ADT initiation. Bars show AUC(t) at each landmark; error bars denote 95% bootstrap confidence intervals over patients, dotted lines mark 0.5, and column strips give the day-",min(settings$landmarks)," patients and events for each endpoint. ",
       "(b-d) Kaplan-Meier platinum-free (b), AVPC-free (c), and NEPC-free (d) survival from the 180-day landmark after ADT initiation comparing the top and bottom 10% of the transferred XGBoost score; the middle 80% is omitted, shading denotes pointwise 95% confidence intervals, P values are from log-rank tests, and the vertical axes are truncated below 1. ",
-      "(e) Probability of platinum treatment within 10 years (1 minus the Kaplan-Meier platinum-free probability, with 95% confidence intervals) from 180 days after the sequencing date in sequenced patients, by the top and bottom 10% of the transferred XGBoost score, Gleason group (≤7 vs. ≥8), and tumor suppressor gene status (no alteration vs. any mutation, deletion, amplification, or structural variant in TP53, RB1, or PTEN). Groups without an estimable probability or patients are labeled accordingly."),
+      "(e) Probability of platinum treatment within 5 years (1 minus the Kaplan-Meier platinum-free probability, with 95% confidence intervals) from 180 days after the sequencing date in sequenced patients, by the top and bottom 10% of the transferred XGBoost score, Gleason group (≤7 vs. ≥8), and tumor suppressor gene status (no alteration vs. any mutation, deletion, amplification, or structural variant in TP53, RB1, or PTEN). Groups without an estimable probability or patients are labeled accordingly."),
     paste0("No Dana-Farber patient contributed to federated model training, so every endpoint, including platinum, is out of sample. Mean AUC(t) is the inverse-probability-of-censoring-weighted cumulative/dynamic AUC averaged over 1, 2, 3, and 5 years after the landmark, with censoring estimated in the evaluated Dana-Farber patients; horizons without an observed event or later follow-up were omitted. ",
       "Score groups use cutpoints computed among the Dana-Farber patients at risk for each endpoint at the landmark, and among sequenced patients in e; they are not federated training cutoffs. Panels b-d use the ADT-initiation clock; all groups in e use the sequencing-date clock from day 180. ",
       "For e, the transferred model was rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation, Gleason scores were used only if available before the landmark, and competing risks were not modeled. ",
@@ -2867,16 +2867,16 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
 }
 
 # Main Figure 5: mean AUC(t) for MANUSCRIPT_TRANSFER_AUC_ENDPOINTS (a); Cox HRs (b), KM curves (c-e)
-# and 10-year probabilities (f-h) for MANUSCRIPT_TRANSFER_KM_ENDPOINTS, in letter order top to bottom.
+# and 5-year probabilities (f-h) for MANUSCRIPT_TRANSFER_KM_ENDPOINTS, in letter order top to bottom.
 manuscript_transfer_main_caption <- function() {
   settings <- manuscript_transfer_settings()
   paste(c(
-    "Federated Figure 5. External validation at Dana-Farber of a federated XGBoost platinum model trained without Dana-Farber, with Cox hazard ratios, time-to-event risk separation and 10-year event probability by the transferred score, Gleason score, and tumor suppressor gene status.",
+    "Federated Figure 5. External validation at Dana-Farber of a federated XGBoost platinum model trained without Dana-Farber, with Cox hazard ratios, time-to-event risk separation and 5-year event probability by the transferred score, Gleason score, and tumor suppressor gene status.",
     paste0("An XGBoost survival model trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data was applied unchanged to the Dana-Farber ADT cohort and evaluated against local endpoints: platinum treatment (the training endpoint), neuroendocrine prostate cancer (NEPC) at three nested evidence tiers (t1; t1–t2; t1–t3), and aggressive-variant prostate cancer (AVPC). ",
       "(a) Mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), of the full laboratory model at ",paste(settings$landmarks,collapse=" and ")," days after ADT initiation for platinum, NEPC (t1), NEPC (t1–t2), NEPC (t1–t3), and AVPC. Bars show AUC(t) at each landmark; error bars denote 95% bootstrap confidence intervals over patients, dotted lines mark 0.5, and column strips give the day-",min(settings$landmarks)," patients and events for each endpoint. ",
       "(b) Hazard ratios from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, NEPC (t1–t3), and AVPC from the ",paste(settings$landmarks,collapse="- and "),"-day landmarks, using three analysis sets within each endpoint: the transferred XGBoost score per standard deviation in the full scored ADT cohort, with the matching landmark model and laboratory values before that ADT landmark; Gleason score per 1-point increase in the full cohort with a valid Gleason score available before that ADT landmark; and the number of altered TSGs (TP53, RB1, and PTEN; 0–3), per additional altered gene, in the sequenced cohort with known status for all three genes, with follow-up from the sequencing report date plus the landmark. Each predictor is fit in a separate univariable model; points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale, the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval), the two-sided Wald P value, and patients/events. ",
       "(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival from the 180-day landmark after ADT initiation comparing the top and bottom 20% of the transferred XGBoost score; the middle 60% is omitted, shading denotes pointwise 95% confidence intervals, P values are from log-rank tests, and the vertical axes are truncated below 1. ",
-      "(f-h) Probability of platinum treatment (f), NEPC (t1–t3) (g), and AVPC (h) within 10 years (1 minus the Kaplan-Meier endpoint-free probability, with 95% confidence intervals) from 180 days after the sequencing date in sequenced patients, by the first (Q1) and fifth (Q5) quintiles of the transferred XGBoost score, Gleason score (≤7 vs. ≥8), and tumor suppressor gene (TSG) status (WT, no alteration, vs. ≥1 MT, any mutation, deletion, amplification, or structural variant in TP53, RB1, or PTEN). Groups without an estimable probability or patients are labeled accordingly."),
+      "(f-h) Probability of platinum treatment (f), NEPC (t1–t3) (g), and AVPC (h) within 5 years (1 minus the Kaplan-Meier endpoint-free probability, with 95% confidence intervals) from 180 days after the sequencing date in sequenced patients, by the first (Q1) and fifth (Q5) quintiles of the transferred XGBoost score, Gleason score (≤7 vs. ≥8), and tumor suppressor gene (TSG) status (WT, no alteration, vs. ≥1 MT, any mutation, deletion, amplification, or structural variant in TP53, RB1, or PTEN). Groups without an estimable probability or patients are labeled accordingly."),
     paste0("No Dana-Farber patient contributed to federated model training, so every endpoint, including platinum, is out of sample. Mean AUC(t) is the inverse-probability-of-censoring-weighted cumulative/dynamic AUC averaged over 1, 2, 3, and 5 years after the landmark, with censoring estimated in the evaluated Dana-Farber patients; horizons without an observed event or later follow-up were omitted. ",
       "Score groups use cutpoints computed among the Dana-Farber patients at risk for each endpoint at the landmark, and among sequenced patients in f-h; they are not federated training cutoffs. ",
       "For b, the continuous score was standardized among the full scored ADT cohort at risk for each endpoint at each landmark; the score analysis includes the middle three quintiles. Neither the score nor Gleason analysis requires sequencing, and missing Gleason does not exclude patients from the score or gene analyses. ",
@@ -3907,7 +3907,7 @@ manuscript_build <- function(items,tables,root) {
     km <- if(all(!vapply(km,is.null,logical(1)))) km else NULL
     clinical <- read("^transfer_clinical_comparison_no_dfci__platinum[.]csv$")
     # XGBoost main figure: mean AUC(t) for MANUSCRIPT_TRANSFER_AUC_ENDPOINTS; Cox HR (b), KM and
-    # 10-year probability panels for MANUSCRIPT_TRANSFER_KM_ENDPOINTS.
+    # 5-year probability panels for MANUSCRIPT_TRANSFER_KM_ENDPOINTS.
     cox_hr <- read(paste0("^",FEDERATED_TRANSFER_COX_HR_TABLE,"__platinum[.]csv$"))
     if (!is.null(km)) {
       if (is.null(cox_hr) || !nrow(cox_hr)) message("Federated Figure 5: missing captured ",

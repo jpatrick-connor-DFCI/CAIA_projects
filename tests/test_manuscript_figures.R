@@ -92,7 +92,7 @@ stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_k
   !grepl("NEPC-free",main5,fixed=TRUE),
   # Supplementary Figure 7 (former main Figure 6) and the checklist grid show the same endpoint subsets.
   startsWith(main6,"Supplementary Figure 7. "),
-  grepl("within 10 years",main5,fixed=TRUE),!grepl("5-year",main5,fixed=TRUE),
+  grepl("within 5 years",main5,fixed=TRUE),!grepl("10-year|10 years",main5),
   !grepl("displayed below panels c-e",main5,fixed=TRUE),
   all(vapply(grid_keys,function(k) grepl("(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival",
     captions[[k]],fixed=TRUE),logical(1))),
@@ -327,7 +327,7 @@ km_patients_fixture <- function(n=900) {
     rows <- if(clock=="adt") seq_len(n) else which(sequenced)
     rates <- c(platinum=4e-4,nepc=2e-4,avpc=1e-3)
     bind_rows(lapply(names(rates),function(endpoint) {
-      t <- rexp(n,rates[[endpoint]]*exp(score)*ifelse(!is.na(gleason)&gleason>=8,2,1)); censor <- runif(n,300,4500)
+      t <- rexp(n,rates[[endpoint]]*exp(score)*ifelse(!is.na(gleason)&gleason>=8,2,1)); censor <- runif(n,300,3000)
       bind_rows(lapply(c(elastic_net_cox="cox_federated_elasticnet_model_adt",xgboost_cox="xgboost_federated_model_adt"),
         function(bundle) { xgb <- startsWith(bundle,"xgboost"); seq_clock <- clock=="sequencing"
           scale <- c(platinum=1,nepc=1+1e-9,avpc=1.5)[[endpoint]]
@@ -391,17 +391,17 @@ stopifnot(identical(names(km_tables),names(FEDERATED_TRANSFER_KM_TABLES)),
   all(km_tables$gradient$clock=="sequencing"),
   setequal(unique(km_tables$gradient$group[km_tables$gradient$stratifier=="trio_pattern"]),
     FEDERATED_TRANSFER_GRADIENT$trio_pattern$levels),
-  all(km_tables$gradient$horizon_days==3650),
+  all(km_tables$gradient$horizon_days==1825),
   all(km_tables$gradient$event_free>=0 & km_tables$gradient$event_free<=1,na.rm=TRUE),
-  identical(federated_transfer_horizon_label(),"10-year"))
+  identical(federated_transfer_horizon_label(),"5-year"))
 mixed_km <- km_tables
 mixed_row <- which(mixed_km$gradient$model_family=="xgboost_cox" &
   mixed_km$gradient$landmark_days==180)[[1]]
 mixed_km$gradient$clock[[mixed_row]] <- "adt"
 stopifnot(inherits(tryCatch(plot_federated_transfer_gradient(mixed_km,"xgboost_cox",180),
   error=identity),"error"))
-# A group whose every patient has the event before 10 years is 0, not missing;
-# follow-up censored before 10 years is not estimable.
+# A group whose every patient has the event before 5 years is 0, not missing;
+# follow-up censored before 5 years is not estimable.
 stopifnot(federated_transfer_event_free(tibble(duration_days=c(100,400,900),event=1L))[["event_free"]]==0,
   is.na(federated_transfer_event_free(tibble(duration_days=c(100,400,900),event=c(1L,0L,0L)))[["event_free"]]))
 # Panels below the event floor are dropped, not drawn.
@@ -414,16 +414,16 @@ fig5_km <- manuscript_federated_transfer_no_dfci(transfer_metrics,transfer_clini
 panel_h <- manuscript_federated_transfer_km(km_tables)$gradient
 stopifnot(FEDERATED_TRANSFER_KM_FIGURE$model_family=="xgboost_cox",
   FEDERATED_TRANSFER_KM_FIGURE$landmark_days==180L,
-  FEDERATED_TRANSFER_KM_HORIZON==3650,
+  FEDERATED_TRANSFER_KM_HORIZON==1825,
   inherits(panel_h,"ggplot"),
   all(panel_h$data$model_family=="xgboost_cox"),
   all(panel_h$data$landmark_days==180L),
-  all(panel_h$data$horizon_days==3650),
+  all(panel_h$data$horizon_days==1825),
   all(panel_h$data$clock=="sequencing"))
 stopifnot(inherits(fig5_km$plot,"gtable"),length(fig5_km$spec$titles)==8,
   identical(fig5_km$spec$titles[1:4],fig5$spec$titles),
   identical(fig5_km$spec$titles[5:8],c("Platinum: score extremes","AVPC: score extremes","NEPC: score extremes",
-    "10-year event-free probability")),
+    "5-year event-free probability")),
   identical(dim(fig5_km$spec$layout),c(6L,6L)),
   identical(fig5_km$spec$layout[5,],rep(5:7,each=2)),all(fig5_km$spec$layout[6,]==8),
   abs(fig5_km$spec$height-(11.2+MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["km"]]+MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["gradient"]]))<1e-9,
@@ -431,19 +431,19 @@ stopifnot(inherits(fig5_km$plot,"gtable"),length(fig5_km$spec$titles)==8,
   grepl("f: Kaplan-Meier AVPC-free survival",fig5_km$legend,fixed=TRUE),
   grepl("g: Kaplan-Meier NEPC-free survival",fig5_km$legend,fixed=TRUE),
   grepl("top vs bottom 10% of the transferred XGBoost score",fig5_km$legend,fixed=TRUE),
-  grepl("h: Kaplan-Meier 10-year event-free probability (95% CI) from 180 days after the sequencing date",fig5_km$legend,fixed=TRUE),
+  grepl("h: Kaplan-Meier 5-year event-free probability (95% CI) from 180 days after the sequencing date",fig5_km$legend,fixed=TRUE),
   grepl("All use the sequencing clock (sequenced patients).",fig5_km$legend,fixed=TRUE),
   !grepl("hazard ratio",fig5_km$legend,ignore.case=TRUE))
 fig5_km_no_d <- manuscript_federated_transfer_no_dfci(transfer_metrics,transfer_clinical,km_tables,
   include=c("gleason","trio"),key="federated_05_transfer_no_dfci__no_d")
 stopifnot(length(fig5_km_no_d$spec$titles)==7,identical(fig5_km_no_d$spec$layout[4,],rep(4:6,each=2)),
   grepl("d: Kaplan-Meier platinum-free",fig5_km_no_d$legend,fixed=TRUE),
-  grepl("g: Kaplan-Meier 10-year",fig5_km_no_d$legend,fixed=TRUE))
+  grepl("g: Kaplan-Meier 5-year",fig5_km_no_d$legend,fixed=TRUE))
 # Without the clinical comparison the KM panels follow panel a.
 fig5_km_a <- suppressMessages(manuscript_federated_transfer_no_dfci(transfer_metrics,NULL,km_tables))
 stopifnot(length(fig5_km_a$spec$titles)==5,grepl("b: Kaplan-Meier",fig5_km_a$legend,fixed=TRUE),
   identical(fig5_km_a$spec$layout[2,],rep(2:4,each=2)),all(fig5_km_a$spec$layout[3,]==5))
-# Main Figure 5: XGBoost only, the KM panels, then 10-year platinum by score decile, Gleason and any alteration.
+# Main Figure 5: XGBoost only, the KM panels, then 5-year platinum by score decile, Gleason and any alteration.
 fig5_main <- manuscript_federated_transfer_no_dfci(transfer_metrics,NULL,km_tables,include=character(),
   model_families="xgboost_cox",probability=TRUE)
 risk <- plot_federated_transfer_horizon_risk(km_tables,"xgboost_cox",180L)
@@ -451,17 +451,17 @@ risk_q <- plot_federated_transfer_horizon_risk(km_tables,"xgboost_cox",180L,scor
 stopifnot(identical(levels(risk_q$data$group)[1:2],c("Q1","Q5")),
   identical(levels(risk_q$data$stratifier_label)[1],"XGBoost Quintiles"))
 stopifnot(inherits(fig5_main$plot,"gtable"),length(fig5_main$spec$titles)==5,
-  tail(fig5_main$spec$titles,1)=="10-year platinum probability",
+  tail(fig5_main$spec$titles,1)=="5-year platinum probability",
   all(fig5_main$data$model_family=="xgboost_cox"),
   fig5_main$spec$row_heights[1]==MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["single"]],
   identical(fig5_main$spec$layout[2,],rep(2:4,each=2)),all(fig5_main$spec$layout[3,]==5),
-  grepl("e: Kaplan-Meier 10-year platinum probability",fig5_main$legend,fixed=TRUE),
+  grepl("e: Kaplan-Meier 5-year platinum probability",fig5_main$legend,fixed=TRUE),
   inherits(risk,"ggplot"),all(risk$data$endpoint=="platinum"),all(risk$data$clock=="sequencing"),
   setequal(unique(risk$data$stratifier),FEDERATED_TRANSFER_RISK_STRATIFIERS),
   setequal(as.character(risk$data$group),c(FEDERATED_TRANSFER_GRADIENT$score_decile$levels,
     "≤7","≥8","WT","≥1 MT")),
   identical(levels(risk$data$stratifier_label),c("XGBoost score","Gleason Score","TSG Status")),
-  identical(risk$labels$y,"10-year platinum probability"),
+  identical(risk$labels$y,"5-year platinum probability"),
   # 1 - KM swaps the interval: the event-free upper bound gives the lower probability bound.
   all(abs(risk$data$probability-(1-risk$data$event_free))<1e-12,na.rm=TRUE),
   all(abs(risk$data$probability_lo-(1-risk$data$hi))<1e-12,na.rm=TRUE),
@@ -627,7 +627,7 @@ stopifnot(inherits(fig5_hr$plot,"gtable"),length(fig5_hr$panels)==8L,
   grepl("TSG count (0–3), per additional altered gene",fig5_hr$legend,fixed=TRUE),
   grepl("Gleason score per 1-point increase",fig5_hr$legend,fixed=TRUE),
   grepl("c: Kaplan-Meier platinum-free survival",fig5_hr$legend,fixed=TRUE),
-  grepl("f: Kaplan-Meier 10-year Platinum probability",fig5_hr$legend,fixed=TRUE),
+  grepl("f: Kaplan-Meier 5-year Platinum probability",fig5_hr$legend,fixed=TRUE),
   !grepl("hazard ratio",fig5_endpoints$legend,ignore.case=TRUE))
 # Main Figure 5 endpoint subsets: endpoints limit panel a, km_endpoints limit the HR, KM and probability panels.
 fig5_subset <- manuscript_federated_transfer_no_dfci(transfer_metrics,NULL,km_tables,include=character(),

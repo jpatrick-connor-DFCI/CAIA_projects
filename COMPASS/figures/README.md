@@ -39,9 +39,9 @@ clock. Each gene counts once if it has any alteration. Each
 score uses the corresponding ADT-landmark model and pre-landmark laboratory
 values. Score and Gleason do not require sequencing; missing Gleason does not
 restrict the score or gene sets. The continuous score includes all quintiles.
-Rows run in letter order: a, b, c/d/e, f/g/h. Panels f/g/h show 10-year event
-probabilities (`FEDERATED_TRANSFER_KM_HORIZON = 3650`), so a group whose follow-up
-never reaches ADT/sequencing +10 years is labeled "Not estimable". Cox HR cells
+Rows run in letter order: a, b, c/d/e, f/g/h. Panels f/g/h show 5-year event
+probabilities (`FEDERATED_TRANSFER_KM_HORIZON = 1825`); a group whose follow-up
+never reaches sequencing +5 years is labeled "Not estimable". Cox HR cells
 (panel b and S9) are fitted whenever at least one event is observed
 (`FEDERATED_TRANSFER_COX_HR_MIN_EVENTS = 1`); KM curves still need 5 events. Rerun
 R preparation before rendering to rebuild the HR table and scene cache.
