@@ -85,6 +85,7 @@ COMPASS/
 │   │   ├── 03d_shallow_decision_tree.ipynb
 │   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v2 bundles scored on local DFCI endpoints
 │   │   ├── 05_LR_for_IHC.ipynb           # risk score -> future OncoPanel IHC / NE marker+ / NE+/AR- / AR marker- (LR + survival, Fig 6 export)
+│   │   ├── 05a_LR_for_IHC_v2.ipynb       # 05 on the v2 IHC extraction (broader NE+ / AR- / NE+/AR-, per part); -> ihc_extraction/v2/lr, no figure export
 │   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
 │   ├── testing/                          # reviewer/exploratory analyses
 │   │   ├── 06_reviewer_suggestions.ipynb
@@ -107,7 +108,9 @@ COMPASS/
 │       └── ESMO_AI_Figures.R
 ├── prostate_ihc/                         # original rule-based IHC extraction (not run by the notebooks)
 │   ├── extract_prostate_ihc.py           # step 1 -> ihc_extraction/intermediate/*.parquet
-│   └── oncopanel_ihc.py                  # step 2 -> ihc_extraction/results/oncopanel_prostate_*.csv
+│   ├── oncopanel_ihc.py                  # step 2 -> ihc_extraction/results/oncopanel_prostate_*.csv
+│   ├── extract_prostate_ihc_v2.py        # v2 step 1 (same cohort/data, broader markers + fixed parser) -> ihc_extraction/v2/intermediate
+│   └── oncopanel_ihc_v2.py               # v2 step 2 (v1 population, per-part calls) -> ihc_extraction/v2/results (run from 05a)
 ├── federated_models/                     # 04
 │   └── federated_clinical_comparison.py  # clinical comparison and transfer tables
 └── figures/                              # 05 prep + R figures

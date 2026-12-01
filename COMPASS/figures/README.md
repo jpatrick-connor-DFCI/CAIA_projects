@@ -51,7 +51,7 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | Export | Source |
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
-| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): raw risk-score AUC bars, day-0/180 HRs on one forest plot, mean AUC(t) bars; any IHC and NE marker-positive IHC only |
+| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): raw risk-score AUC bars, day-0/180 HRs on one forest plot, mean AUC(t) bars; all five IHC outcomes (any IHC, NE marker-positive, strict NE+/AR-, NE marker-positive without NE+/AR-, AR marker-negative) |
 | `supplement/S6_full_transfer_to_dfci.pdf` | Notebook 04 subpopulation comparison with `CLINICAL_MIN_EVENTS = 1` (every cell with an event is fitted) |
 | `supplement/S7_federated_checklist_transfer_to_DFCI.pdf` | Former main Figure 6 (generalized 0-day, 5-year checklist) |
 | `supplement/S8_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
@@ -211,7 +211,7 @@ analysis keys, settings and survival denominators are validated during preparati
 `COMPASS_IHC_FIGURE_COHORT` selects a cohort (default `all`). The figure requires days
 0/180 and manifest schema version 2 (which adds `tte_mean_auc.csv`); rerun notebook 05
 through its export cell if preparation reports a stale manifest. Main Figure 6 is
-`main/06_ihc_validation.pdf` (9 × 10 in) under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
+`main/06_ihc_validation.pdf` (15 × 10.5 in) under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
 `COMPASS_FIG_ROOT/ADT_figures`), with aggregate CSVs, caption and provenance in
 `main/ihc_validation/data/`. A previous `ihc_lm0_180.pdf` is moved into the cache.
 No patient predictions or audits are read or copied.

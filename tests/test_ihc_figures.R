@@ -7,9 +7,9 @@ local({
   input <- file.path(root,"data","ihc_extraction","lr")
   dir.create(input,recursive=TRUE)
   keys <- expand.grid(cohort="all",landmark_days=c(0,180),
-    outcome=c("ihc_any","ne_marker_pos","ne_pos_ar_neg","ar_marker_neg"),stringsAsFactors=FALSE)
+    outcome=c("ihc_any","ne_marker_pos","ne_pos_ar_neg","ne_marker_pos_wo_ne_pos_ar_neg","ar_marker_neg"),stringsAsFactors=FALSE)
   binary <- keys
-  binary$n <- 800L; binary$events <- rep(c(70,50),4)
+  binary$n <- 800L; binary$events <- rep(c(70,50),5)
   binary$auc <- .67; binary$auc_lo <- .58; binary$auc_hi <- .75
   binary$auc_raw_score <- .72; binary$auc_raw_score_lo <- .63; binary$auc_raw_score_hi <- .8
   binary$note <- ""
@@ -20,7 +20,7 @@ local({
   summary$hr_per_sd <- 1.5; summary$hr_lo <- 1.1; summary$hr_hi <- 2.05
   summary$p_wald <- .012; summary$cox_converged <- TRUE; summary$cox_note <- ""
   summary$raw_c <- .68
-  # AR marker-negative and NE+/AR- rows stay in the exports but are not drawn in Figure 6.
+  # Figure 6 draws all five outcomes; AR marker-negative gets a null HR.
   summary[summary$outcome=="ar_marker_neg",c("hr_per_sd","hr_lo","hr_hi")] <- list(.95,.61,1.48)
   summary$p_wald[summary$outcome=="ar_marker_neg"] <- .7
   summary[summary$outcome=="ne_marker_pos" & summary$landmark_days==180,c("hr_per_sd","hr_lo","hr_hi","p_wald")] <- list(1.1,.8,1.5,.4)
@@ -71,10 +71,10 @@ local({
   entry("final_figure_data_prep")
   stopifnot(!dir.exists(file.path(root,"figures")))
   prepared <- readRDS(file.path(root,"cache","ihc_validation","prepared.rds"))
-  # Figure 6 keeps any IHC and NE marker-positive IHC at days 0 and 180; year-by-year AUC(t) is not carried.
+  # Figure 6 keeps all five outcomes at days 0 and 180; year-by-year AUC(t) is not carried.
   stopifnot(identical(sort(names(prepared$tables)),sort(c("lr_models","tte_summary","tte_mean_auc","tte_counts"))),
-    all(vapply(prepared$tables,nrow,integer(1))==4L),
-    all(vapply(prepared$tables,function(d) all(d$outcome %in% c("ihc_any","ne_marker_pos")),logical(1))),
+    all(vapply(prepared$tables,nrow,integer(1))==10L),
+    all(vapply(prepared$tables,function(d) setequal(d$outcome,unique(keys$outcome)),logical(1))),
     !"raw_c" %in% names(prepared$tables$tte_summary),
     # Panel a plots the raw risk-score AUC; out-of-fold LR AUC is not carried into the figure.
     !any(c("auc","auc_lo","auc_hi","n_failed_folds") %in% names(prepared$tables$lr_models)),
@@ -98,11 +98,12 @@ local({
   for(part in "main") {
     output <- file.path(root,"figures",part,"ihc_validation","data")
     d <- read.csv(file.path(output,"tte_mean_auc.csv"))
-    stopifnot(setequal(d$landmark_days,c(0,180)),setequal(d$outcome,c("ihc_any","ne_marker_pos")),
+    stopifnot(setequal(d$landmark_days,c(0,180)),setequal(d$outcome,unique(keys$outcome)),
       !file.exists(file.path(output,"tte_auc.csv")),
-      !any(grepl("person_id|raw_c|ne_pos_ar_neg|ar_marker_neg",readLines(file.path(output,"tte_summary.csv")),fixed=FALSE)),
-      # AR marker-negative is only mentioned as analysed-but-not-shown, never as a plotted outcome.
-      !any(grepl("^Outcomes:.*AR",readLines(file.path(output,"caption.txt")))))
+      !any(grepl("person_id|raw_c",readLines(file.path(output,"tte_summary.csv")),fixed=FALSE)),
+      # The caption defines every plotted outcome and no longer lists any as analysed-but-not-shown.
+      any(grepl("^Outcomes.*AR marker-negative",readLines(file.path(output,"caption.txt")))),
+      !any(grepl("not shown",readLines(file.path(output,"caption.txt")),fixed=TRUE)))
   }
   stopifnot(file.rename(paste0(input,".hidden"),input))
   write("",file.path(input,"lr_models.csv"),append=TRUE)
@@ -127,15 +128,15 @@ local({
   source("COMPASS/figures/figure_typography.R")
   source("COMPASS/figures/ihc_validation.R")
   p <- ihc_bar_panel(prepared$tables$lr_models,"auc_raw_score","a","Risk-score AUC (95% CI)")
-  stopifnot(identical(levels(p$data$outcome_label),c("Any IHC","NE marker-positive IHC")),
+  stopifnot(identical(levels(p$data$outcome_label),unname(IHC_FIGURE_OUTCOMES)),length(IHC_FIGURE_OUTCOMES)==5L,
     identical(levels(p$data$landmark),c("Day 0","Day 180")),
     sum(is.na(p$data$value))==1,!any(p$data$value==0,na.rm=TRUE),
     sum(startsWith(p$data$label,"Not estimable"))==1,is.null(p$labels$subtitle))
   p <- ihc_bar_panel(prepared$tables$tte_mean_auc,"mean_auc","c","Mean AUC(t) (95% CI)")
   stopifnot(sum(is.na(p$data$value))==1,sum(startsWith(p$data$label,"Not estimable"))==1)
   p <- ihc_hr_panel(prepared$tables)
-  stopifnot(nrow(p$data)==4L,setequal(as.character(p$data$landmark),c("Day 0","Day 180")),
-    sum(startsWith(p$data$label,"Not estimable"))==1,any(grepl("P = 0.4",p$data$label,fixed=TRUE)))
-  ggplot2::ggsave(file.path(root,"synthetic_main.pdf"),prepared$plots$main,width=9,height=10,bg="white")
+  stopifnot(nrow(p$data)==10L,setequal(as.character(p$data$landmark),c("Day 0","Day 180")),
+    sum(startsWith(p$data$label,"Not estimable"))==1,any(grepl("P = 0.4",p$data$label,fixed=TRUE)),any(grepl("P = 0.7",p$data$label,fixed=TRUE)))
+  ggplot2::ggsave(file.path(root,"synthetic_main.pdf"),prepared$plots$main,width=15,height=10.5,bg="white")
   message("IHC figure workflow passed")
 })

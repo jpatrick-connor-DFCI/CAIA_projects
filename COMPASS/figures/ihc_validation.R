@@ -1,5 +1,8 @@
 # Notebook 05 aggregate-only manuscript Figure 6. No patient-level inputs or model fits.
-IHC_FIGURE_OUTCOMES <- c(ihc_any="Any IHC", ne_marker_pos="NE marker-positive IHC")
+# Every notebook 05 outcome, one facet each (order: broad -> specific, AR last).
+IHC_FIGURE_OUTCOMES <- c(ihc_any="Any IHC",ne_marker_pos="NE marker-positive",
+  ne_pos_ar_neg="NE+/AR- (strict)",ne_marker_pos_wo_ne_pos_ar_neg="NE marker-positive\nwithout NE+/AR-",
+  ar_marker_neg="AR marker-negative")
 IHC_FIGURE_LANDMARKS <- c(0,180)
 # Frozen federated XGBoost score: same color as Figure 5.
 IHC_FIGURE_COLOR <- "#B58900"
@@ -202,7 +205,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
       unchanged <- file.exists(path) && identical(previous$files[[part]],unname(tools::md5sum(path)))
       if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
         temporary <- tempfile(".ihc-",tmpdir=dirname(path),fileext=".pdf")
-        ggplot2::ggsave(temporary,prepared$plots[[part]],width=9,height=10,dpi=dpi,bg="white",device=figure_pdf_device)
+        ggplot2::ggsave(temporary,prepared$plots[[part]],width=15,height=10.5,dpi=dpi,bg="white",device=figure_pdf_device)
         if(!file.rename(temporary,path)) stop("Could not publish ",path)
       }
       files[part] <- path
@@ -222,14 +225,14 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
         utils::write.csv(d,file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
       }
       writeLines(c("Figure 6. Transferred risk score and subsequent IHC findings",paste0("Population: ",prepared$lr_meta$population,"; cohort: ",prepared$signature$cohort,"."),
-        "Outcomes: any IHC workup and NE marker-positive IHC on a later OncoPanel-sequenced prostate specimen. Landmarks: ADT initiation (day 0) and ADT +180 days.",
+        "Outcomes (on a later OncoPanel-sequenced prostate specimen): any IHC workup; NE marker-positive IHC; strict NE+/AR- IHC (NEPC_ihc phenotype); NE marker-positive IHC without NE+/AR-; AR marker-negative IHC. Landmarks: ADT initiation (day 0) and ADT +180 days.",
         "a. Binary AUC of the untransformed frozen risk score (no model fitting); patient-bootstrap 95% CIs. Events/patients above each bar.",
         "Binary outcomes are ever documented after the landmark through ADT +3650 days, not fixed-horizon outcomes. No observed IHC event does not establish a negative assay.",
         "b. Score-only Cox models fit to the full eligible population, without train/validation splitting, at days 0 and 180. HR per population SD; model-based 95% CI and two-sided Wald P (nominal, unadjusted for multiplicity). Patients/events at right.",
         "c. Raw-score survival-weighted IPCW mean AUC(t) on the manuscript week grid (event-time quartiles, at most 25 points; the estimator used in Figure 5), with censoring estimated in that population. Patient-bootstrap 95% CIs. Not the arithmetic mean of fixed-horizon AUCs.",
         "Survival follow-up ends at last contact, death or ADT +3650 days, whichever is earliest. Death is censored; these are cause-specific associations, not cumulative incidence estimates.",
-        "Prior NE marker-positive specimens exclude patients from the NE marker-positive outcome; prior any-IHC is allowed. Undated qualifying events exclude patients from survival analyses. Binary and survival denominators can differ.",
-        "AR marker-negative, strict NE+/AR- and NE marker-positive without NE+/AR- IHC are analysed in notebook 05 but not shown. IHC findings are not synonymous with a clinical NEPC diagnosis.",
+        "Prior any-IHC is allowed. Prior NE marker-positive specimens exclude patients from all three NE outcomes; NE marker-positive without NE+/AR- also excludes patients whose NE+/AR- IHC precedes their first NE marker-positive specimen. AR marker-negative excludes prior AR marker-negative specimens and NE+/AR- IHC before AR marker-negative IHC.",
+        "Undated qualifying events exclude patients from survival analyses. Binary and survival denominators can differ by outcome. IHC findings are not synonymous with a clinical NEPC diagnosis.",
         "All estimates, including nonsignificant results, are retained. Missing estimates/CIs are labeled; diagnostics and integration windows accompany the figure."),file.path(data_out,"caption.txt"))
       jsonlite::write_json(list(schema_version=2,source_checksums=prepared$signature$inputs,
         cohort=prepared$signature$cohort,landmarks=IHC_FIGURE_LANDMARKS),
