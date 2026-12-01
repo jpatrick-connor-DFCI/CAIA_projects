@@ -7,7 +7,7 @@ local({
   input <- file.path(root,"data","ihc_extraction","lr")
   dir.create(input,recursive=TRUE)
   keys <- expand.grid(cohort="all",landmark_days=c(0,180),
-    outcome=c("ihc_any","ne_pos","nepc_like","ar_low"),stringsAsFactors=FALSE)
+    outcome=c("ihc_any","ne_marker_pos","ne_pos_ar_neg","ar_marker_neg"),stringsAsFactors=FALSE)
   binary <- keys
   binary$n <- 800L; binary$events <- rep(c(70,50),4)
   binary$auc <- .67; binary$auc_lo <- .58; binary$auc_hi <- .75
@@ -20,33 +20,33 @@ local({
   summary$hr_per_sd <- 1.5; summary$hr_lo <- 1.1; summary$hr_hi <- 2.05
   summary$p_wald <- .012; summary$cox_converged <- TRUE; summary$cox_note <- ""
   summary$raw_c <- .68
-  # AR-low and NEPC-like rows stay in the exports but are not drawn in Figure 6.
-  summary[summary$outcome=="ar_low",c("hr_per_sd","hr_lo","hr_hi")] <- list(.95,.61,1.48)
-  summary$p_wald[summary$outcome=="ar_low"] <- .7
-  summary[summary$outcome=="ne_pos" & summary$landmark_days==180,c("hr_per_sd","hr_lo","hr_hi","p_wald")] <- list(1.1,.8,1.5,.4)
+  # AR marker-negative and NE+/AR- rows stay in the exports but are not drawn in Figure 6.
+  summary[summary$outcome=="ar_marker_neg",c("hr_per_sd","hr_lo","hr_hi")] <- list(.95,.61,1.48)
+  summary$p_wald[summary$outcome=="ar_marker_neg"] <- .7
+  summary[summary$outcome=="ne_marker_pos" & summary$landmark_days==180,c("hr_per_sd","hr_lo","hr_hi","p_wald")] <- list(1.1,.8,1.5,.4)
   summary[2,c("hr_per_sd","hr_lo","hr_hi","p_wald")] <- NA
   summary$cox_converged[2] <- FALSE; summary$cox_note[2] <- "synthetic failed fit"
   auc <- merge(keys,data.frame(horizon_days=c(365,730,1095,1825)))
   auc$n <- 710L; auc$n_cases <- 20L; auc$n_controls <- 300L
   auc$raw_auc <- .70+.02*auc$horizon_days/365
   auc$raw_auc_lo <- auc$raw_auc-.1; auc$raw_auc_hi <- auc$raw_auc+.08; auc$note <- ""
-  missing <- auc$outcome=="ar_low" & auc$horizon_days==1095 & auc$landmark_days==0
+  missing <- auc$outcome=="ar_marker_neg" & auc$horizon_days==1095 & auc$landmark_days==0
   auc[missing,c("raw_auc","raw_auc_lo","raw_auc_hi")] <- NA
   auc$note[missing] <- "unsupported synthetic horizon"
-  auc[auc$outcome=="ne_pos" & auc$horizon_days==1825,c("raw_auc_lo","raw_auc_hi")] <- NA
+  auc[auc$outcome=="ne_marker_pos" & auc$horizon_days==1825,c("raw_auc_lo","raw_auc_hi")] <- NA
   counts <- summary[,c(names(keys),"n","events")]
   mean_auc <- counts
   mean_auc$mean_auc <- .69; mean_auc$mean_auc_lo <- .6; mean_auc$mean_auc_hi <- .77
   mean_auc$auc_bootstrap_valid <- 200L; mean_auc$n_auc_horizons_requested <- 25L
   mean_auc$n_auc_horizons_valid <- 25L; mean_auc$auc_start_days <- 90; mean_auc$auc_end_days <- 2400
   mean_auc$note <- ""
-  thin <- mean_auc$outcome=="ne_pos" & mean_auc$landmark_days==0
+  thin <- mean_auc$outcome=="ne_marker_pos" & mean_auc$landmark_days==0
   mean_auc[thin,c("mean_auc","mean_auc_lo","mean_auc_hi")] <- NA
   mean_auc$n_auc_horizons_valid[thin] <- 0L; mean_auc$note[thin] <- "no estimable AUC(t) horizon"
   tables <- list(lr_models=binary,tte_summary=summary,tte_auc=auc,tte_mean_auc=mean_auc,tte_counts=counts)
   schema <- 2L
   settings <- list(cohorts="all",landmarks=c(0,180),min_events=1L,n_bootstrap=200L,seed=0L,
-    nepc_like_rule="NEPC_ihc only (strict)",population="every scored patient",alpha=.05,oncopanel_only=FALSE)
+    ne_pos_ar_neg_rule="NEPC_ihc only (strict)",population="every scored patient",alpha=.05,oncopanel_only=FALSE)
   publish <- function() {
     for(name in names(tables)) write.csv(tables[[name]],file.path(input,paste0(name,".csv")),row.names=FALSE,na="")
     for(name in c("run_meta","tte_meta")) jsonlite::write_json(settings,file.path(input,paste0(name,".json")),auto_unbox=TRUE)
@@ -71,10 +71,10 @@ local({
   entry("final_figure_data_prep")
   stopifnot(!dir.exists(file.path(root,"figures")))
   prepared <- readRDS(file.path(root,"cache","ihc_validation","prepared.rds"))
-  # Figure 6 keeps any IHC and NE-positive IHC at days 0 and 180; year-by-year AUC(t) is not carried.
+  # Figure 6 keeps any IHC and NE marker-positive IHC at days 0 and 180; year-by-year AUC(t) is not carried.
   stopifnot(identical(sort(names(prepared$tables)),sort(c("lr_models","tte_summary","tte_mean_auc","tte_counts"))),
     all(vapply(prepared$tables,nrow,integer(1))==4L),
-    all(vapply(prepared$tables,function(d) all(d$outcome %in% c("ihc_any","ne_pos")),logical(1))),
+    all(vapply(prepared$tables,function(d) all(d$outcome %in% c("ihc_any","ne_marker_pos")),logical(1))),
     !"raw_c" %in% names(prepared$tables$tte_summary),
     !any(grepl("raw_score",names(prepared$tables$lr_models))),
     anyNA(prepared$tables$lr_models$auc),any(prepared$tables$tte_summary$p_wald>.05,na.rm=TRUE),
@@ -97,10 +97,10 @@ local({
   for(part in "main") {
     output <- file.path(root,"figures",part,"ihc_validation","data")
     d <- read.csv(file.path(output,"tte_mean_auc.csv"))
-    stopifnot(setequal(d$landmark_days,c(0,180)),setequal(d$outcome,c("ihc_any","ne_pos")),
+    stopifnot(setequal(d$landmark_days,c(0,180)),setequal(d$outcome,c("ihc_any","ne_marker_pos")),
       !file.exists(file.path(output,"tte_auc.csv")),
-      !any(grepl("person_id|raw_c|nepc_like|ar_low",readLines(file.path(output,"tte_summary.csv")),fixed=FALSE)),
-      # AR-low is only mentioned as analysed-but-not-shown, never as a plotted outcome.
+      !any(grepl("person_id|raw_c|ne_pos_ar_neg|ar_marker_neg",readLines(file.path(output,"tte_summary.csv")),fixed=FALSE)),
+      # AR marker-negative is only mentioned as analysed-but-not-shown, never as a plotted outcome.
       !any(grepl("^Outcomes:.*AR",readLines(file.path(output,"caption.txt")))))
   }
   stopifnot(file.rename(paste0(input,".hidden"),input))
@@ -126,7 +126,7 @@ local({
   source("COMPASS/figures/figure_typography.R")
   source("COMPASS/figures/ihc_validation.R")
   p <- ihc_bar_panel(prepared$tables$lr_models,"auc","a","Out-of-fold AUC (95% CI)")
-  stopifnot(identical(levels(p$data$outcome_label),c("Any IHC","NE-positive IHC")),
+  stopifnot(identical(levels(p$data$outcome_label),c("Any IHC","NE marker-positive IHC")),
     identical(levels(p$data$landmark),c("Day 0","Day 180")),
     sum(is.na(p$data$value))==1,!any(p$data$value==0,na.rm=TRUE),
     sum(startsWith(p$data$label,"Not estimable"))==1,is.null(p$labels$subtitle))

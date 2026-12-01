@@ -2366,7 +2366,7 @@ validate_federated_checklist_cell <- function(d, f, horizon_column, filename) {
   if(!nrow(d) || any(is.na(d$landmark_days) | d$landmark_days!=f$landmark_days) ||
      any(is.na(d[[horizon_column]]) | d[[horizon_column]]!=f$horizon_days))
     stop("Stale or mismatched ",filename,": expected landmark ",f$landmark_days,
-      " and horizon ",f$horizon_days," days. Rerun 04_federated_transfer.ipynb, then 05_prep_figure_data.ipynb.")
+      " and horizon ",f$horizon_days," days. Rerun 04_federated_transfer.ipynb, then 06_prep_figure_data.ipynb.")
 }
 
 # Empty tables are not written, so Figure 6 is skipped rather than half drawn.
@@ -4355,7 +4355,7 @@ figure_worker_result <- function(x) {
 }
 
 figure_notebook_manifest <- function(config, check_sources = TRUE) {
-  guidance <- "Run 05_prep_figure_data.ipynb with the requested settings, then rerun COMPASS/figures/figure_run.R."
+  guidance <- "Run 06_prep_figure_data.ipynb with the requested settings, then rerun COMPASS/figures/figure_run.R."
   fail <- function(detail) stop(detail, "\n", guidance, call. = FALSE)
   path <- file.path(config$cache_root, "manifest.json")
   if (!file.exists(path)) fail(paste("Missing notebook-prepared manifest:", path))
@@ -4462,7 +4462,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     groups <- setdiff(groups,"nepc_tier_specificity")
     if(!length(groups)) return(invisible(list(tiers=tiers)))
   }
-  # Notebook 11 supplies its own aggregate-only snapshot, independent of notebook 05.
+  # Notebook 05 supplies its own aggregate-only snapshot, independent of notebook 06.
   ihc <- NULL
   if("ihc_validation" %in% groups) {
     source(file.path(dirname(pipeline_path),"ihc_validation.R"),local=TRUE)
@@ -4472,7 +4472,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     if(!length(groups)) return(invisible(list(ihc=ihc,tiers=tiers)))
   }
   # Notebook 07 is independently prepared and has its own aggregate-only receipt.
-  # Its dedicated R snapshot needs neither notebook 05 nor unrelated federated inputs.
+  # Its dedicated R snapshot needs neither notebook 06 nor unrelated federated inputs.
   augmentation <- NULL
   if("checklist_augmentation" %in% groups) {
     source(file.path(dirname(pipeline_path),"checklist_augmentation.R"),local=TRUE)

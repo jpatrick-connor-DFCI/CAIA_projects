@@ -199,7 +199,7 @@ plot_cohort_event_overview <- function(d, cohorts, landmark = 180L) {
 
 render_cohort_overview <- function(manifest, config, forest_config=NULL) {
   prepared <- manifest$cohort_overview
-  if (is.null(prepared)) stop("Run 05_prep_figure_data.ipynb to prepare the new cohort overview tables.")
+  if (is.null(prepared)) stop("Run 06_prep_figure_data.ipynb to prepare the new cohort overview tables.")
   incidence <- figure_read_parquet(file.path(prepared$directory, "incidence.parquet"))
   landmark <- config$forest_landmark
   plots <- list(event_incidence = plot_cohort_event_overview(incidence, config$forest_cohorts, landmark))
@@ -235,7 +235,7 @@ render_cohort_overview <- function(manifest, config, forest_config=NULL) {
 }
 
 # ============================================================================
-# ---- metastatic-label preparation (R fallback for notebook 05's Polars prep) 
+# ---- metastatic-label preparation (R fallback for notebook 06's Polars prep) 
 # ============================================================================
 # R-only preparation for COMPASS/figures/figure_run.R. Uses the existing intent labels,
 # metastatic-diagnosis LLM task and dated regex stages; no model refits.

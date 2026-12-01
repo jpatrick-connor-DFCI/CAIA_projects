@@ -134,7 +134,7 @@ local({
   # Fixture setup represents the separate notebook preparation stage. Python
   # is then unavailable for every R workflow stage, not just render-only.
   missing <- tryCatch(figure_notebook_manifest(cfg), error = identity)
-  stopifnot(inherits(missing, "error"), grepl("05_prep_figure_data.ipynb", conditionMessage(missing), fixed = TRUE))
+  stopifnot(inherits(missing, "error"), grepl("06_prep_figure_data.ipynb", conditionMessage(missing), fixed = TRUE))
   config_path <- file.path(root, "fixture-config.json")
   jsonlite::write_json(cfg, config_path, auto_unbox = TRUE)
   stopifnot(system2("python3", c(shQuote(file.path(dirname(pipeline_path), "prepare_figure_data.py")),
@@ -142,7 +142,7 @@ local({
   for (name in c("system", "system2")) assign(name, function(...) stop("Process launch forbidden during R figures"), .GlobalEnv)
   on.exit(rm(list = c("system", "system2"), envir = .GlobalEnv), add = TRUE)
   mismatch <- tryCatch(figure_notebook_manifest(modifyList(cfg, list(cohorts = "arpi"))), error = identity)
-  stopifnot(inherits(mismatch, "error"), grepl("05_prep_figure_data.ipynb", conditionMessage(mismatch), fixed = TRUE))
+  stopifnot(inherits(mismatch, "error"), grepl("06_prep_figure_data.ipynb", conditionMessage(mismatch), fixed = TRUE))
   t1 <- system.time(first <- run_cached_figure_workflow(cfg, pipeline_path, "all", dpi = 60,
     prepare_workers = 1L, render_workers = 2L, forest_config = forest, federated_config = fc, manuscript_only = FALSE))[["elapsed"]]
   retained_exports <- figure_retained_exports(pipeline_path)
@@ -190,7 +190,7 @@ local({
     forest_config = forest, federated_config = fc, manuscript_only = FALSE)
   stopifnot(all(vapply(third$rendered, function(x) x$rendered == 0L, logical(1))))
   stale <- tryCatch(figure_notebook_manifest(cfg), error = identity)
-  stopifnot(inherits(stale, "error"), grepl("05_prep_figure_data.ipynb", conditionMessage(stale), fixed = TRUE))
+  stopifnot(inherits(stale, "error"), grepl("06_prep_figure_data.ipynb", conditionMessage(stale), fixed = TRUE))
   # Run the actual COMPASS/figures/figure_run.R with only federated groups
   # enabled and raw patient input hidden. This verifies the toggle wiring as
   # well as the helper API.
@@ -248,7 +248,7 @@ local({
   Sys.setFileTime(site_path, file.info(site_path)$mtime + 5)
   changed_sites <- tryCatch(figure_notebook_manifest(federated_cfg), error = identity)
   stopifnot(inherits(changed_sites, "error"),
-            grepl("05_prep_figure_data.ipynb", conditionMessage(changed_sites), fixed = TRUE))
+            grepl("06_prep_figure_data.ipynb", conditionMessage(changed_sites), fixed = TRUE))
   # Optional DeepHit and checklist exports render after a later delivery. The
   # first workflow run above already exercised the missing-input fallback.
   for(suffix in c("","_no_DFCI")) {

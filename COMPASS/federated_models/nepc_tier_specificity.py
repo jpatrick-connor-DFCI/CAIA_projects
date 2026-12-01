@@ -149,7 +149,7 @@ def run(scores, local, followup, *, landmarks=(0, 180), n_bootstrap=200, seed=0,
     summary = summary.drop(columns=["raw_c", "raw_c_lo", "raw_c_hi", "c_bootstrap_valid"])
     # The shared survival engine also supports specimen-IHC exclusions; those
     # are not part of these diagnosis-tier populations.
-    counts = counts.drop(columns=["excluded_nepc_before_ar_low"], errors="ignore")
+    counts = counts.drop(columns=["excluded_ne_pos_ar_neg_before_ar_marker_neg"], errors="ignore")
     for reason in ("missing_labels", "other_tier", "untiered_nepc"):
         extra = audit.assign(excluded=audit.exclusion_reason.eq(reason)).groupby(
             ["landmark_days", "outcome"]).excluded.sum()

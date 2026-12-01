@@ -5,7 +5,7 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
 
 ## Running
 
-1. For the standard figure groups, run `COMPASS/notebooks/manuscript/05_prep_figure_data.ipynb`.
+1. For the standard figure groups, run `COMPASS/notebooks/manuscript/06_prep_figure_data.ipynb`.
    It calls `prepare_figure_data.py` to scan the cohort data and federated
    deliveries into Polars tables plus a manifest under `COMPASS_FIGURE_DATA_ROOT`.
 2. Run the two R entry scripts (both in `COMPASS/notebooks/figures/`; the code they source
@@ -28,7 +28,7 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
    the preparation stage before rendering so the scene cache is current.
 
 The R code never calls Python. Missing or changed prepared inputs stop with a
-message to rerun notebook 05 (notebook 07 for `checklist_augmentation`).
+message to rerun notebook 06 (notebook 07 for `checklist_augmentation`).
 
 The Figure 05 Cox-HR alternative uses three analysis sets at the 0- and
 180-day landmarks: the full scored ADT cohort for the continuous XGBoost score
@@ -51,7 +51,7 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | Export | Source |
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
-| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 11): out-of-fold LR AUC bars, day-0/180 HRs on one forest plot, mean AUC(t) bars; any IHC and NE-positive IHC only |
+| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): out-of-fold LR AUC bars, day-0/180 HRs on one forest plot, mean AUC(t) bars; any IHC and NE marker-positive IHC only |
 | `supplement/S6_full_transfer_to_dfci.pdf` | Notebook 04 subpopulation comparison with `CLINICAL_MIN_EVENTS = 1` (every cell with an event is fitted) |
 | `supplement/S7_federated_checklist_transfer_to_DFCI.pdf` | Former main Figure 6 (generalized 0-day, 5-year checklist) |
 | `supplement/S8_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
@@ -144,7 +144,7 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
 | `transfer_checklists` | `06_transfer_checklists/` | Supplementary Fig 7: transfer checklists, plus one panel per landmark x horizon |
 | `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,180}_h1825/` | Notebook 07: five-year analyses at days 0/180, local Gleason/TSG augmentation, four-group risk |
-| `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `main/ihc_validation/data/`) | Main Fig 6, notebook 11: out-of-fold LR binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
+| `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `main/ihc_validation/data/`) | Main Fig 6, notebook 05: out-of-fold LR binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
 | `nepc_tier_specificity` (enabled by default) | `supplement/S8_nepc_tier_specificity.pdf` (data in `supplement/nepc_tier_specificity/data/`) | Supplementary Fig 8, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180 |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
@@ -179,7 +179,7 @@ after this schema change (manifest version 2).
 
 `COMPASS_NEPC_TIER_ROOT` overrides the input directory (default:
 `<COMPASS_FEDERATED_TRANSFER_NO_DFCI>/nepc_tier_specificity`). The R group has its own
-checksum-validated snapshot and does not require notebook 05 when run alone:
+checksum-validated snapshot and does not require notebook 06 when run alone:
 
 ```bash
 COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
@@ -192,7 +192,7 @@ caption in `supplement/nepc_tier_specificity/data/`. A previous
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
 
 The IHC group consumes the aggregate exports and final `figure_manifest.json` from
-[`11_LR_for_IHC.ipynb`](../notebooks/text_interpretability/11_LR_for_IHC.ipynb).
+[`05_LR_for_IHC.ipynb`](../notebooks/manuscript/05_LR_for_IHC.ipynb).
 Run all notebook cells first, then:
 
 ```bash
@@ -205,19 +205,19 @@ Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
 Rscript COMPASS/notebooks/figures/run_figure_render.R
 ```
 
-This group independently prepares a snapshot without notebook 05. Rendering uses
+This group independently prepares a snapshot without notebook 06. Rendering uses
 only that snapshot; rerun preparation after changing notebook exports. Input checksums,
 analysis keys, settings and survival denominators are validated during preparation.
 `COMPASS_IHC_FIGURE_COHORT` selects a cohort (default `all`). The figure requires days
-0/180 and manifest schema version 2 (which adds `tte_mean_auc.csv`); rerun notebook 11
+0/180 and manifest schema version 2 (which adds `tte_mean_auc.csv`); rerun notebook 05
 through its export cell if preparation reports a stale manifest. Main Figure 6 is
 `main/06_ihc_validation.pdf` (9 × 10 in) under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
 `COMPASS_FIG_ROOT/ADT_figures`), with aggregate CSVs, caption and provenance in
 `main/ihc_validation/data/`. A previous `ihc_lm0_180.pdf` is moved into the cache.
 No patient predictions or audits are read or copied.
 
-Figure 6 shows any IHC and NE-positive IHC regardless of significance. AR-low,
-`nepc_like` and `ne_pos_excl_nepc` stay in the notebook's LR and survival tables but
+Figure 6 shows any IHC and NE marker-positive IHC regardless of significance. AR marker-negative,
+`ne_pos_ar_neg` and `ne_marker_pos_wo_ne_pos_ar_neg` stay in the notebook's LR and survival tables but
 not the figure. Panel a is a vertical bar chart of out-of-fold LR binary AUCs with
 patient-bootstrap CIs. Panel b puts the day-0 and day-180 Cox HRs per SD on one forest
 plot (full eligible population, 95% Wald CIs, nominal two-sided Wald p-values), as in
@@ -256,7 +256,7 @@ stay under `COMPASS_FIGURE_DATA_ROOT`. Figures are written as PDF only; PNG/SVG 
 | `COMPASS_FIG_ROOT` | `/data/gusev/USERS/jpconnor/figures/CAIA/COMPASS` |
 | `COMPASS_FIGURE_DATA_ROOT` | `<COMPASS_DATA_ROOT>/figure_data` |
 | `COMPASS_RHINO_ROOT` | `<COMPASS_DATA_ROOT>/rhino_data_v2` |
-| `COMPASS_FEDERATED_RESULTS`, `COMPASS_FEDERATED_TRANSFER_NO_DFCI`, `COMPASS_FEDERATED_FIGURE_DATA` | paths under `COMPASS_RHINO_ROOT`; set the same values for notebook 05 |
+| `COMPASS_FEDERATED_RESULTS`, `COMPASS_FEDERATED_TRANSFER_NO_DFCI`, `COMPASS_FEDERATED_FIGURE_DATA` | paths under `COMPASS_RHINO_ROOT`; set the same values for notebook 06 |
 | `COMPASS_RENDER_PROFILE` | `fast` (200 dpi rasters); `publication` uses 600 dpi |
 | `COMPASS_RENDER_OVERWRITE`, `COMPASS_PREPARE_OVERWRITE` | `false` |
 | `COMPASS_RENDER_WORKERS`, `COMPASS_PREPARE_WORKERS` | `2`, `1` |
@@ -328,7 +328,7 @@ and methods in its own `data/` subfolder.
 set it to `0` for the primary alone or `180` for the additional landmark. Each
 landmark has its own cohorts, fits, bootstrap diagnostics, and cache/receipt.
 The existing Figure 6 is retained. This group consumes notebook 07's checksummed
-aggregate receipt independently of notebook 05. Preparation caches its scenes;
+aggregate receipt independently of notebook 06. Preparation caches its scenes;
 rendering uses that snapshot without reading patient data or invoking Python.
 The group is disabled by default so existing figure runs do not require a new
 analysis. The notebook's last code cell runs both R stages with matching paths.
@@ -385,5 +385,5 @@ and documented Gleason. The ADT-day-0 genomic sensitivity requires a pre-ADT rep
 | `checklist_supplement.R` | Predictive-checklist cards |
 | `checklist_augmentation.R` | Notebook 07 aggregate-only cache and alternative Figure 6 panels |
 | `figure_typography.R` | Shared fonts and sizes (also read by the Python plots) |
-| `prepare_figure_data.py` | Python preparation called from notebook 05 |
+| `prepare_figure_data.py` | Python preparation called from notebook 06 |
 | `retained_exports.txt` | Legacy curated export list |

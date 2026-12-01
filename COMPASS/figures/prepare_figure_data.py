@@ -1,6 +1,6 @@
 """Prepare immutable Polars figure tables and source fingerprints for COMPASS/figures.
 
-Imported by 05_prep_figure_data.ipynb. Patient
+Imported by 06_prep_figure_data.ipynb. Patient
 tables stay under the data root, never under the public figure output tree.
 The large longitudinal CSV is scanned once per changed treatment arm for the
 patient table. R keeps the survival/statistical estimators and caches their
@@ -392,7 +392,7 @@ def prepare_cohort_overview(config: dict) -> dict:
             table.write_parquet(temporary)
             os.replace(temporary, directory / f"{name}.parquet")
         if sources != [fingerprint(p) for p in paths.values()]:
-            raise RuntimeError("Cohort overview inputs changed during preparation; rerun notebook 05")
+            raise RuntimeError("Cohort overview inputs changed during preparation; rerun notebook 06")
         atomic_json(directory / "manifest.json", {"key": key, "outputs": {
             name: fingerprint(directory / f"{name}.parquet") for name in names}})
     outputs = list(json.loads((directory / "manifest.json").read_text())["outputs"].values())

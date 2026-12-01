@@ -47,21 +47,21 @@ and `PROFILE_DATA/parquet/` (`CDM_SPEC_CON_ids`, `IDM_CARG_DIAGNOSIS`). Override
 
 **Pipeline use.** The COMPASS notebooks do not run this code or read any raw data. Testing notebook
 `COMPASS/notebooks/testing/11_prostate_ihc_extraction.ipynb` and `ihc_lr.py` (notebook
-`text_interpretability/11_LR_for_IHC.ipynb`) read only the two pre-existing step-2 CSVs in
+`manuscript/05_LR_for_IHC.ipynb`) read only the two pre-existing step-2 CSVs in
 `ihc_extraction/results/`. The LR outcomes come from matched specimens only, dated by the earliest lesional
 `specimen_date`:
 - `ihc_any`: >=1 lesional row in the long CSV, so Ki-67-only workups count;
-- `ne_pos`: `NE_any_pos`;
-- `nepc_like`: strict `NEPC_ihc` only. It is a subset of `NE_any_pos`, so it shares `ne_pos`'s population with fewer events;
-- `ne_pos_excl_nepc`: `NE_any_pos` with the NEPC group removed, the NE analogue of the `ar_low` rule: patients whose
-  earliest future NE-positive specimen is NEPC-like (same-date ties count as NEPC first), or who have an undated
-  NEPC-like specimen, are excluded (audit reason `nepc_before_ne_pos`);
-- `ar_low`: `ARaxis_any_neg & ~ARaxis_any_pos`, i.e. >=1 AR-axis marker negative and none positive, whatever the NE
-  stains show. A prior AR-low specimen excludes the patient from this fit, as a prior NE-positive one does from the
-  two NE fits. So does NEPC-like (`NEPC_ihc`) IHC before AR-low: the patient's earliest AR-low specimen in the
-  window is NEPC-like (same-date ties count as NEPC first), or an NEPC-like specimen is undated. A pure AR-low
-  specimen before a later NEPC-like one is still an event. The survival analysis applies the same exclusion
-  (audit reason `nepc_before_ar_low`).
+- `ne_marker_pos`: `NE_any_pos`;
+- `ne_pos_ar_neg`: strict `NEPC_ihc` only. It is a subset of `NE_any_pos`, so it shares `ne_marker_pos`'s population with fewer events;
+- `ne_marker_pos_wo_ne_pos_ar_neg`: `NE_any_pos` with the NE+/AR- group removed, the NE analogue of the `ar_marker_neg` rule: patients whose
+  earliest future NE marker-positive specimen is NE+/AR- (same-date ties count as NE+/AR- first), or who have an undated
+  NE+/AR- specimen, are excluded (audit reason `ne_pos_ar_neg_before_ne_marker_pos`);
+- `ar_marker_neg`: `ARaxis_any_neg & ~ARaxis_any_pos`, i.e. >=1 AR-axis marker negative and none positive, whatever the NE
+  stains show. A prior AR marker-negative specimen excludes the patient from this fit, as a prior NE marker-positive one does from the
+  two NE fits. So does NE+/AR- (`NEPC_ihc`) IHC before AR marker-negative: the patient's earliest AR marker-negative specimen in the
+  window is NE+/AR- (same-date ties count as NE+/AR- first), or an NE+/AR- specimen is undated. A pure AR marker-negative
+  specimen before a later NE+/AR- one is still an event. The survival analysis applies the same exclusion
+  (audit reason `ne_pos_ar_neg_before_ar_marker_neg`).
 
 By default (`ONCOPANEL_ONLY = False`) the LR analyses all scored patients. Setting it to `True` restricts to the
 `MRN_INT`s of `oncopanel_prostate_specimen_ihc.csv`, matched to a report or not.

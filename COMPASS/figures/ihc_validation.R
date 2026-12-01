@@ -1,5 +1,5 @@
-# Notebook 11 aggregate-only manuscript Figure 6. No patient-level inputs or model fits.
-IHC_FIGURE_OUTCOMES <- c(ihc_any="Any IHC", ne_pos="NE-positive IHC")
+# Notebook 05 aggregate-only manuscript Figure 6. No patient-level inputs or model fits.
+IHC_FIGURE_OUTCOMES <- c(ihc_any="Any IHC", ne_marker_pos="NE marker-positive IHC")
 IHC_FIGURE_LANDMARKS <- c(0,180)
 # Frozen federated XGBoost score: same color as Figure 5.
 IHC_FIGURE_COLOR <- "#B58900"
@@ -17,12 +17,12 @@ ihc_figure_tables <- function(tables, cohort="all") {
   for(name in names(required)) {
     d <- tables[[name]]
     keys <- c("cohort","landmark_days","outcome")
-    if(!all(c(keys,required[[name]]) %in% names(d))) stop("Incomplete notebook 11 table: ",name)
+    if(!all(c(keys,required[[name]]) %in% names(d))) stop("Incomplete notebook 05 table: ",name)
     if(anyNA(d[keys]) || anyDuplicated(d[keys])) stop("Missing/duplicate analysis keys in ",name)
     d <- d[d$cohort==cohort & d$landmark_days %in% IHC_FIGURE_LANDMARKS &
       d$outcome %in% names(IHC_FIGURE_OUTCOMES),,drop=FALSE]
     if(nrow(d)!=length(IHC_FIGURE_LANDMARKS)*length(IHC_FIGURE_OUTCOMES)) stop("Missing outcome or landmark in ",name,
-      "; rerun notebook 11 for days 0 and 180")
+      "; rerun notebook 05 for days 0 and 180")
     if(any(!is.finite(d$n) | d$n<0)) stop("Invalid population counts in ",name)
     # Keep fit/bootstrap/eligibility diagnostics alongside the plotted values.
     diagnostics <- switch(name,
@@ -149,15 +149,15 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
   snapshot <- file.path(cache,"prepared.rds")
   if(stage!="render") {
     receipt_path <- file.path(input,"figure_manifest.json")
-    if(!file.exists(receipt_path)) stop("Run all of 11_LR_for_IHC.ipynb, including its figure export cell: missing ",receipt_path)
+    if(!file.exists(receipt_path)) stop("Run all of 05_LR_for_IHC.ipynb, including its figure export cell: missing ",receipt_path)
     manifest <- jsonlite::fromJSON(receipt_path)
-    if(!identical(manifest$status,"complete")) stop("Incomplete notebook 11 figure export")
-    if(manifest$schema_version!=2L) stop("Stale notebook 11 export (no mean AUC(t)); rerun 11_LR_for_IHC.ipynb through its figure export cell")
+    if(!identical(manifest$status,"complete")) stop("Incomplete notebook 05 figure export")
+    if(manifest$schema_version!=2L) stop("Stale notebook 05 export (no mean AUC(t)); rerun 05_LR_for_IHC.ipynb through its figure export cell")
     required <- IHC_FIGURE_FILES
-    if(!setequal(manifest$files$name,required) || anyDuplicated(manifest$files$name)) stop("Invalid notebook 11 figure manifest")
+    if(!setequal(manifest$files$name,required) || anyDuplicated(manifest$files$name)) stop("Invalid notebook 05 figure manifest")
     paths <- file.path(input,manifest$files$name)
     if(any(!file.exists(paths)) || !identical(unname(tools::md5sum(paths)),manifest$files$md5))
-      stop("Notebook 11 exports changed; rerun notebook 11 and its final figure export cell")
+      stop("Notebook 05 exports changed; rerun notebook 05 and its final figure export cell")
     lr_meta <- jsonlite::fromJSON(file.path(input,"run_meta.json"))
     tte_meta <- jsonlite::fromJSON(file.path(input,"tte_meta.json"))
     for(key in c("cohorts","landmarks","min_events","n_bootstrap","seed"))
@@ -166,8 +166,8 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
     expected_population <- if(isTRUE(tte_meta$oncopanel_only))
       "scored patients in the prostate OncoPanel cohort (step-2 specimen CSV)" else "every scored patient"
     if(!identical(lr_meta$population,expected_population)) stop("LR and survival population settings disagree")
-    if(!grepl("strict",lr_meta$nepc_like_rule,fixed=TRUE) || !grepl("strict",tte_meta$nepc_like_rule,fixed=TRUE))
-      stop("Rerun 11_LR_for_IHC.ipynb with the strict NEPC-like outcome")
+    if(!grepl("strict",lr_meta$ne_pos_ar_neg_rule,fixed=TRUE) || !grepl("strict",tte_meta$ne_pos_ar_neg_rule,fixed=TRUE))
+      stop("Rerun 05_LR_for_IHC.ipynb with the strict NE+/AR- outcome")
     signature <- list(inputs=manifest$files,cohort=cohort,
       code=unname(tools::md5sum(file.path(script_dir,c("ihc_validation.R","figure_typography.R")))),
       typography=FIGURE_TYPOGRAPHY,font=FIGURE_FONT)
@@ -221,14 +221,14 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
         utils::write.csv(d,file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
       }
       writeLines(c("Figure 6. Transferred risk score and subsequent IHC findings",paste0("Population: ",prepared$lr_meta$population,"; cohort: ",prepared$signature$cohort,"."),
-        "Outcomes: any IHC workup and NE-positive IHC on a later OncoPanel-sequenced prostate specimen. Landmarks: ADT initiation (day 0) and ADT +180 days.",
+        "Outcomes: any IHC workup and NE marker-positive IHC on a later OncoPanel-sequenced prostate specimen. Landmarks: ADT initiation (day 0) and ADT +180 days.",
         "a. Binary AUC of held-out (out-of-fold) score-only logistic-regression predictions; patient-bootstrap 95% CIs. Events/patients above each bar.",
         "Binary outcomes are ever documented after the landmark through ADT +3650 days, not fixed-horizon outcomes. No observed IHC event does not establish a negative assay.",
         "b. Score-only Cox models fit to the full eligible population, without train/validation splitting, at days 0 and 180. HR per population SD; model-based 95% CI and two-sided Wald P (nominal, unadjusted for multiplicity). Patients/events at right.",
         "c. Raw-score survival-weighted IPCW mean AUC(t) on the manuscript week grid (event-time quartiles, at most 25 points; the estimator used in Figure 5), with censoring estimated in that population. Patient-bootstrap 95% CIs. Not the arithmetic mean of fixed-horizon AUCs.",
         "Survival follow-up ends at last contact, death or ADT +3650 days, whichever is earliest. Death is censored; these are cause-specific associations, not cumulative incidence estimates.",
-        "Prior NE-positive specimens exclude patients from the NE-positive outcome; prior any-IHC is allowed. Undated qualifying events exclude patients from survival analyses. Binary and survival denominators can differ.",
-        "AR-low, strict NEPC-like and NE-positive-without-NEPC IHC are analysed in notebook 11 but not shown. IHC findings are not synonymous with a clinical NEPC diagnosis.",
+        "Prior NE marker-positive specimens exclude patients from the NE marker-positive outcome; prior any-IHC is allowed. Undated qualifying events exclude patients from survival analyses. Binary and survival denominators can differ.",
+        "AR marker-negative, strict NE+/AR- and NE marker-positive without NE+/AR- IHC are analysed in notebook 05 but not shown. IHC findings are not synonymous with a clinical NEPC diagnosis.",
         "All estimates, including nonsignificant results, are retained. Missing estimates/CIs are labeled; diagnostics and integration windows accompany the figure."),file.path(data_out,"caption.txt"))
       jsonlite::write_json(list(schema_version=2,source_checksums=prepared$signature$inputs,
         cohort=prepared$signature$cohort,landmarks=IHC_FIGURE_LANDMARKS),

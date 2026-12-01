@@ -193,18 +193,18 @@ def test_step2_csvs_feed_ihc_lr(inputs):
     op.run(pq_dir, path_dir, inter, res)
     spec = il.load_oncopanel_ihc(res / ihc_paths.ONCOPANEL_SPECIMEN_FILE, res / ihc_paths.ONCOPANEL_LONG_FILE)
     flags = spec.set_index("UNIQUE_SAMPLE_ID")
-    assert flags.loc["U1", ["ihc_any", "ne_pos", "nepc_like", "ar_low"]].tolist() == [True] * 4
-    assert flags.loc["U2", ["ihc_any", "ne_pos", "nepc_like", "ar_low"]].tolist() == [True, True, False, False]
-    assert not flags.loc["U4", ["ihc_any", "ne_pos", "nepc_like", "ar_low"]].any()
+    assert flags.loc["U1", ["ihc_any", "ne_marker_pos", "ne_pos_ar_neg", "ar_marker_neg"]].tolist() == [True] * 4
+    assert flags.loc["U2", ["ihc_any", "ne_marker_pos", "ne_pos_ar_neg", "ar_marker_neg"]].tolist() == [True, True, False, False]
+    assert not flags.loc["U4", ["ihc_any", "ne_marker_pos", "ne_pos_ar_neg", "ar_marker_neg"]].any()
     assert flags.loc["U1", "specimen_date"] == pd.Timestamp("2021-02-01")      # lesional stain row date
     assert il.load_oncopanel_patients(res / ihc_paths.ONCOPANEL_SPECIMEN_FILE) == {1, 2, 4}
 
     scores = pd.DataFrame({"person_id": [1, 2, 4], "landmark_days": 0, "risk_score": [1., 2., 3.]})
     anchors = pd.Series(pd.Timestamp("2020-01-01"), index=[1, 2, 4])
     frame = il.build_ihc_frame(scores, spec, [0], anchors=anchors).set_index("person_id")
-    assert frame["ar_low_future"].to_dict() == {1: 1, 2: 0, 4: 0}
+    assert frame["ar_marker_neg_future"].to_dict() == {1: 1, 2: 0, 4: 0}
     # U2 is not strictly NEPC-like above, but its NE-positive IHC belongs to the union LR outcome.
-    assert frame["nepc_like_future"].to_dict() == {1: 1, 2: 1, 4: 0}
+    assert frame["ne_pos_ar_neg_future"].to_dict() == {1: 1, 2: 1, 4: 0}
     assert frame["unmatched_specimen_future"].to_dict() == {1: 0, 2: 0, 4: 0}   # U4 collected 2019, before ADT
 
 
@@ -220,4 +220,4 @@ def test_ki67_only_workup_counts_as_ihc(inputs, target, expected):
     spec, long = op.run(pq_dir, path_dir, inter, res)
     flags = il.load_oncopanel_ihc(spec.to_pandas(), long.to_pandas()).set_index("UNIQUE_SAMPLE_ID")
     assert bool(flags.loc["U1", "ihc_any"]) == expected
-    assert not flags.loc["U1", "ne_pos"] and not flags.loc["U1", "ar_low"]
+    assert not flags.loc["U1", "ne_marker_pos"] and not flags.loc["U1", "ar_marker_neg"]

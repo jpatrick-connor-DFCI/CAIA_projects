@@ -74,7 +74,7 @@ COMPASS/
 │   └── build_somatic_gleason_inputs.py   # sequencing and Gleason inputs
 │
 ├── notebooks/
-│   ├── manuscript/                       # 00-05, run in order from this directory
+│   ├── manuscript/                       # 00-06, run in order from this directory
 │   │   ├── 00_update_manual_annotations.ipynb
 │   │   ├── 01_preprocessing.ipynb        # cohort compile, ADT-intent strata + label review, preprocessing, diagnostics
 │   │   ├── 02_univariate.ipynb           # univariate arms + nominal-significance filter
@@ -84,7 +84,8 @@ COMPASS/
 │   │   ├── 03c_multivariate_adjust_only.ipynb # adjust-only refits into *_adjust_only trees
 │   │   ├── 03d_shallow_decision_tree.ipynb
 │   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v2 bundles scored on local DFCI endpoints
-│   │   └── 05_prep_figure_data.ipynb     # Polars figure tables + cache manifest
+│   │   ├── 05_LR_for_IHC.ipynb           # risk score -> future OncoPanel IHC / NE marker+ / NE+/AR- / AR marker- (LR + survival, Fig 6 export)
+│   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
 │   ├── testing/                          # reviewer/exploratory analyses
 │   │   ├── 06_reviewer_suggestions.ipynb
 │   │   ├── 07_checklist_test.ipynb
@@ -93,7 +94,6 @@ COMPASS/
 │   │   ├── 10_subgroup_mcrpc_transfer.ipynb
 │   │   └── 11_prostate_ihc_extraction.ipynb # summarise the pre-existing step-2 OncoPanel IHC CSVs (no raw reads)
 │   ├── text_interpretability/            # what the clinical text says about the risk score
-│   │   ├── 11_LR_for_IHC.ipynb           # risk score -> future OncoPanel IHC / NE+ / NEPC-like / AR-low (LR + survival, figure export)
 │   │   ├── 12_lexicon_enrichment.ipynb   # post-landmark pathology reports: prostate_ihc-aligned NE/IHC terms + calls, patient risk table, top vs bottom enrichment
 │   │   ├── 13_pathology_topics_vs_risk.ipynb # TF-IDF on notes AFTER each landmark (ADT + lm < date <= ADT + 10 y): top vs bottom decile
 │   │   ├── 14_clinical_notes_topics_vs_risk.ipynb # same on pooled Clinician/Imaging/Pathology notes
@@ -156,7 +156,7 @@ reporting notebook: it reads already-generated artifacts and refit nothing.
            multivariable_models/multivariate_analysis.py
  local_runs_<arm>/ , local_runs_<arm>_nepc/
         │
-        ├──► 05_prep_figure_data.ipynb, then COMPASS/notebooks/figures/run_figure_render.R (R; ADT, platinum)
+        ├──► 06_prep_figure_data.ipynb, then COMPASS/notebooks/figures/run_figure_render.R (R; ADT, platinum)
         │    <fig_root>/ (PDF exports)
         │
         ▼  02a_cohort_comparison.ipynb (read-only; 6 cohorts x 2 endpoints)
@@ -462,7 +462,7 @@ on the merged `profile_data` run:
   reading it — the cohorts are not the same patients, and the strict NEPC label is narrower than
   the Figure 2 classifier definition.
 - `COMPASS/figures/` — R manuscript figures for the ADT cohort, platinum endpoint. Run
-  `Rscript COMPASS/notebooks/figures/run_figure_render.R` after `05_prep_figure_data.ipynb`; the `FIGURES`
+  `Rscript COMPASS/notebooks/figures/run_figure_render.R` after `06_prep_figure_data.ipynb`; the `FIGURES`
   toggles at its top (or `COMPASS_FIGURE_GROUPS`) select the figure groups `cohort`, `llm`,
   `cohort_sensitivity`, `federated_univariable`, `federated_multivariable`,
   `transfer_survival` and `transfer_checklists`. Only the PDFs in
@@ -847,7 +847,7 @@ patient subsets with `COHORTS`, and the event(s) with `ENDPOINTS`
    see [Dependencies](#dependencies) and `COMPASS/multivariable_models/longitudinal/README.md`)
 6. `COMPASS/notebooks/manuscript/04_federated_transfer.ipynb` (scores the frozen federated bundles
    on the local endpoints; needs the `rhino_data_v2/` delivery)
-7. `COMPASS/notebooks/manuscript/05_prep_figure_data.ipynb` (Polars figure tables; reads step 6's
+7. `COMPASS/notebooks/manuscript/06_prep_figure_data.ipynb` (Polars figure tables; reads step 6's
    transfer outputs)
 8. `Rscript COMPASS/notebooks/figures/run_figure_render.R` (figure-group and manuscript-only toggles are in `COMPASS/figures/figure_run.R`; manuscript-only defaults to on for both R preparation and rendering)
 
@@ -1075,7 +1075,7 @@ config, as Figure 5 requires. The sequencing-clock run and the Gleason /
 TP53-RB1-PTEN clinical comparison (Figure 5 b–h) also use those two families. Without
 an age-only XGBoost model, XGBoost's `transferred_age` rows in the clinical
 comparison stay empty, and its other comparisons are unaffected. Rerun
-`05_prep_figure_data.ipynb` after 04, then
+`06_prep_figure_data.ipynb` after 04, then
 `COMPASS_FIGURE_GROUPS=transfer_survival Rscript COMPASS/notebooks/figures/run_figure_render.R`
 to render `figures/ADT_figures/05_transfer_survival/transfer_discrimination_no_dfci__platinum.pdf` (table in `figures/ADT_figure_data/05_transfer_survival/`
 (mean AUC(t) and paired ΔAUC(t) vs. age only, by endpoint) and federated manuscript
@@ -1093,7 +1093,7 @@ checklist probabilities, with censoring estimated on the DFCI cohort.
 For a CLI run, pass the additional JSON paths to the existing `--bundle` list,
 one bundle per file name. Only downloaded bundles from runs that excluded DFCI
 belong in this comparison.
-After rerunning `05_prep_figure_data.ipynb` and `COMPASS/notebooks/figures/run_figure_render.R`, the dynamic arm's
+After rerunning `06_prep_figure_data.ipynb` and `COMPASS/notebooks/figures/run_figure_render.R`, the dynamic arm's
 held-out federated metrics appear in the multivariate main figures when the
 corresponding DeepHit metrics CSV is available. The figures still render with
 Cox and XGBoost alone when it is absent. Transferred predictive checklist

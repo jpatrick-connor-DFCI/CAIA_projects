@@ -320,4 +320,4 @@ def test_r_figure_workflow_never_launches_python():
         assert "reticulate::" not in code, path
     helper = (PIPELINE_R.parent / "figure_workflow.R").read_text()
     assert "figure_notebook_manifest(config" in helper
-    assert "Run 05_prep_figure_data.ipynb" in helper
+    assert "Run 06_prep_figure_data.ipynb" in helper

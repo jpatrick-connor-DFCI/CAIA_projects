@@ -1,5 +1,5 @@
 # Notebook 07 writes aggregate tables; these R stages never execute Python.
-# A dedicated snapshot allows this group to run without notebook 05 or unrelated
+# A dedicated snapshot allows this group to run without notebook 06 or unrelated
 # federated deliveries. Patient inputs and OOF predictions are never read here.
 
 augmentation_placeholder <- function(title, detail) {

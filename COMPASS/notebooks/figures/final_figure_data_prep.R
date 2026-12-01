@@ -3,7 +3,7 @@
 #
 #   Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
 #   COMPASS_FIGURE_GROUPS=checklist_augmentation Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
-# The augmentation group consumes notebook 07's aggregate receipt independently of notebook 05.
+# The augmentation group consumes notebook 07's aggregate receipt independently of notebook 06.
 #
 # Toggles, paths and environment overrides live in COMPASS/figures/figure_run.R;
 # the plotting and workflow code it sources stays in COMPASS/figures/.

@@ -3,7 +3,7 @@
 #   final_figure_data_prep.R  stage "prepare": builds the cached figure data R needs
 #   run_figure_render.R       stage "render":  draws PDFs and writes figure data tables
 # Both expect `script_dir` (this folder) and `FIGURE_STAGE` to be set before sourcing.
-# Run 05_prep_figure_data.ipynb first for standard groups and notebook 11 for
+# Run 06_prep_figure_data.ipynb first for standard groups and notebook 05 for
 # ihc_validation; checklist_augmentation independently consumes 07_checklist_test.ipynb.
 # Flip the toggles below to run a subset of
 # figure groups. Only manuscript figures are rendered.
@@ -28,7 +28,7 @@ FIGURES <- c(
   transfer_survival       = TRUE,  # 05_transfer_survival: federated Fig 5 (no-DFCI transfer)
   transfer_checklists     = TRUE,  # 06_transfer_checklists: federated Fig 6 (transfer checklists)
   checklist_augmentation  = FALSE, # notebook 07: main/alternative_06 (enable after its reproduction audit)
-  ihc_validation          = TRUE,  # notebook 11: raw/LR AUC, Cox HR, time-dependent AUC
+  ihc_validation          = TRUE,  # notebook 05: raw/LR AUC, Cox HR, time-dependent AUC
   nepc_tier_specificity    = TRUE)  # notebook 04: NEPC tiers excluding higher tiers (supplement)
 
 # ---- Configuration ----------------------------------------------------------

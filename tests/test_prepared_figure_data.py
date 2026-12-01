@@ -274,7 +274,7 @@ def test_preparation_notebook_runs_all_python_cells(tmp_path, monkeypatch):
     monkeypatch.delenv("COMPASS_PREPARE_OVERWRITE", raising=False)
     root = Path(__file__).resolve().parents[1]
     monkeypatch.chdir(root)
-    notebook = json.loads((root / "COMPASS/notebooks/manuscript/05_prep_figure_data.ipynb").read_text())
+    notebook = json.loads((root / "COMPASS/notebooks/manuscript/06_prep_figure_data.ipynb").read_text())
     state = {"display": lambda frame: None}
     for i, cell in enumerate(notebook["cells"]):
         if cell["cell_type"] == "code":

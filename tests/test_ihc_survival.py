@@ -29,40 +29,40 @@ def specimen_rows(specs):
     return pd.DataFrame([
         {"DFCI_MRN": pid, "UNIQUE_SAMPLE_ID": str(i), "specimen_date": day(d),
          "collection_date": day(d), "path_matched": True, "ihc_any": True,
-         "ne_pos": kind in ("ne", "nepc"), "nepc_like": kind == "nepc",
-         "ar_low": kind in ("arlow", "nepc")}
+         "ne_marker_pos": kind in ("ne", "nepc"), "ne_pos_ar_neg": kind == "nepc",
+         "ar_marker_neg": kind in ("arlow", "nepc")}
         for i, (pid, d, kind) in enumerate(specs)])
 
 
-def test_ar_low_excludes_nepc_before_ar_low():
+def test_ar_marker_neg_excludes_ne_pos_ar_neg_before_ar_marker_neg():
     scores = pd.DataFrame({"person_id": range(1, 9), "landmark_days": 90, "risk_score": np.arange(8.)})
-    specs = [(1, 120, "nepc"),                      # NEPC-like is the first AR-low specimen
-             (2, 120, "arlow"), (2, 300, "nepc"),   # pure AR-low first -> event at 120
+    specs = [(1, 120, "nepc"),                      # NE+/AR- is the first AR marker-negative specimen
+             (2, 120, "arlow"), (2, 300, "nepc"),   # pure AR marker-negative first -> event at 120
              (3, 120, "arlow"),
              (4, 30, "nepc"),                       # prior
              (5, None, "nepc"),                     # undated
-             (6, 200, "arlow"), (6, 200, "nepc"),   # same-date tie -> NEPC first
-             (7, 150, "arlow"), (7, 5000, "nepc")]  # NEPC-like beyond the window is ignored
+             (6, 200, "arlow"), (6, 200, "nepc"),   # same-date tie -> NE+/AR- first
+             (7, 150, "arlow"), (7, 5000, "nepc")]  # NE+/AR- beyond the window is ignored
     audit = its.build_survival_frame(scores, specimen_rows(specs), its.load_followup(followup(8)), (90,))
-    ar = audit.query("outcome == 'ar_low'").set_index("person_id")
-    assert ar["exclusion_reason"].to_dict() == {1: "nepc_before_ar_low", 2: "", 3: "", 4: "prior_event",
-                                                5: "undated_event", 6: "nepc_before_ar_low", 7: "", 8: ""}
+    ar = audit.query("outcome == 'ar_marker_neg'").set_index("person_id")
+    assert ar["exclusion_reason"].to_dict() == {1: "ne_pos_ar_neg_before_ar_marker_neg", 2: "", 3: "", 4: "prior_event",
+                                                5: "undated_event", 6: "ne_pos_ar_neg_before_ar_marker_neg", 7: "", 8: ""}
     assert ar.loc[2, "event"] == 1 and ar.loc[2, "duration_days"] == 30
     assert ar.loc[[3, 7], "event"].eq(1).all() and ar.loc[8, "event"] == 0
-    ne = audit.query("outcome == 'ne_pos'").set_index("person_id")
+    ne = audit.query("outcome == 'ne_marker_pos'").set_index("person_id")
     assert ne.loc[[1, 2, 3, 6, 7, 8], "eligible"].all() and ne.loc[1, "event"] == 1
-    assert not audit.query("outcome != 'ar_low'")["exclusion_reason"].eq("nepc_before_ar_low").any()
-    # ne_pos without the NEPC group: first NE-positive specimen NEPC-like (1, 2, 6) is excluded; undated NEPC (5)
-    # reports as undated_event, 4 is prior, 7's NEPC-like is beyond the window.
-    excl = audit.query("outcome == 'ne_pos_excl_nepc'").set_index("person_id")
-    assert excl["exclusion_reason"].to_dict() == {1: "nepc_before_ne_pos", 2: "nepc_before_ne_pos", 3: "",
+    assert not audit.query("outcome != 'ar_marker_neg'")["exclusion_reason"].eq("ne_pos_ar_neg_before_ar_marker_neg").any()
+    # ne_marker_pos without the NE+/AR- group: first NE marker-positive specimen NE+/AR- (1, 2, 6) is excluded; undated NEPC (5)
+    # reports as undated_event, 4 is prior, 7's NE+/AR- is beyond the window.
+    excl = audit.query("outcome == 'ne_marker_pos_wo_ne_pos_ar_neg'").set_index("person_id")
+    assert excl["exclusion_reason"].to_dict() == {1: "ne_pos_ar_neg_before_ne_marker_pos", 2: "ne_pos_ar_neg_before_ne_marker_pos", 3: "",
                                                   4: "prior_event", 5: "undated_event",
-                                                  6: "nepc_before_ne_pos", 7: "", 8: ""}
-    assert not audit.query("outcome != 'ne_pos_excl_nepc'")["exclusion_reason"].eq("nepc_before_ne_pos").any()
+                                                  6: "ne_pos_ar_neg_before_ne_marker_pos", 7: "", 8: ""}
+    assert not audit.query("outcome != 'ne_marker_pos_wo_ne_pos_ar_neg'")["exclusion_reason"].eq("ne_pos_ar_neg_before_ne_marker_pos").any()
     _, _, counts = its.run_survival(audit, {"all": None}, n_bootstrap=0)
     c = counts.set_index("outcome")
-    assert c.loc["ar_low", "excluded_nepc_before_ar_low"] == 2 and c.loc["ar_low", "n"] == 4
-    assert c.loc["ne_pos", "excluded_nepc_before_ar_low"] == 0
+    assert c.loc["ar_marker_neg", "excluded_ne_pos_ar_neg_before_ar_marker_neg"] == 2 and c.loc["ar_marker_neg", "n"] == 4
+    assert c.loc["ne_marker_pos", "excluded_ne_pos_ar_neg_before_ar_marker_neg"] == 0
 
 
 def test_event_dates_censoring_exclusions_and_strict_nepc():
@@ -78,7 +78,7 @@ def test_event_dates_censoring_exclusions_and_strict_nepc():
              (3, 120, "ne"), (4, 120, "ne"), (5, 120, "ne"), (6, 3651, "ne"),
              (7, None, "ne"), (7, 120, "ne"), (8, 120, "ne"), (12, 3650, "ne")]
     audit = its.build_survival_frame(scores, specimen_rows(specs), its.load_followup(f), (90,))
-    ne = audit.query("outcome == 'ne_pos'").set_index("person_id")
+    ne = audit.query("outcome == 'ne_marker_pos'").set_index("person_id")
     assert ne.loc[1, "exclusion_reason"] == "prior_event"
     assert audit.query("person_id == 1 and outcome == 'ihc_any'").iloc[0].duration_days == 30
     assert ne.loc[2, "duration_days"] == 30 and ne.loc[2, "event"] == 1  # earliest, not row order
@@ -94,8 +94,8 @@ def test_event_dates_censoring_exclusions_and_strict_nepc():
     assert ne.loc[11, "event"] == 0 and ne.loc[11, "eligible"]  # no specimen, still followed
     assert ne.loc[12, "event"] == 1 and ne.loc[12, "duration_days"] == 3560
     assert ne.loc[~ne.eligible, "duration_days"].isna().all()
-    # nepc_like is strict: only patient 1's NEPC-like specimen is an event; NE-positive-only patients are not.
-    strict = audit.query("outcome == 'nepc_like'").set_index("person_id")
+    # ne_pos_ar_neg is strict: only patient 1's NE+/AR- specimen is an event; NE marker-positive-only patients are not.
+    strict = audit.query("outcome == 'ne_pos_ar_neg'").set_index("person_id")
     assert strict.loc[1, "event"] == 1 and strict.loc[1, "duration_days"] == 30 and strict.loc[1, "eligible"]
     assert strict.loc[[2, 3, 5, 12], "event"].eq(0).all()
 
@@ -183,7 +183,7 @@ def test_notebook_survival_cells_execute_and_export(tmp_path):
               SPECIMEN_PATH=data_path, LONG_PATH=data_path, OUT_DIR=tmp_path / "out", scores=scores,
               specimens=spec, LANDMARKS=(0,), COHORTS=("all",), members={"all": None},
               MIN_EVENTS=1, N_BOOTSTRAP=0, SEED=0, ONCOPANEL_ONLY=False)
-    nb = nbformat.read(ROOT / "COMPASS/notebooks/text_interpretability/11_LR_for_IHC.ipynb", as_version=4)
+    nb = nbformat.read(ROOT / "COMPASS/notebooks/manuscript/05_LR_for_IHC.ipynb", as_version=4)
     nbformat.validate(nb)
     ns["display"] = lambda *_: None
     # fmt is an existing helper defined in the LR results cell.
