@@ -10,7 +10,8 @@ IHC_FIGURE_FILENAME <- "06_ihc_validation.pdf"
 
 ihc_figure_tables <- function(tables, cohort="all") {
   required <- list(
-    lr_models=c("n","events","auc","auc_lo","auc_hi","note"),
+    # Panel a: AUC of the untransformed frozen score (no LR fit); out-of-fold LR AUC stays in notebook 05.
+    lr_models=c("n","events","auc_raw_score","auc_raw_score_lo","auc_raw_score_hi","note"),
     tte_summary=c("n","events","hr_per_sd","hr_lo","hr_hi","p_wald","cox_converged","cox_note"),
     tte_mean_auc=c("n","events","mean_auc","mean_auc_lo","mean_auc_hi","note"),
     tte_counts=c("n","events"))
@@ -26,7 +27,7 @@ ihc_figure_tables <- function(tables, cohort="all") {
     if(any(!is.finite(d$n) | d$n<0)) stop("Invalid population counts in ",name)
     # Keep fit/bootstrap/eligibility diagnostics alongside the plotted values.
     diagnostics <- switch(name,
-      lr_models=c("converged","n_failed_folds"),
+      lr_models=character(0),
       tte_summary=c("p_lrt","significant"),
       tte_mean_auc=c("auc_bootstrap_valid","n_auc_horizons_requested","n_auc_horizons_valid",
         "auc_start_days","auc_end_days"),
@@ -53,7 +54,7 @@ ihc_figure_tables <- function(tables, cohort="all") {
     if(probability && any(c(x,a,b)<0 | c(x,a,b)>1,na.rm=TRUE)) stop("AUC outside [0,1]")
     if(!probability && any(c(x,a,b)<=0,na.rm=TRUE)) stop("Nonpositive hazard ratio")
   }
-  check_interval(tables$lr_models,"auc","auc_lo","auc_hi",TRUE)
+  check_interval(tables$lr_models,"auc_raw_score","auc_raw_score_lo","auc_raw_score_hi",TRUE)
   check_interval(tables$tte_mean_auc,"mean_auc","mean_auc_lo","mean_auc_hi",TRUE)
   check_interval(tables$tte_summary,"hr_per_sd","hr_lo","hr_hi")
   p <- tables$tte_summary$p_wald
@@ -123,7 +124,7 @@ ihc_hr_panel <- function(tables, tag="b") {
 }
 
 ihc_figure_scene <- function(tables) {
-  a <- ihc_bar_panel(tables$lr_models,"auc","a","Out-of-fold AUC (95% CI)")
+  a <- ihc_bar_panel(tables$lr_models,"auc_raw_score","a","Risk-score AUC (95% CI)")
   b <- ihc_hr_panel(tables,"b")
   time_auc <- ihc_bar_panel(tables$tte_mean_auc,"mean_auc","c","Mean AUC(t) (95% CI)")
   gridExtra::arrangeGrob(figure_plot_grob(a),figure_plot_grob(b),figure_plot_grob(time_auc),
@@ -222,7 +223,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
       }
       writeLines(c("Figure 6. Transferred risk score and subsequent IHC findings",paste0("Population: ",prepared$lr_meta$population,"; cohort: ",prepared$signature$cohort,"."),
         "Outcomes: any IHC workup and NE marker-positive IHC on a later OncoPanel-sequenced prostate specimen. Landmarks: ADT initiation (day 0) and ADT +180 days.",
-        "a. Binary AUC of held-out (out-of-fold) score-only logistic-regression predictions; patient-bootstrap 95% CIs. Events/patients above each bar.",
+        "a. Binary AUC of the untransformed frozen risk score (no model fitting); patient-bootstrap 95% CIs. Events/patients above each bar.",
         "Binary outcomes are ever documented after the landmark through ADT +3650 days, not fixed-horizon outcomes. No observed IHC event does not establish a negative assay.",
         "b. Score-only Cox models fit to the full eligible population, without train/validation splitting, at days 0 and 180. HR per population SD; model-based 95% CI and two-sided Wald P (nominal, unadjusted for multiplicity). Patients/events at right.",
         "c. Raw-score survival-weighted IPCW mean AUC(t) on the manuscript week grid (event-time quartiles, at most 25 points; the estimator used in Figure 5), with censoring estimated in that population. Patient-bootstrap 95% CIs. Not the arithmetic mean of fixed-horizon AUCs.",

@@ -28,7 +28,7 @@ FIGURES <- c(
   transfer_survival       = TRUE,  # 05_transfer_survival: federated Fig 5 (no-DFCI transfer)
   transfer_checklists     = TRUE,  # 06_transfer_checklists: federated Fig 6 (transfer checklists)
   checklist_augmentation  = FALSE, # notebook 07: main/alternative_06 (enable after its reproduction audit)
-  ihc_validation          = TRUE,  # notebook 05: raw/LR AUC, Cox HR, time-dependent AUC
+  ihc_validation          = TRUE,  # notebook 05: raw-score AUC, Cox HR, time-dependent AUC
   nepc_tier_specificity    = TRUE)  # notebook 04: NEPC tiers excluding higher tiers (supplement)
 
 # ---- Configuration ----------------------------------------------------------

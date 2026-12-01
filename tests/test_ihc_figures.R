@@ -13,8 +13,8 @@ local({
   binary$auc <- .67; binary$auc_lo <- .58; binary$auc_hi <- .75
   binary$auc_raw_score <- .72; binary$auc_raw_score_lo <- .63; binary$auc_raw_score_hi <- .8
   binary$note <- ""
-  binary[1,c("auc","auc_lo","auc_hi")] <- NA
-  binary$note[1] <- "failed fold; raw score remains available"
+  binary[1,c("auc_raw_score","auc_raw_score_lo","auc_raw_score_hi")] <- NA
+  binary$note[1] <- "synthetic single-class population"
   summary <- keys
   summary$n <- 710L; summary$events <- 40L
   summary$hr_per_sd <- 1.5; summary$hr_lo <- 1.1; summary$hr_hi <- 2.05
@@ -76,8 +76,9 @@ local({
     all(vapply(prepared$tables,nrow,integer(1))==4L),
     all(vapply(prepared$tables,function(d) all(d$outcome %in% c("ihc_any","ne_marker_pos")),logical(1))),
     !"raw_c" %in% names(prepared$tables$tte_summary),
-    !any(grepl("raw_score",names(prepared$tables$lr_models))),
-    anyNA(prepared$tables$lr_models$auc),any(prepared$tables$tte_summary$p_wald>.05,na.rm=TRUE),
+    # Panel a plots the raw risk-score AUC; out-of-fold LR AUC is not carried into the figure.
+    !any(c("auc","auc_lo","auc_hi","n_failed_folds") %in% names(prepared$tables$lr_models)),
+    anyNA(prepared$tables$lr_models$auc_raw_score),any(prepared$tables$tte_summary$p_wald>.05,na.rm=TRUE),
     anyNA(prepared$tables$tte_mean_auc$mean_auc),
     all(prepared$tables$lr_models$n==800),all(prepared$tables$tte_summary$n==710),
     all(prepared$tables$tte_mean_auc$n==710))
@@ -125,7 +126,7 @@ local({
   # Inspect layers: one facet per outcome, landmarks on x; missing estimates are labeled, never zeros.
   source("COMPASS/figures/figure_typography.R")
   source("COMPASS/figures/ihc_validation.R")
-  p <- ihc_bar_panel(prepared$tables$lr_models,"auc","a","Out-of-fold AUC (95% CI)")
+  p <- ihc_bar_panel(prepared$tables$lr_models,"auc_raw_score","a","Risk-score AUC (95% CI)")
   stopifnot(identical(levels(p$data$outcome_label),c("Any IHC","NE marker-positive IHC")),
     identical(levels(p$data$landmark),c("Day 0","Day 180")),
     sum(is.na(p$data$value))==1,!any(p$data$value==0,na.rm=TRUE),

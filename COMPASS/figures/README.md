@@ -51,7 +51,7 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | Export | Source |
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
-| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): out-of-fold LR AUC bars, day-0/180 HRs on one forest plot, mean AUC(t) bars; any IHC and NE marker-positive IHC only |
+| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): raw risk-score AUC bars, day-0/180 HRs on one forest plot, mean AUC(t) bars; any IHC and NE marker-positive IHC only |
 | `supplement/S6_full_transfer_to_dfci.pdf` | Notebook 04 subpopulation comparison with `CLINICAL_MIN_EVENTS = 1` (every cell with an event is fitted) |
 | `supplement/S7_federated_checklist_transfer_to_DFCI.pdf` | Former main Figure 6 (generalized 0-day, 5-year checklist) |
 | `supplement/S8_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
@@ -144,7 +144,7 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
 | `transfer_checklists` | `06_transfer_checklists/` | Supplementary Fig 7: transfer checklists, plus one panel per landmark x horizon |
 | `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,180}_h1825/` | Notebook 07: five-year analyses at days 0/180, local Gleason/TSG augmentation, four-group risk |
-| `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `main/ihc_validation/data/`) | Main Fig 6, notebook 05: out-of-fold LR binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
+| `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `main/ihc_validation/data/`) | Main Fig 6, notebook 05: raw risk-score binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
 | `nepc_tier_specificity` (enabled by default) | `supplement/S8_nepc_tier_specificity.pdf` (data in `supplement/nepc_tier_specificity/data/`) | Supplementary Fig 8, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180 |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
