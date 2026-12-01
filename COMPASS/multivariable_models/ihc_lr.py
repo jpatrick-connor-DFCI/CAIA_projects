@@ -28,8 +28,8 @@ pathology report (``path_matched``) can be events; unmatched ones are counted fo
 findings are used. The CSV flags are used as written (a discordant marker counts as neither positive nor
 negative, as in the original scripts).
 
-**Population.** Notebook 05 uses all scored patients by default. ``ONCOPANEL_ONLY=True`` optionally restricts
-them to the prostate OncoPanel cohort (every ``MRN_INT`` in the specimen CSV, matched or not).
+**Population.** Notebook 05 restricts scored patients to the prostate OncoPanel cohort by default
+(``ONCOPANEL_ONLY=True``: every ``MRN_INT`` in the specimen CSV, matched or not); ``False`` uses all scored patients.
 
 **Timing.** A specimen is dated by its pathology ``specimen_date``: the earliest lesional-stain
 ``specimen_date`` in the long table for that ``UNIQUE_SAMPLE_ID``. "Future" = ADT + landmark < date <=

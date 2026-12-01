@@ -63,8 +63,8 @@ and `PROFILE_DATA/parquet/` (`CDM_SPEC_CON_ids`, `IDM_CARG_DIAGNOSIS`). Override
   specimen before a later NE+/AR- one is still an event. The survival analysis applies the same exclusion
   (audit reason `ne_pos_ar_neg_before_ar_marker_neg`).
 
-By default (`ONCOPANEL_ONLY = False`) the LR analyses all scored patients. Setting it to `True` restricts to the
-`MRN_INT`s of `oncopanel_prostate_specimen_ihc.csv`, matched to a report or not.
+By default (`ONCOPANEL_ONLY = True`) the LR analyses only scored patients among the `MRN_INT`s of
+`oncopanel_prostate_specimen_ihc.csv`, matched to a report or not. Setting it to `False` uses all scored patients.
 
 The two modules are the original scripts, logic unchanged, wrapped in `run()` functions with configurable paths.
 The only additions are guards against an empty supplement re-parse and missing marker columns. So the pre-existing

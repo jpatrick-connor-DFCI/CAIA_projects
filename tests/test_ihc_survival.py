@@ -187,7 +187,7 @@ def test_notebook_survival_cells_execute_and_export(tmp_path):
     nbformat.validate(nb)
     ns["display"] = lambda *_: None
     # fmt is an existing helper defined in the LR results cell.
-    helper = nb.cells[11].source.split("idx = ")[0]
+    helper = next(c.source for c in nb.cells if c.get("id") == "c11").split("idx = ")[0]
     exec(compile(helper, "fmt", "exec"), ns)
     for cell in nb.cells:
         if cell.cell_type == "code":
