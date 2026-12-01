@@ -183,7 +183,7 @@ def test_notebook_survival_cells_execute_and_export(tmp_path):
               SPECIMEN_PATH=data_path, LONG_PATH=data_path, OUT_DIR=tmp_path / "out", scores=scores,
               specimens=spec, LANDMARKS=(0,), COHORTS=("all",), members={"all": None},
               MIN_EVENTS=1, N_BOOTSTRAP=0, SEED=0, ONCOPANEL_ONLY=False)
-    nb = nbformat.read(ROOT / "COMPASS/notebooks/text_interpretability/IHC_testing.ipynb", as_version=4)
+    nb = nbformat.read(ROOT / "COMPASS/notebooks/text_interpretability/11_LR_for_IHC.ipynb", as_version=4)
     nbformat.validate(nb)
     ns["display"] = lambda *_: None
     # fmt is an existing helper defined in the LR results cell.

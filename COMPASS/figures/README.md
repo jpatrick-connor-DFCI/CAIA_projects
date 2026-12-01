@@ -170,7 +170,7 @@ aggregate CSVs, provenance and caption in `data/`. Validate with
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
 
 The IHC group consumes the aggregate exports and final `figure_manifest.json` from
-[`IHC_testing.ipynb`](../notebooks/text_interpretability/IHC_testing.ipynb).
+[`11_LR_for_IHC.ipynb`](../notebooks/text_interpretability/11_LR_for_IHC.ipynb).
 Run all notebook cells first, then:
 
 ```bash

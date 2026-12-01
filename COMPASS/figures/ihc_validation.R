@@ -181,7 +181,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
   snapshot <- file.path(cache,"prepared.rds")
   if(stage!="render") {
     receipt_path <- file.path(input,"figure_manifest.json")
-    if(!file.exists(receipt_path)) stop("Run all of IHC_testing.ipynb, including its figure export cell: missing ",receipt_path)
+    if(!file.exists(receipt_path)) stop("Run all of 11_LR_for_IHC.ipynb, including its figure export cell: missing ",receipt_path)
     manifest <- jsonlite::fromJSON(receipt_path)
     if(!identical(manifest$status,"complete") || manifest$schema_version!=1L) stop("Incomplete notebook 11 figure export")
     required <- c("lr_models.csv","tte_summary.csv","tte_auc.csv","tte_counts.csv","run_meta.json","tte_meta.json")
@@ -198,7 +198,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
       "scored patients in the prostate OncoPanel cohort (step-2 specimen CSV)" else "every scored patient"
     if(!identical(lr_meta$population,expected_population)) stop("LR and survival population settings disagree")
     if(!grepl("strict",lr_meta$nepc_like_rule,fixed=TRUE) || !grepl("strict",tte_meta$nepc_like_rule,fixed=TRUE))
-      stop("Rerun IHC_testing.ipynb with the strict NEPC-like outcome")
+      stop("Rerun 11_LR_for_IHC.ipynb with the strict NEPC-like outcome")
     signature <- list(inputs=manifest$files,cohort=cohort,
       code=unname(tools::md5sum(file.path(script_dir,c("ihc_validation.R","figure_typography.R")))),
       typography=FIGURE_TYPOGRAPHY,font=FIGURE_FONT)
