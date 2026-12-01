@@ -20,8 +20,10 @@ local({
   summary$hr_per_sd <- 1.5; summary$hr_lo <- 1.1; summary$hr_hi <- 2.05
   summary$p_wald <- .012; summary$cox_converged <- TRUE; summary$cox_note <- ""
   summary$raw_c <- .68
+  # AR-low and NEPC-like rows stay in the exports but are not drawn in Figure 6.
   summary[summary$outcome=="ar_low",c("hr_per_sd","hr_lo","hr_hi")] <- list(.95,.61,1.48)
   summary$p_wald[summary$outcome=="ar_low"] <- .7
+  summary[summary$outcome=="ne_pos" & summary$landmark_days==180,c("hr_per_sd","hr_lo","hr_hi","p_wald")] <- list(1.1,.8,1.5,.4)
   summary[2,c("hr_per_sd","hr_lo","hr_hi","p_wald")] <- NA
   summary$cox_converged[2] <- FALSE; summary$cox_note[2] <- "synthetic failed fit"
   auc <- merge(keys,data.frame(horizon_days=c(365,730,1095,1825)))
@@ -33,14 +35,23 @@ local({
   auc$note[missing] <- "unsupported synthetic horizon"
   auc[auc$outcome=="ne_pos" & auc$horizon_days==1825,c("raw_auc_lo","raw_auc_hi")] <- NA
   counts <- summary[,c(names(keys),"n","events")]
-  tables <- list(lr_models=binary,tte_summary=summary,tte_auc=auc,tte_counts=counts)
+  mean_auc <- counts
+  mean_auc$mean_auc <- .69; mean_auc$mean_auc_lo <- .6; mean_auc$mean_auc_hi <- .77
+  mean_auc$auc_bootstrap_valid <- 200L; mean_auc$n_auc_horizons_requested <- 25L
+  mean_auc$n_auc_horizons_valid <- 25L; mean_auc$auc_start_days <- 90; mean_auc$auc_end_days <- 2400
+  mean_auc$note <- ""
+  thin <- mean_auc$outcome=="ne_pos" & mean_auc$landmark_days==0
+  mean_auc[thin,c("mean_auc","mean_auc_lo","mean_auc_hi")] <- NA
+  mean_auc$n_auc_horizons_valid[thin] <- 0L; mean_auc$note[thin] <- "no estimable AUC(t) horizon"
+  tables <- list(lr_models=binary,tte_summary=summary,tte_auc=auc,tte_mean_auc=mean_auc,tte_counts=counts)
+  schema <- 2L
   settings <- list(cohorts="all",landmarks=c(0,180),min_events=1L,n_bootstrap=200L,seed=0L,
     nepc_like_rule="NEPC_ihc only (strict)",population="every scored patient",alpha=.05,oncopanel_only=FALSE)
   publish <- function() {
     for(name in names(tables)) write.csv(tables[[name]],file.path(input,paste0(name,".csv")),row.names=FALSE,na="")
     for(name in c("run_meta","tte_meta")) jsonlite::write_json(settings,file.path(input,paste0(name,".json")),auto_unbox=TRUE)
     paths <- file.path(input,c(paste0(names(tables),".csv"),"run_meta.json","tte_meta.json"))
-    jsonlite::write_json(list(schema_version=1L,status="complete",
+    jsonlite::write_json(list(schema_version=schema,status="complete",
       files=data.frame(name=basename(paths),md5=unname(tools::md5sum(paths)))),
       file.path(input,"figure_manifest.json"),auto_unbox=TRUE)
   }
@@ -60,17 +71,23 @@ local({
   entry("final_figure_data_prep")
   stopifnot(!dir.exists(file.path(root,"figures")))
   prepared <- readRDS(file.path(root,"cache","ihc_validation","prepared.rds"))
-  stopifnot(nrow(prepared$tables$lr_models)==6,nrow(prepared$tables$tte_auc)==24,
+  # Figure 6 keeps any IHC and NE-positive IHC at days 0 and 180; year-by-year AUC(t) is not carried.
+  stopifnot(identical(sort(names(prepared$tables)),sort(c("lr_models","tte_summary","tte_mean_auc","tte_counts"))),
+    all(vapply(prepared$tables,nrow,integer(1))==4L),
+    all(vapply(prepared$tables,function(d) all(d$outcome %in% c("ihc_any","ne_pos")),logical(1))),
     !"raw_c" %in% names(prepared$tables$tte_summary),
-    !any(prepared$tables$lr_models$outcome=="nepc_like"),
+    !any(grepl("raw_score",names(prepared$tables$lr_models))),
     anyNA(prepared$tables$lr_models$auc),any(prepared$tables$tte_summary$p_wald>.05,na.rm=TRUE),
-    all(prepared$tables$lr_models$n==800),all(prepared$tables$tte_summary$n==710))
+    anyNA(prepared$tables$tte_mean_auc$mean_auc),
+    all(prepared$tables$lr_models$n==800),all(prepared$tables$tte_summary$n==710),
+    all(prepared$tables$tte_mean_auc$n==710))
   # Rendering must work with only the prepared snapshot, no clinical/notebook inputs.
   stopifnot(file.rename(input,paste0(input,".hidden")))
   entry("run_figure_render")
   files <- list.files(file.path(root,"figures"),pattern="[.]pdf$",recursive=TRUE,full.names=TRUE)
   stopifnot(length(files)==1,all(file.info(files)$size>1000),
-    any(grepl("main/ihc_validation/ihc_lm0_180.pdf",files)),
+    any(grepl("main/06_ihc_validation.pdf",files,fixed=TRUE)),
+    !any(grepl("ihc_lm0_180",files,fixed=TRUE)),
     !dir.exists(file.path(root,"figures","supplement","ihc_validation")))
   before <- file.info(files)$mtime
   entry("run_figure_render")
@@ -79,9 +96,12 @@ local({
   stopifnot(file.info(files[1])$size>1000)
   for(part in "main") {
     output <- file.path(root,"figures",part,"ihc_validation","data")
-    d <- read.csv(file.path(output,"tte_auc.csv"))
-    stopifnot(setequal(d$landmark_days,c(0,180)),
-      !any(grepl("person_id|raw_c|nepc_like",readLines(file.path(output,"tte_summary.csv")),fixed=FALSE)))
+    d <- read.csv(file.path(output,"tte_mean_auc.csv"))
+    stopifnot(setequal(d$landmark_days,c(0,180)),setequal(d$outcome,c("ihc_any","ne_pos")),
+      !file.exists(file.path(output,"tte_auc.csv")),
+      !any(grepl("person_id|raw_c|nepc_like|ar_low",readLines(file.path(output,"tte_summary.csv")),fixed=FALSE)),
+      # AR-low is only mentioned as analysed-but-not-shown, never as a plotted outcome.
+      !any(grepl("^Outcomes:.*AR",readLines(file.path(output,"caption.txt")))))
   }
   stopifnot(file.rename(paste0(input,".hidden"),input))
   write("",file.path(input,"lr_models.csv"),append=TRUE)
@@ -95,15 +115,26 @@ local({
   tables$tte_counts$n[1] <- 999
   publish(); entry("final_figure_data_prep",success=FALSE)
   tables$tte_counts <- counts
-  publish()
-  # Inspect layers: distinct raw/LR values, unsupported horizons never become zeros.
+  # The mean AUC(t) population must be the Cox population.
+  tables$tte_mean_auc$events[1] <- 41L
+  publish(); entry("final_figure_data_prep",success=FALSE)
+  tables$tte_mean_auc <- mean_auc
+  # Exports from before the mean AUC(t) column are stale.
+  schema <- 1L; publish(); entry("final_figure_data_prep",success=FALSE)
+  schema <- 2L; publish()
+  # Inspect layers: one facet per outcome, landmarks on x; missing estimates are labeled, never zeros.
   source("COMPASS/figures/figure_typography.R")
   source("COMPASS/figures/ihc_validation.R")
-  p <- ihc_auc_panel(prepared$tables,0,"test")
-  stopifnot(all(p$data$auc[p$data$method=="Raw score"]==.72),
-    sum(is.na(p$data$auc[p$data$method=="Out-of-fold LR"]))==1)
-  p <- ihc_time_auc_panel(prepared$tables,c(0,180))
-  stopifnot(sum(is.na(p$data$raw_auc))==1,!any(p$data$raw_auc==0,na.rm=TRUE))
-  ggplot2::ggsave(file.path(root,"synthetic_main.png"),prepared$plots$main,width=13,height=11.5,dpi=130,bg="white")
+  p <- ihc_bar_panel(prepared$tables$lr_models,"auc","a","Out-of-fold AUC (95% CI)")
+  stopifnot(identical(levels(p$data$outcome_label),c("Any IHC","NE-positive IHC")),
+    identical(levels(p$data$landmark),c("Day 0","Day 180")),
+    sum(is.na(p$data$value))==1,!any(p$data$value==0,na.rm=TRUE),
+    sum(startsWith(p$data$label,"Not estimable"))==1,is.null(p$labels$subtitle))
+  p <- ihc_bar_panel(prepared$tables$tte_mean_auc,"mean_auc","c","Mean AUC(t) (95% CI)")
+  stopifnot(sum(is.na(p$data$value))==1,sum(startsWith(p$data$label,"Not estimable"))==1)
+  p <- ihc_hr_panel(prepared$tables)
+  stopifnot(nrow(p$data)==4L,setequal(as.character(p$data$landmark),c("Day 0","Day 180")),
+    sum(startsWith(p$data$label,"Not estimable"))==1,any(grepl("P = 0.4",p$data$label,fixed=TRUE)))
+  ggplot2::ggsave(file.path(root,"synthetic_main.pdf"),prepared$plots$main,width=9,height=10,bg="white")
   message("IHC figure workflow passed")
 })

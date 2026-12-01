@@ -110,7 +110,7 @@ The current reference is the generalized day-90, five-year checklist: minimum AL
 **Sources and existing project material**
 
 - [Current manuscript](v2%20COMPASS%20Manuscript%20Draft.docx): checklist results and Methods on transfer, clinical covariates, and genomic landmarks.
-- [Current Figure 6](figures/main/06_federated_checklist_transfer_to_DFCI.pdf) and [Supplementary Figure 6](figures/supplement/S6_full_transfer_to_dfci.pdf): frozen checklist comparisons and existing combined-model template.
+- [Checklist transfer figure, now Supplementary Figure 7](figures/supplement/S7_federated_checklist_transfer_to_DFCI.pdf) and [Supplementary Figure 6](figures/supplement/S6_full_transfer_to_dfci.pdf): frozen checklist comparisons and existing combined-model template.
 - [Existing reviewer-analysis notes](COMPASS_reviewer_preemption.html): screening workload, calibration, sparse NEPC events, and time-origin consistency.
 - [Aparicio et al., combined tumor suppressor defects](https://pubmed.ncbi.nlm.nih.gov/26546618/) and [AVPC molecular-profile study](https://pmc.ncbi.nlm.nih.gov/articles/PMC9265062/): rationale for a combined-defect genomic sensitivity analysis.
 - [Vickers and Elkin, decision-curve analysis](https://pmc.ncbi.nlm.nih.gov/articles/PMC2577036/): assessing clinical consequences beyond discrimination.

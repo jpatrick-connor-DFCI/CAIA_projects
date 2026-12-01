@@ -248,3 +248,47 @@ def run_survival(audit, members, *, horizons_days=HORIZONS_DAYS, min_events=1,
     if len(summary):
         summary["significant"] = summary["significant"].astype("boolean")
     return summary, pd.DataFrame(auc_rows), pd.DataFrame(counts)
+
+
+MEAN_AUC_COLUMNS = ["n", "events", "mean_auc", "mean_auc_lo", "mean_auc_hi", "auc_bootstrap_valid",
+                    "n_auc_horizons_requested", "n_auc_horizons_valid", "auc_start_days", "auc_end_days", "note"]
+
+
+def mean_auc_row(duration, event, risk, *, n_bootstrap=200, seed=0):
+    """Raw-score survival-weighted IPCW mean AUC(t) on the manuscript week grid.
+
+    Same estimator as the federated transfer figures (fet.mean_auc on
+    fet.auc_horizon_grid); not the arithmetic mean of fixed-horizon AUCs.
+    """
+    duration, event, risk = (np.asarray(x, dtype=float) for x in (duration, event, risk))
+    event = event.astype(bool)
+    grid = fet.auc_horizon_grid(duration, event)
+    valid = fet.valid_horizons(duration, grid)
+    value = fet.mean_auc(duration, event, risk, grid)
+    draws = (fet.bootstrap_mean_auc(duration, event, {"raw": risk}, grid, n_bootstrap, seed)["raw"]
+             if np.isfinite(value) and n_bootstrap else np.full(n_bootstrap, np.nan))
+    lo, hi = fet._ci(draws)
+    unit = fet.DEFAULT_AUC_TIME_UNIT_DAYS
+    return dict(n=len(duration), events=int(event.sum()), mean_auc=value, mean_auc_lo=lo, mean_auc_hi=hi,
+                auc_bootstrap_valid=int(np.isfinite(draws).sum()),
+                n_auc_horizons_requested=len(grid), n_auc_horizons_valid=len(valid),
+                auc_start_days=float(valid.min() * unit) if len(valid) else np.nan,
+                auc_end_days=float(valid.max() * unit) if len(valid) else np.nan,
+                note="" if np.isfinite(value) else
+                "mean AUC unavailable: no events, insufficient horizon support or IPCW failure")
+
+
+def run_mean_auc(audit, members, *, n_bootstrap=200, seed=0):
+    """Mean AUC(t) per cohort x landmark x outcome on the run_survival populations."""
+    if n_bootstrap < 0:
+        raise ValueError("Bootstrap count must be nonnegative")
+    rows = []
+    for cohort, ids in members.items():
+        for (lm, outcome), candidate in audit.groupby(["landmark_days", "outcome"], sort=False):
+            if ids is not None:
+                candidate = candidate[candidate[il.ID_COL].isin(ids)]
+            pop = candidate[candidate["eligible"]]
+            rows.append({"cohort": cohort, "landmark_days": lm, "outcome": outcome,
+                         **mean_auc_row(pop["duration_days"], pop["event"], pop[il.RISK_COL],
+                                        n_bootstrap=n_bootstrap, seed=seed)})
+    return pd.DataFrame(rows, columns=[*STRATA, *MEAN_AUC_COLUMNS])

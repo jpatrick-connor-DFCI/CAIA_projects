@@ -46,14 +46,17 @@ local({
   entry("final_figure_data_prep")
   stopifnot(!dir.exists(file.path(root,"figures")))
   prepared <- readRDS(file.path(root,"cache","nepc_tier_specificity","prepared.rds"))
-  stopifnot(nrow(prepared$tables$summary)==10,nrow(prepared$tables$auc)==10,
+  # S8 shows tiers 1-3, 2-3 excluding 1, and 3 excluding 1-2; t1_only/t2_only are validated but not drawn.
+  stopifnot(all(vapply(prepared$tables,nrow,integer(1))==6L),
+    all(vapply(prepared$tables,function(d) all(d$outcome %in% c("t1_t2_t3","t2_t3_no_t1","t3_no_t1_t2")),logical(1))),
     !"horizon_days" %in% names(prepared$tables$auc),sum(is.na(prepared$tables$auc$mean_auc))==1,
     sum(is.na(prepared$tables$summary$hr_per_sd))==1,any(prepared$tables$summary$p_wald>.05,na.rm=TRUE))
   stopifnot(file.rename(input,paste0(input,".hidden")))
   entry("run_figure_render")
   output <- file.path(root,"figures","supplement","nepc_tier_specificity")
-  pdf <- file.path(output,"nepc_tiers_excluding_higher.pdf")
+  pdf <- file.path(root,"figures","supplement","S8_nepc_tier_specificity.pdf")
   stopifnot(file.info(pdf)$size>1000,!dir.exists(file.path(root,"figures","main")),
+    !file.exists(file.path(output,"nepc_tiers_excluding_higher.pdf")),
     !any(grepl("patient|person_id|raw_c",list.files(output,recursive=TRUE))))
   before <- file.info(pdf)$mtime
   entry("run_figure_render"); stopifnot(identical(before,file.info(pdf)$mtime))
@@ -66,6 +69,6 @@ local({
   tables$summary <- summary; tables$counts$n[1] <- 999; publish()
   entry("final_figure_data_prep",success=FALSE)
   tables$counts <- counts; publish()
-  ggplot2::ggsave(file.path(root,"synthetic_preview.png"),prepared$plot,width=12,height=12.5,dpi=120,bg="white")
+  ggplot2::ggsave(file.path(root,"synthetic_preview.pdf"),prepared$plot,width=11,height=9,bg="white")
   message("NEPC tier supplement workflow passed")
 })

@@ -39,8 +39,27 @@ clock. Each gene counts once if it has any alteration. Each
 score uses the corresponding ADT-landmark model and pre-landmark laboratory
 values. Score and Gleason do not require sequencing; missing Gleason does not
 restrict the score or gene sets. The continuous score includes all quintiles.
-Panel b sits below the c/d/e KM row, giving row order a, c/d/e, b, f/g/h. Rerun
+Rows run in letter order: a, b, c/d/e, f/g/h. Panels f/g/h show 10-year event
+probabilities (`FEDERATED_TRANSFER_KM_HORIZON = 3650`), so a group whose follow-up
+never reaches ADT/sequencing +10 years is labeled "Not estimable". Cox HR cells
+(panel b and S9) are fitted whenever at least one event is observed
+(`FEDERATED_TRANSFER_COX_HR_MIN_EVENTS = 1`); KM curves still need 5 events. Rerun
 R preparation before rendering to rebuild the HR table and scene cache.
+
+### Manuscript numbering
+
+| Export | Source |
+| --- | --- |
+| `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
+| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 11): out-of-fold LR AUC bars, day-0/180 HRs on one forest plot, mean AUC(t) bars; any IHC and NE-positive IHC only |
+| `supplement/S6_full_transfer_to_dfci.pdf` | Notebook 04 subpopulation comparison with `CLINICAL_MIN_EVENTS = 1` (every cell with an event is fitted) |
+| `supplement/S7_federated_checklist_transfer_to_DFCI.pdf` | Former main Figure 6 (generalized 0-day, 5-year checklist) |
+| `supplement/S8_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
+| `supplement/S9_transfer_cox_hr_cohorts.pdf` | Score, TSG count (0–3) and Gleason Cox HRs per cohort, one-event floor |
+| `supplement/federated_checklist_transfer/*.pdf` | Landmark × horizon checklists; AUC for platinum, NEPC tiers 1 / 1–2 / 1–3 and AVPC, KM for platinum, NEPC tiers 1–3 and AVPC (as Figure 5) |
+
+The former S7 (full-model checklist transfer) is no longer produced. Figure 3 gives
+the day-0 and day-180 univariable panels identical panel widths and heights.
 
 ## Figure groups
 
@@ -123,16 +142,18 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `federated_univariable` | `03_univariate/federated/` | Federated Fig 3: volcanoes (day 0/180), PSA/testosterone quintile KMs and trajectories, pooled and by site |
 | `federated_multivariable` | `04_multivariate/federated/` | Federated Fig 4: elastic-net and XGBoost performance/importance, checklist cards |
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
-| `transfer_checklists` | `06_transfer_checklists/` | Federated Fig 6: transfer checklists, plus one panel per landmark x horizon |
+| `transfer_checklists` | `06_transfer_checklists/` | Supplementary Fig 7: transfer checklists, plus one panel per landmark x horizon |
 | `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,180}_h1825/` | Notebook 07: five-year analyses at days 0/180, local Gleason/TSG augmentation, four-group risk |
-| `ihc_validation` (enabled by default) | `main/ihc_validation/` | Notebook 11: paired raw/LR binary AUC, full-population Cox HR with p-values, raw-score time-dependent AUC; days 0/180 |
-| `nepc_tier_specificity` (enabled by default) | `supplement/nepc_tier_specificity/` | Notebook 04: tiers 1–3, tiers 2+3 excluding tier 1, and each individual tier excluding both others; mean AUC(t) and Cox HR at days 0/180 |
+| `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `main/ihc_validation/data/`) | Main Fig 6, notebook 11: out-of-fold LR binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
+| `nepc_tier_specificity` (enabled by default) | `supplement/S8_nepc_tier_specificity.pdf` (data in `supplement/nepc_tier_specificity/data/`) | Supplementary Fig 8, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180 |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
 score export. It reuses frozen no-DFCI XGBoost scores for the union-NEPC endpoint.
-Five contrasts versus non-NEPC are shown: all tiers 1–3, tiers 2+3 excluding tier 1,
-tier 1 only, tier 2 only, and tier 3 only. Each individual-tier analysis excludes
-patients ever positive for either other tier, including mixed-tier histories.
+Notebook 04 exports five contrasts versus non-NEPC: all tiers 1–3, tiers 2+3 excluding
+tier 1, tier 1 only, tier 2 only, and tier 3 only. Each individual-tier analysis excludes
+patients ever positive for either other tier, including mixed-tier histories. All five
+are validated, but S8 draws three: tiers 1–3, tiers 2–3 excluding tier 1, and tier 3
+excluding tiers 1–2. It has no caption footer.
 
 The original `nepc_t1/nepc_t2/nepc_t3` flags are required because cumulative unions
 cannot recover overlaps. Notebook 04 reads `primary_subtype_labels.parquet` from
@@ -165,8 +186,9 @@ COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/fi
 COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/run_figure_render.R
 ```
 
-Output: `supplement/nepc_tier_specificity/nepc_tiers_excluding_higher.pdf`, with
-aggregate CSVs, provenance and caption in `data/`. Validate with
+Output: `supplement/S8_nepc_tier_specificity.pdf`, with aggregate CSVs, provenance and
+caption in `supplement/nepc_tier_specificity/data/`. A previous
+`nepc_tiers_excluding_higher.pdf` is moved into the cache. Validate with
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
 
 The IHC group consumes the aggregate exports and final `figure_manifest.json` from
@@ -187,18 +209,21 @@ This group independently prepares a snapshot without notebook 05. Rendering uses
 only that snapshot; rerun preparation after changing notebook exports. Input checksums,
 analysis keys, settings and survival denominators are validated during preparation.
 `COMPASS_IHC_FIGURE_COHORT` selects a cohort (default `all`). The figure requires days
-0/180 and horizons 365/730/1095/1825 days. Main `ihc_lm0_180.pdf`
-lives under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
-`COMPASS_FIG_ROOT/ADT_figures`), with aggregate CSVs, caption and provenance in each
-figure's `data/` folder. No patient predictions or audits are read or copied.
+0/180 and manifest schema version 2 (which adds `tte_mean_auc.csv`); rerun notebook 11
+through its export cell if preparation reports a stale manifest. Main Figure 6 is
+`main/06_ihc_validation.pdf` (9 × 10 in) under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
+`COMPASS_FIG_ROOT/ADT_figures`), with aggregate CSVs, caption and provenance in
+`main/ihc_validation/data/`. A previous `ihc_lm0_180.pdf` is moved into the cache.
+No patient predictions or audits are read or copied.
 
-All three distinct outcomes (any IHC, NE-positive IHC, AR-low) are retained regardless
-of significance. The strict `nepc_like` and `ne_pos_excl_nepc` (NE-positive without the NEPC group) outcomes are in the LR and survival tables but not the figure.
-The figure contains no C-index. HRs use the full eligible population, with 95% Wald
-CIs and nominal two-sided Wald p-values; the asterisk denotes p<0.05. Raw-score and
-out-of-fold LR binary AUCs have patient-bootstrap CIs. Time-dependent AUCs use the
-raw score at 1/2/3/5 years after the landmark, with bootstrap CIs. Binary and survival
-denominators are shown separately; unavailable estimates and CIs remain labeled.
+Figure 6 shows any IHC and NE-positive IHC regardless of significance. AR-low,
+`nepc_like` and `ne_pos_excl_nepc` stay in the notebook's LR and survival tables but
+not the figure. Panel a is a vertical bar chart of out-of-fold LR binary AUCs with
+patient-bootstrap CIs. Panel b puts the day-0 and day-180 Cox HRs per SD on one forest
+plot (full eligible population, 95% Wald CIs, nominal two-sided Wald p-values), as in
+Figure 5. Panel c shows one mean AUC(t) per outcome and landmark, using the same
+IPCW estimator and grid as the NEPC tier supplement, with bootstrap CIs. There are no
+panel subtitles, C-index or footer text; unavailable estimates are labeled "Not estimable".
 Validate the integration using `Rscript tests/test_ihc_figures.R` (synthetic inputs).
 
 `FIGURE_GROUPS` in `figure_workflow.R` maps each toggle to its prepared jobs

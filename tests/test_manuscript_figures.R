@@ -33,7 +33,7 @@ stopifnot(identical(spec_keys[startsWith(spec_keys,"02_")],paste0("02_llm_nepc_a
     "Cohort: ADT day-0 prediction cohort with LLM label (n = 1,234)"),
   identical(manuscript_figure2_header("lm0",NULL),"Cohort: ADT day-0 prediction cohort with LLM label"))
 fed3_spec <- spec_by_key("federated_03_univariable")
-stopifnot(fed3_spec$height==10.7,fed3_spec$width==10,identical(fed3_spec$row_heights,c(1.5,.32,1.5,1.5)),
+stopifnot(fed3_spec$height==11.03,fed3_spec$width==10,identical(fed3_spec$row_heights,c(1.65,.32,1.5,1.5)),
   identical(fed3_spec$shared_legend_panels,1:2),all(fed3_spec$layout[2,]==7),
   identical(manuscript_dfci_volcano_ylim,c(-.2,36)),
   manuscript_dfci_km_landmark==180,
@@ -59,14 +59,14 @@ captions <- manuscript_captions()
 grid_keys <- paste0("federated_06_checklist_no_dfci__lm",rep(c(0,180),each=2),"_h",c(365,1825))
 federated_keys <- c("federated_03_univariable","federated_04_multivariable","federated_04_multivariable__full_features",
   "federated_05_transfer_no_dfci__top_bottom_20_all_endpoints","federated_05_transfer_no_dfci__no_d",
-  "federated_05_transfer_no_dfci__cox_hr_cohorts","federated_06_checklist_no_dfci","federated_06_checklist_no_dfci__full_transfer",
+  "federated_05_transfer_no_dfci__cox_hr_cohorts","federated_06_checklist_no_dfci",
   grid_keys)
 local_keys <- c("01_cohort_overview","02_llm_nepc_avpc__lm0","03_cohort_sensitivity_supplement")
 main5 <- captions[["federated_05_transfer_no_dfci__top_bottom_20_all_endpoints"]]
 main6 <- captions[["federated_06_checklist_no_dfci"]]
-stopifnot(length(captions)==15,setequal(names(captions),c(local_keys,federated_keys)),
+stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_keys)),
   all(startsWith(unname(captions[local_keys]),paste0("Figure ",c(1,2,3),". "))),
-  all(grepl("^Federated Figure ([3-6])[. ]",unname(captions[federated_keys[c(1,2,4,5,7)]]))),
+  all(grepl("^Federated Figure ([3-6])[. ]",unname(captions[federated_keys[c(1,2,4,5)]]))),
   setequal(unique(manuscript_base_key(names(captions))),names(MANUSCRIPT_SECTIONS)),
   grepl("any dated platinum",captions[["02_llm_nepc_avpc__lm0"]],fixed=TRUE),
   !grepl("(f) DFCI patients",captions[["01_cohort_overview"]],fixed=TRUE),
@@ -90,25 +90,32 @@ stopifnot(length(captions)==15,setequal(names(captions),c(local_keys,federated_k
   grepl("(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e)",main5,fixed=TRUE),
   grepl("(f-h) Probability of platinum treatment (f), NEPC (t1–t3) (g), and AVPC (h)",main5,fixed=TRUE),
   !grepl("NEPC-free",main5,fixed=TRUE),
-  # Main Figure 6 shows the same endpoint subsets.
-  startsWith(main6,"Federated Figure 6. "),
+  # Supplementary Figure 7 (former main Figure 6) and the checklist grid show the same endpoint subsets.
+  startsWith(main6,"Supplementary Figure 7. "),
+  grepl("within 10 years",main5,fixed=TRUE),!grepl("5-year",main5,fixed=TRUE),
+  !grepl("displayed below panels c-e",main5,fixed=TRUE),
+  all(vapply(grid_keys,function(k) grepl("(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival",
+    captions[[k]],fixed=TRUE),logical(1))),
   grepl("(NEPC) at three nested evidence tiers (t1; t1–t2; t1–t3), and aggressive-variant",main6,fixed=TRUE),
   grepl("(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival",main6,fixed=TRUE),
   startsWith(captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],"Supplementary Figure 9. Cox hazard ratios"),
   all(vapply(c("(a) ADT landmark cohort:","(b) ADT landmark cohort with Gleason score:","(c) Sequencing cohort:",
     "(d) Sequencing cohort with Gleason score:","(e) ADT landmark cohort sequenced before the landmark:"),
     grepl,logical(1),captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE)),
-  !grepl("somatic status was not used on the ADT clock",captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE))
+  !grepl("somatic status was not used on the ADT clock",captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE),
+  # S9: TSG count instead of per-gene effects; cells estimated from one event.
+  grepl("transferred score and TSG count.",captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE),
+  grepl("at least one event",captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE),
+  !grepl("each of TP53, RB1, and PTEN",captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE))
 caption_root <- tempfile("manuscript-caption-test-")
 caption_paths <- manuscript_write_captions(caption_root)
-stopifnot(length(caption_paths)==30,all(file.exists(caption_paths)))
+stopifnot(length(caption_paths)==28,all(file.exists(caption_paths)))
 # The federated set is numbered on its own; each caption sits in the
 # manuscript folder of its figure's section.
 caption_md <- caption_paths[endsWith(caption_paths,".md")]
 stopifnot(setequal(basename(caption_md),paste0(c("figure1","figure2_lm0","figure3_supplement",
   paste0("federated_figure",c(3,4,6)),"federated_figure4_full_features","federated_figure5_no_d",
   "federated_figure5_top_bottom_20_all_endpoints","federated_figure5_cox_hr_cohorts",
-  "federated_figure6_full_transfer",
   paste0("federated_figure6_lm",rep(c(0,180),each=2),"_h",c(365,1825))),".md")))
 for(path in caption_md) stopifnot(identical(readLines(path,warn=FALSE),
   readLines(sub("[.]md$",".txt",path),warn=FALSE)))
@@ -118,7 +125,7 @@ stopifnot(startsWith(readLines(caption_file("03_univariate/federated","federated
   file.exists(caption_file("01_cohort","figure1")),!file.exists(caption_file("02_llm","figure2")),
   file.exists(caption_file("02_llm","figure2_lm0")),
   file.exists(caption_file("05_transfer_survival","federated_figure5_no_d")),
-  startsWith(readLines(caption_file("06_transfer_checklists","federated_figure6"),n=1,warn=FALSE),"Federated Figure 6. "),
+  startsWith(readLines(caption_file("06_transfer_checklists","federated_figure6"),n=1,warn=FALSE),"Supplementary Figure 7. "),
   file.exists(caption_file("03_univariate/cohort_sensitivity","figure3_supplement")),
   file.exists(caption_file("04_multivariate/federated","federated_figure4")),
   !dir.exists(file.path(caption_root,"03_univariate","internal")),
@@ -320,7 +327,7 @@ km_patients_fixture <- function(n=900) {
     rows <- if(clock=="adt") seq_len(n) else which(sequenced)
     rates <- c(platinum=4e-4,nepc=2e-4,avpc=1e-3)
     bind_rows(lapply(names(rates),function(endpoint) {
-      t <- rexp(n,rates[[endpoint]]*exp(score)*ifelse(!is.na(gleason)&gleason>=8,2,1)); censor <- runif(n,300,3000)
+      t <- rexp(n,rates[[endpoint]]*exp(score)*ifelse(!is.na(gleason)&gleason>=8,2,1)); censor <- runif(n,300,4500)
       bind_rows(lapply(c(elastic_net_cox="cox_federated_elasticnet_model_adt",xgboost_cox="xgboost_federated_model_adt"),
         function(bundle) { xgb <- startsWith(bundle,"xgboost"); seq_clock <- clock=="sequencing"
           scale <- c(platinum=1,nepc=1+1e-9,avpc=1.5)[[endpoint]]
@@ -384,17 +391,17 @@ stopifnot(identical(names(km_tables),names(FEDERATED_TRANSFER_KM_TABLES)),
   all(km_tables$gradient$clock=="sequencing"),
   setequal(unique(km_tables$gradient$group[km_tables$gradient$stratifier=="trio_pattern"]),
     FEDERATED_TRANSFER_GRADIENT$trio_pattern$levels),
-  all(km_tables$gradient$horizon_days==1825),
+  all(km_tables$gradient$horizon_days==3650),
   all(km_tables$gradient$event_free>=0 & km_tables$gradient$event_free<=1,na.rm=TRUE),
-  identical(federated_transfer_horizon_label(),"5-year"))
+  identical(federated_transfer_horizon_label(),"10-year"))
 mixed_km <- km_tables
 mixed_row <- which(mixed_km$gradient$model_family=="xgboost_cox" &
   mixed_km$gradient$landmark_days==180)[[1]]
 mixed_km$gradient$clock[[mixed_row]] <- "adt"
 stopifnot(inherits(tryCatch(plot_federated_transfer_gradient(mixed_km,"xgboost_cox",180),
   error=identity),"error"))
-# A group whose every patient has the event before 5 years is 0, not missing;
-# follow-up censored before 5 years is not estimable.
+# A group whose every patient has the event before 10 years is 0, not missing;
+# follow-up censored before 10 years is not estimable.
 stopifnot(federated_transfer_event_free(tibble(duration_days=c(100,400,900),event=1L))[["event_free"]]==0,
   is.na(federated_transfer_event_free(tibble(duration_days=c(100,400,900),event=c(1L,0L,0L)))[["event_free"]]))
 # Panels below the event floor are dropped, not drawn.
@@ -407,16 +414,16 @@ fig5_km <- manuscript_federated_transfer_no_dfci(transfer_metrics,transfer_clini
 panel_h <- manuscript_federated_transfer_km(km_tables)$gradient
 stopifnot(FEDERATED_TRANSFER_KM_FIGURE$model_family=="xgboost_cox",
   FEDERATED_TRANSFER_KM_FIGURE$landmark_days==180L,
-  FEDERATED_TRANSFER_KM_HORIZON==1825,
+  FEDERATED_TRANSFER_KM_HORIZON==3650,
   inherits(panel_h,"ggplot"),
   all(panel_h$data$model_family=="xgboost_cox"),
   all(panel_h$data$landmark_days==180L),
-  all(panel_h$data$horizon_days==1825),
+  all(panel_h$data$horizon_days==3650),
   all(panel_h$data$clock=="sequencing"))
 stopifnot(inherits(fig5_km$plot,"gtable"),length(fig5_km$spec$titles)==8,
   identical(fig5_km$spec$titles[1:4],fig5$spec$titles),
   identical(fig5_km$spec$titles[5:8],c("Platinum: score extremes","AVPC: score extremes","NEPC: score extremes",
-    "5-year event-free probability")),
+    "10-year event-free probability")),
   identical(dim(fig5_km$spec$layout),c(6L,6L)),
   identical(fig5_km$spec$layout[5,],rep(5:7,each=2)),all(fig5_km$spec$layout[6,]==8),
   abs(fig5_km$spec$height-(11.2+MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["km"]]+MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["gradient"]]))<1e-9,
@@ -424,19 +431,19 @@ stopifnot(inherits(fig5_km$plot,"gtable"),length(fig5_km$spec$titles)==8,
   grepl("f: Kaplan-Meier AVPC-free survival",fig5_km$legend,fixed=TRUE),
   grepl("g: Kaplan-Meier NEPC-free survival",fig5_km$legend,fixed=TRUE),
   grepl("top vs bottom 10% of the transferred XGBoost score",fig5_km$legend,fixed=TRUE),
-  grepl("h: Kaplan-Meier 5-year event-free probability (95% CI) from 180 days after the sequencing date",fig5_km$legend,fixed=TRUE),
+  grepl("h: Kaplan-Meier 10-year event-free probability (95% CI) from 180 days after the sequencing date",fig5_km$legend,fixed=TRUE),
   grepl("All use the sequencing clock (sequenced patients).",fig5_km$legend,fixed=TRUE),
   !grepl("hazard ratio",fig5_km$legend,ignore.case=TRUE))
 fig5_km_no_d <- manuscript_federated_transfer_no_dfci(transfer_metrics,transfer_clinical,km_tables,
   include=c("gleason","trio"),key="federated_05_transfer_no_dfci__no_d")
 stopifnot(length(fig5_km_no_d$spec$titles)==7,identical(fig5_km_no_d$spec$layout[4,],rep(4:6,each=2)),
   grepl("d: Kaplan-Meier platinum-free",fig5_km_no_d$legend,fixed=TRUE),
-  grepl("g: Kaplan-Meier 5-year",fig5_km_no_d$legend,fixed=TRUE))
+  grepl("g: Kaplan-Meier 10-year",fig5_km_no_d$legend,fixed=TRUE))
 # Without the clinical comparison the KM panels follow panel a.
 fig5_km_a <- suppressMessages(manuscript_federated_transfer_no_dfci(transfer_metrics,NULL,km_tables))
 stopifnot(length(fig5_km_a$spec$titles)==5,grepl("b: Kaplan-Meier",fig5_km_a$legend,fixed=TRUE),
   identical(fig5_km_a$spec$layout[2,],rep(2:4,each=2)),all(fig5_km_a$spec$layout[3,]==5))
-# Main Figure 5: XGBoost only, the KM panels, then 5-year platinum by score decile, Gleason and any alteration.
+# Main Figure 5: XGBoost only, the KM panels, then 10-year platinum by score decile, Gleason and any alteration.
 fig5_main <- manuscript_federated_transfer_no_dfci(transfer_metrics,NULL,km_tables,include=character(),
   model_families="xgboost_cox",probability=TRUE)
 risk <- plot_federated_transfer_horizon_risk(km_tables,"xgboost_cox",180L)
@@ -444,17 +451,17 @@ risk_q <- plot_federated_transfer_horizon_risk(km_tables,"xgboost_cox",180L,scor
 stopifnot(identical(levels(risk_q$data$group)[1:2],c("Q1","Q5")),
   identical(levels(risk_q$data$stratifier_label)[1],"XGBoost Quintiles"))
 stopifnot(inherits(fig5_main$plot,"gtable"),length(fig5_main$spec$titles)==5,
-  tail(fig5_main$spec$titles,1)=="5-year platinum probability",
+  tail(fig5_main$spec$titles,1)=="10-year platinum probability",
   all(fig5_main$data$model_family=="xgboost_cox"),
   fig5_main$spec$row_heights[1]==MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["single"]],
   identical(fig5_main$spec$layout[2,],rep(2:4,each=2)),all(fig5_main$spec$layout[3,]==5),
-  grepl("e: Kaplan-Meier 5-year platinum probability",fig5_main$legend,fixed=TRUE),
+  grepl("e: Kaplan-Meier 10-year platinum probability",fig5_main$legend,fixed=TRUE),
   inherits(risk,"ggplot"),all(risk$data$endpoint=="platinum"),all(risk$data$clock=="sequencing"),
   setequal(unique(risk$data$stratifier),FEDERATED_TRANSFER_RISK_STRATIFIERS),
   setequal(as.character(risk$data$group),c(FEDERATED_TRANSFER_GRADIENT$score_decile$levels,
     "≤7","≥8","WT","≥1 MT")),
   identical(levels(risk$data$stratifier_label),c("XGBoost score","Gleason Score","TSG Status")),
-  identical(risk$labels$y,"5-year platinum probability"),
+  identical(risk$labels$y,"10-year platinum probability"),
   # 1 - KM swaps the interval: the event-free upper bound gives the lower probability bound.
   all(abs(risk$data$probability-(1-risk$data$event_free))<1e-12,na.rm=TRUE),
   all(abs(risk$data$probability_lo-(1-risk$data$hi))<1e-12,na.rm=TRUE),
@@ -545,7 +552,8 @@ stopifnot(nrow(hr_none)==nrow(cox_hr),all(is.na(hr_none$hazard_ratio)),inherits(
   is.null(plot_federated_transfer_cox_hr(cox_hr,"no_such_model")))
 # A gene group without events is not estimable.
 no_tp53_events <- filter(km_input,!(clock=="sequencing" & TP53_ANY>0 & event==1L))
-stopifnot(all(is.na(filter(federated_transfer_cox_hr(no_tp53_events),predictor=="tp53")$hazard_ratio)))
+stopifnot(all(is.na(federated_transfer_cox_hr_cell(filter(no_tp53_events,clock=="sequencing",endpoint=="platinum",
+  model_family=="elastic_net_cox") %>% mutate(tp53_mt=as.numeric(TP53_ANY>0)),"tp53_mt","binary")$hazard_ratio)))
 # TSG count is one continuous 0-3 predictor; no variation is not estimable.
 no_tsg_variation <- mutate(km_input,TP53_ANY=0, RB1_ANY=0, PTEN_ANY=0)
 count_hr <- filter(federated_transfer_cox_hr(no_tsg_variation),predictor=="tsg_count")
@@ -595,16 +603,22 @@ stopifnot(inherits(hr_supp$plot,"gtable"),length(hr_supp$panels)==5L,
   all(diff(hr_supp$spec$row_heights[c(1,2,3)])>0),abs(hr_supp$spec$height-sum(hr_supp$spec$row_heights))<1e-9,
   all(hr_supp$data$model_family=="xgboost_cox"),
   grepl("a: ADT landmark cohort (ADT clock); Score (per SD).",hr_supp$legend,fixed=TRUE),
-  grepl("d: Sequencing cohort with Gleason score (sequencing clock); Score (per SD), Gleason (per point), TP53 MT vs WT, RB1 MT vs WT, PTEN MT vs WT.",
+  grepl("d: Sequencing cohort with Gleason score (sequencing clock); Score (per SD), Gleason (per point), TSG count (per gene).",
     hr_supp$legend,fixed=TRUE),
-  grepl("e: ADT landmark cohort sequenced before the landmark (ADT clock); Score (per SD), TP53 MT vs WT, RB1 MT vs WT, PTEN MT vs WT.",
-    hr_supp$legend,fixed=TRUE))
+  grepl("e: ADT landmark cohort sequenced before the landmark (ADT clock); Score (per SD), TSG count (per gene).",
+    hr_supp$legend,fixed=TRUE),
+  !any(c("tp53","rb1","pten") %in% unlist(lapply(FEDERATED_TRANSFER_COX_HR_COHORTS,`[[`,"predictors"))),
+  FEDERATED_TRANSFER_COX_HR_MIN_EVENTS==1)
+# One event is enough for a Cox cell (Supplementary Figure 9).
+one_event <- filter(km_input,clock=="adt",endpoint=="platinum",model_family=="elastic_net_cox") %>%
+  mutate(event=as.integer(seq_len(n())==which.max(risk_score)))
+stopifnot(is.finite(federated_transfer_cox_hr_cell(one_event,"risk_score","per SD")$log_hr))
 fig5_hr <- manuscript_federated_transfer_no_dfci(transfer_metrics,NULL,km_tables,include=character(),
   key="federated_05_transfer_no_dfci__top_bottom_20_all_endpoints",model_families="xgboost_cox",probability=TRUE,
   extreme_percent=20L,probability_endpoints=TRUE,cox_hr=cox_hr)
 stopifnot(inherits(fig5_hr$plot,"gtable"),length(fig5_hr$panels)==8L,
   identical(fig5_hr$spec$titles[-2],fig5_endpoints$spec$titles),fig5_hr$spec$titles[2]=="Cox hazard ratio",
-  all(fig5_hr$spec$layout[3,]==2L),identical(fig5_hr$spec$layout[2,],rep(3:5,each=2)),
+  all(fig5_hr$spec$layout[2,]==2L),identical(fig5_hr$spec$layout[3,],rep(3:5,each=2)),
   identical(fig5_hr$spec$layout[4,],rep(6:8,each=2)),
   abs(fig5_hr$spec$height-fig5_endpoints$spec$height-MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["hr"]])<1e-9,
   grepl("the transferred Federated XGBoost score per SD",fig5_hr$legend,fixed=TRUE),
@@ -613,7 +627,7 @@ stopifnot(inherits(fig5_hr$plot,"gtable"),length(fig5_hr$panels)==8L,
   grepl("TSG count (0–3), per additional altered gene",fig5_hr$legend,fixed=TRUE),
   grepl("Gleason score per 1-point increase",fig5_hr$legend,fixed=TRUE),
   grepl("c: Kaplan-Meier platinum-free survival",fig5_hr$legend,fixed=TRUE),
-  grepl("f: Kaplan-Meier 5-year Platinum probability",fig5_hr$legend,fixed=TRUE),
+  grepl("f: Kaplan-Meier 10-year Platinum probability",fig5_hr$legend,fixed=TRUE),
   !grepl("hazard ratio",fig5_endpoints$legend,ignore.case=TRUE))
 # Main Figure 5 endpoint subsets: endpoints limit panel a, km_endpoints limit the HR, KM and probability panels.
 fig5_subset <- manuscript_federated_transfer_no_dfci(transfer_metrics,NULL,km_tables,include=character(),
@@ -732,22 +746,24 @@ expected_names <- c(
   "main/03_federated_lab_associations.pdf"="03_univariate/federated/manuscript/federated_03_univariable.pdf",
   "main/04_federated_predictions.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable.pdf",
   "main/05_federated_transfer_to_DFCI.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__top_bottom_20_all_endpoints.pdf",
-  "main/06_federated_checklist_transfer_to_DFCI.pdf"="06_transfer_checklists/manuscript/federated_06_checklist_no_dfci.pdf",
   "supplement/S1_cohort_overview.pdf"="01_cohort/manuscript/01_cohort_overview.pdf",
   "supplement/S2_llm_metastatic_vs_adt_intent.pdf"="03_univariate/cohort_sensitivity/adt_vs_llm__platinum__all__incl.pdf",
   "supplement/S3_cohort_sensitivity.pdf"="03_univariate/cohort_sensitivity/manuscript/03_cohort_sensitivity_supplement.pdf",
   "supplement/S4_checklist_supplement_platinum.pdf"="04_multivariate/federated/checklist_supplement__platinum.pdf",
   "supplement/S5_multivariable_full_features.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable__full_features.pdf",
-  "supplement/S6_full_transfer_to_dfci.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__no_d.pdf")
-stopifnot(nrow(renders_plan)==5L+1L+4L+1L+1L+4L+1L,!anyDuplicated(renders_plan$target),
+  "supplement/S6_full_transfer_to_dfci.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__no_d.pdf",
+  "supplement/S7_federated_checklist_transfer_to_DFCI.pdf"="06_transfer_checklists/manuscript/federated_06_checklist_no_dfci.pdf",
+  "supplement/S9_transfer_cox_hr_cohorts.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__cox_hr_cohorts.pdf")
+stopifnot(nrow(renders_plan)==4L+1L+4L+1L+1L+4L+1L,!anyDuplicated(renders_plan$target),
   identical(unname(renders_plan$source[match(names(expected_names),renders_plan$target)]),unname(expected_names)),
   setequal(dirname(renders_plan$target),c("main","supplement",file.path("supplement","federated_checklist_transfer"))),
   !any(grepl("extension|guideline|cox_hr[.]pdf$",renders_plan$source)),
   !any(grepl("lm90",renders_plan$source,fixed=TRUE)),
   !any(grepl("__v2[.]pdf$", renders_plan$source)),
-  sum(dirname(renders_plan$target)=="main")==5L,
+  sum(dirname(renders_plan$target)=="main")==4L,
+  !any(grepl("^main/06_",renders_plan$target)),
   sum(dirname(renders_plan$target)==file.path("supplement","federated_checklist_transfer"))==4L,
-  "supplement/S7_full_checklist_transfer.pdf" %in% renders_plan$target,
+  !any(grepl("__full_transfer|S7_full_checklist",c(renders_plan$source,renders_plan$target))),
   "supplement/S9_transfer_cox_hr_cohorts.pdf" %in% renders_plan$target,
   "supplement/federated_checklist_transfer/federated_06_checklist_no_dfci__lm0_h1825.pdf" %in% renders_plan$target,
   all(renders_plan$source %in% readLines("COMPASS/figures/retained_exports.txt")))
@@ -756,14 +772,7 @@ resolved <- vapply(renders_plan$source, function(source)
   figure_manuscript_destination(file.path(renders_root, "ADT_figures", sub("[.]pdf$", "", source)), renders_root), character(1))
 expected <- file.path(renders_root, "ADT_figures", tools::file_path_sans_ext(renders_plan$target))
 stopifnot(identical(unname(resolved), unname(expected)), !anyDuplicated(resolved))
-full_grid <- tidyr::expand_grid(endpoint=names(FEDERATED_TRANSFER_ENDPOINTS),
-  landmark_days=c(0L,180L),horizon_days=c(365L,1825L)) %>%
-  mutate(auc=.7,auc_lo=.6,auc_hi=.8)
-full_figure <- manuscript_full_checklist_transfer(full_grid,mutate(full_grid,auc=.65))
-stopifnot(nrow(full_figure$data)==24L,
-  identical(levels(full_figure$data$checklist),c("Generalized","Direct transfer")),
-  nrow(ggplot2::ggplot_build(full_figure$plot)$layout$layout)==6L,
-  is.null(manuscript_full_checklist_transfer(full_grid[-1,],full_grid)))
+stopifnot(!exists("manuscript_full_checklist_transfer"))
 # The drawn items must be the rule that assigned the patient groups.
 readr::write_csv(mutate(checklist_patients,flag=1L-flag),file.path(checklist_dir,FEDERATED_CHECKLIST_PATIENTS_FILE))
 flag_error <- tryCatch(write_federated_checklist_tables(checklist_root,"unused",checklist_dir),error=conditionMessage)

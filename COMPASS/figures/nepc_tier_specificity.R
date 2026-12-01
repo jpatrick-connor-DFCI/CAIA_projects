@@ -1,6 +1,10 @@
-# Notebook 04: raw-score validation of union and exclusive NEPC tiers.
+# Notebook 04: raw-score validation of union and exclusive NEPC tiers (Supplementary Figure S8).
+# Notebook 04 exports all five contrasts; the figure shows the three nested ones.
 NEPC_TIER_CONTRASTS <- c(t1_t2_t3="Tiers 1–3", t2_t3_no_t1="Tiers 2+3; no tier 1",
   t1_only="Tier 1 only", t2_only="Tier 2 only", t3_no_t1_t2="Tier 3 only")
+NEPC_TIER_SHOWN <- c(t1_t2_t3="Tiers 1–3", t2_t3_no_t1="Tiers 2–3; excluding tier 1",
+  t3_no_t1_t2="Tier 3; excluding tiers 1–2")
+NEPC_TIER_FILENAME <- "S8_nepc_tier_specificity.pdf"
 
 nepc_tier_tables <- function(tables) {
   columns <- list(summary=c("n","events","hr_per_sd","hr_lo","hr_hi","p_wald","cox_note"),
@@ -37,15 +41,15 @@ nepc_tier_tables <- function(tables) {
   for(col in c("hr_per_sd","hr_lo","hr_hi"))
     if(any(!is.na(tables$summary[[col]]) & (!is.finite(tables$summary[[col]]) | tables$summary[[col]]<=0)))
       stop("Invalid Cox hazard ratio")
-  tables
+  lapply(tables,function(d) d[d$outcome %in% names(NEPC_TIER_SHOWN),,drop=FALSE])
 }
 
 nepc_tier_scene <- function(tables) {
   theme <- ggplot2::theme_classic() + figure_font_theme() +
     ggplot2::theme(legend.position="bottom",legend.title=ggplot2::element_blank(),
-      strip.background=ggplot2::element_blank(),plot.margin=ggplot2::margin(8,12,8,8))
+      strip.background=ggplot2::element_blank(),plot.tag.position="topleft",plot.margin=ggplot2::margin(8,12,8,8))
   d <- tables$summary
-  d <- d[order(match(d$outcome,names(NEPC_TIER_CONTRASTS)),d$landmark_days),]
+  d <- d[order(match(d$outcome,names(NEPC_TIER_SHOWN)),d$landmark_days),]
   d$y <- rev(seq_len(nrow(d)))
   estimate <- mapply(function(x,lo,hi,p) {
     if(!is.finite(x)) return("not estimable")
@@ -61,14 +65,14 @@ nepc_tier_scene <- function(tables) {
     ggplot2::geom_errorbar(ggplot2::aes(xmin=hr_lo,xmax=hr_hi),orientation="y",width=.12,na.rm=TRUE) +
     ggplot2::geom_point(size=2.5,na.rm=TRUE) +
     ggplot2::scale_x_log10() + ggplot2::expand_limits(x=c(.8,1.25)) +
-    ggplot2::scale_y_continuous(breaks=d$y,labels=paste0(NEPC_TIER_CONTRASTS[d$outcome],"; ADT +",d$landmark_days,
+    ggplot2::scale_y_continuous(breaks=d$y,labels=paste0(NEPC_TIER_SHOWN[d$outcome],"; ADT +",d$landmark_days,
       "\n",d$events," events / ",d$n," patients; HR ",estimate),limits=c(.5,nrow(d)+.5)) +
     ggplot2::scale_color_manual(values=colors,guide="none") +
     ggplot2::scale_shape_manual(values=shapes,guide="none") +
-    ggplot2::labs(title="a  Full-population Cox associations",x="Hazard ratio per SD (95% CI; log scale)",y=NULL) + theme
+    ggplot2::labs(tag="a",x="Hazard ratio per SD (95% CI; log scale)",y=NULL) + theme
   d <- tables$auc
   d$landmark <- factor(paste0("ADT +",d$landmark_days," days"))
-  d$y <- length(NEPC_TIER_CONTRASTS)+1-match(d$outcome,names(NEPC_TIER_CONTRASTS))+
+  d$y <- length(NEPC_TIER_SHOWN)+1-match(d$outcome,names(NEPC_TIER_SHOWN))+
     ifelse(d$landmark_days==0,.13,-.13)
   missing <- d[!is.finite(d$mean_auc),,drop=FALSE]
   no_ci <- d[is.finite(d$mean_auc) & !is.finite(d$mean_auc_lo),,drop=FALSE]
@@ -78,18 +82,14 @@ nepc_tier_scene <- function(tables) {
     ggplot2::geom_point(size=2.4,na.rm=TRUE) +
     ggplot2::geom_text(data=missing,ggplot2::aes(x=.02,label="not estimable"),hjust=0,
       size=3,family=FIGURE_FONT,show.legend=FALSE) +
-    ggplot2::geom_text(data=no_ci,ggplot2::aes(label="†"),vjust=-.7,size=3,family=FIGURE_FONT,show.legend=FALSE) +
+    ggplot2::geom_text(data=no_ci,ggplot2::aes(label="CI unavailable"),vjust=-.8,size=3,family=FIGURE_FONT,show.legend=FALSE) +
     ggplot2::scale_color_manual(values=colors) + ggplot2::scale_shape_manual(values=shapes) +
     ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25)) +
-    ggplot2::scale_y_continuous(breaks=rev(seq_along(NEPC_TIER_CONTRASTS)),
-      labels=unname(NEPC_TIER_CONTRASTS),limits=c(.5,length(NEPC_TIER_CONTRASTS)+.5)) +
-    ggplot2::labs(title="b  Mean AUC(t) of the raw risk score",
-      x="Mean AUC(t) (95% CI)",y=NULL,
-      caption="Survival-weighted mean on each cohort's supported week grid. † CI unavailable; * nominal Wald p < 0.05.") + theme
-  gridExtra::arrangeGrob(figure_plot_grob(hr),figure_plot_grob(auc),ncol=1,heights=c(7,4.5),
-    top=grid::textGrob("NEPC tier sensitivity of the transferred risk score",gp=figure_text_gpar("title")),
-    bottom=grid::textGrob("All contrasts use non-NEPC controls. Individual-tier comparisons exclude all other tiers over the entire recorded history.",
-      gp=figure_text_gpar("caption")))
+    ggplot2::scale_y_continuous(breaks=rev(seq_along(NEPC_TIER_SHOWN)),
+      labels=unname(NEPC_TIER_SHOWN),limits=c(.5,length(NEPC_TIER_SHOWN)+.5)) +
+    ggplot2::labs(tag="b",x="Mean AUC(t) (95% CI)",y=NULL) + theme
+  gridExtra::arrangeGrob(figure_plot_grob(hr),figure_plot_grob(auc),ncol=1,heights=c(5.4,3.4),
+    top=grid::textGrob("NEPC tier sensitivity of the transferred risk score",gp=figure_text_gpar("title")))
 }
 
 run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FALSE,render_overwrite=FALSE,dpi=200) {
@@ -99,6 +99,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
   cache <- file.path(config$cache_root,"nepc_tier_specificity")
   output_root <- config$manuscript_fig_root
   if(is.null(output_root)) output_root <- file.path(config$fig_root,"ADT_figures")
+  # Supplementary Figure S8; aggregate tables stay in supplement/nepc_tier_specificity/data/.
   output <- file.path(output_root,"supplement","nepc_tier_specificity")
   nested <- function(x,y) identical(figure_absolute_path(x),figure_absolute_path(y)) ||
     startsWith(figure_absolute_path(x),paste0(figure_absolute_path(y),"/"))
@@ -134,24 +135,31 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
   }
   if(!file.exists(snapshot)) stop("No prepared NEPC tier figure; run final_figure_data_prep.R first")
   prepared <- readRDS(snapshot)
-  if(prepared$manifest$schema_version!=2L) stop("Stale tier figure; rerun notebook 04 and figure preparation")
+  if(prepared$manifest$schema_version!=2L || any(!prepared$tables$summary$outcome %in% names(NEPC_TIER_SHOWN)))
+    stop("Stale tier figure; rerun notebook 04 and figure preparation")
   if(stage!="prepare") {
     dir.create(output,recursive=TRUE,showWarnings=FALSE)
-    path <- file.path(output,"nepc_tiers_excluding_higher.pdf")
+    path <- file.path(output_root,"supplement",NEPC_TIER_FILENAME)
     receipt <- file.path(cache,"rendered.rds")
     signature <- list(prepared=prepared$signature,output=figure_absolute_path(output),dpi=dpi)
     previous <- if(file.exists(receipt)) readRDS(receipt) else NULL
     unchanged <- file.exists(path) && identical(previous$pdf,unname(tools::md5sum(path)))
     if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
-      temporary <- tempfile(".nepc-tier-",tmpdir=output,fileext=".pdf")
-      ggplot2::ggsave(temporary,prepared$plot,width=12,height=12.5,dpi=dpi,device=figure_pdf_device,bg="white")
+      temporary <- tempfile(".nepc-tier-",tmpdir=dirname(path),fileext=".pdf")
+      ggplot2::ggsave(temporary,prepared$plot,width=11,height=9,dpi=dpi,device=figure_pdf_device,bg="white")
       if(!file.rename(temporary,path)) stop("Cannot publish NEPC tier figure")
     }
     data_out <- file.path(output,"data"); dir.create(data_out,showWarnings=FALSE)
     for(name in names(prepared$tables)) utils::write.csv(prepared$tables[[name]],file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
     jsonlite::write_json(prepared$manifest,file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)
-    writeLines(c("NEPC tier specificity of the frozen platinum-trained no-DFCI XGBoost risk score.",
-      "Five contrasts versus non-NEPC: tiers 1–3; tiers 2+3 excluding tier 1; tier 1 only; tier 2 only; tier 3 only. Individual tiers exclude anyone ever positive for either other tier, including mixed-tier patients.",
+    # The pre-S8 export is kept in the cache, not beside the numbered supplement.
+    retired <- file.path(output,"nepc_tiers_excluding_higher.pdf")
+    if(file.exists(retired)) {
+      dir.create(file.path(cache,"previous_exports"),showWarnings=FALSE)
+      if(!file.rename(retired,file.path(cache,"previous_exports",basename(retired)))) stop("Cannot retire ",retired)
+    }
+    writeLines(c("Supplementary Figure S8. NEPC tier specificity of the frozen no-DFCI XGBoost NEPC tiers 1–3 risk score.",
+      "Three contrasts versus non-NEPC at ADT days 0 and 180: tiers 1–3; tiers 2–3 excluding anyone ever tier 1; tier 3 excluding anyone ever tier 1 or 2. Notebook 04 also exports tier 1 only and tier 2 only (not shown).",
       "Excluded-tier status uses original individual flags, checked against Stage-2 cumulative unions, over the entire recorded history including after the target event. These are retrospective conditional analyses, not deployable risk groups.",
       "Controls have no recorded broad NEPC or pathology-tier NEPC. Missing labels and untiered broad NEPC are excluded; absence of a recorded diagnosis does not prove biological absence.",
       "Raw frozen union-NEPC endpoint scores are reused for patients at risk at ADT days 0/180. No score training, LR, train/validation split or cutoff optimization.",

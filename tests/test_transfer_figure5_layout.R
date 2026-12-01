@@ -55,9 +55,4 @@ fig <- manuscript_federated_transfer_no_dfci(loaded,include=character(),model_fa
 stopifnot(!anyNA(fig$panels[[1]]$data$endpoint_label),
   length(unique(fig$panels[[1]]$data$endpoint_label))==6L,fig$spec$width>=18)
 
-# A complete six-endpoint checklist grid must no longer be rejected as incomplete.
-full <- tidyr::crossing(endpoint=FEDERATED_TRANSFER_DEFAULT_ENDPOINTS,FEDERATED_CHECKLIST_GRID) %>%
-  mutate(auc=.7,auc_lo=.6,auc_hi=.8)
-stopifnot(!is.null(manuscript_full_checklist_transfer(full,full)),
-  is.null(manuscript_full_checklist_transfer(filter(full,endpoint!="nepc_t1"),full)))
-cat("Six-endpoint transfer loading, discrimination and checklist grids passed.\n")
+cat("Six-endpoint transfer loading and discrimination passed.\n")

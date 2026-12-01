@@ -161,20 +161,9 @@ def run(scores, local, followup, *, landmarks=(0, 180), n_bootstrap=200, seed=0,
     auc = []
     for (lm, outcome), candidate in audit.groupby(["landmark_days", "outcome"], sort=False):
         pop = candidate[candidate.eligible]
-        duration, event, risk = (pop[c].to_numpy() for c in ("duration_days", "event", "risk_score"))
-        grid = fet.auc_horizon_grid(duration, event)
-        valid = fet.valid_horizons(duration, grid)
-        value = fet.mean_auc(duration, event, risk, grid)
-        draws = (fet.bootstrap_mean_auc(duration, event, {"raw": risk}, grid, n_bootstrap, seed)["raw"]
-                 if np.isfinite(value) else np.full(n_bootstrap, np.nan))
-        lo, hi = fet._ci(draws)
-        auc.append(dict(cohort="all", landmark_days=lm, outcome=outcome, n=len(pop), events=int(event.sum()),
-                        mean_auc=value, mean_auc_lo=lo, mean_auc_hi=hi,
-                        auc_bootstrap_valid=int(np.isfinite(draws).sum()),
-                        n_auc_horizons_requested=len(grid), n_auc_horizons_valid=len(valid),
-                        auc_start_days=float(valid.min()*fet.DEFAULT_AUC_TIME_UNIT_DAYS) if len(valid) else np.nan,
-                        auc_end_days=float(valid.max()*fet.DEFAULT_AUC_TIME_UNIT_DAYS) if len(valid) else np.nan,
-                        note="" if np.isfinite(value) else "mean AUC unavailable: no events, insufficient horizon support or IPCW failure"))
+        auc.append(dict(cohort="all", landmark_days=lm, outcome=outcome,
+                        **survival.mean_auc_row(pop["duration_days"], pop["event"], pop["risk_score"],
+                                                n_bootstrap=n_bootstrap, seed=seed)))
     return {"summary": summary, "auc": pd.DataFrame(auc), "counts": counts, "patient_audit": audit}
 
 

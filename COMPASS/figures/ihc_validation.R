@@ -1,45 +1,51 @@
-# Notebook 11 aggregate-only manuscript figures. No patient-level inputs or model fits.
-IHC_FIGURE_OUTCOMES <- c(ihc_any="Any IHC", ne_pos="NE-positive IHC", ar_low="AR-low")
-IHC_FIGURE_HORIZONS <- c(365,730,1095,1825)
+# Notebook 11 aggregate-only manuscript Figure 6. No patient-level inputs or model fits.
+IHC_FIGURE_OUTCOMES <- c(ihc_any="Any IHC", ne_pos="NE-positive IHC")
+IHC_FIGURE_LANDMARKS <- c(0,180)
+# Frozen federated XGBoost score: same color as Figure 5.
+IHC_FIGURE_COLOR <- "#B58900"
+IHC_FIGURE_FILES <- c("lr_models.csv","tte_summary.csv","tte_auc.csv","tte_mean_auc.csv","tte_counts.csv",
+  "run_meta.json","tte_meta.json")
+IHC_FIGURE_TABLES <- c("lr_models","tte_summary","tte_mean_auc","tte_counts")
+IHC_FIGURE_FILENAME <- "06_ihc_validation.pdf"
 
 ihc_figure_tables <- function(tables, cohort="all") {
   required <- list(
-    lr_models=c("n","events","auc","auc_lo","auc_hi","auc_raw_score","auc_raw_score_lo","auc_raw_score_hi","note"),
+    lr_models=c("n","events","auc","auc_lo","auc_hi","note"),
     tte_summary=c("n","events","hr_per_sd","hr_lo","hr_hi","p_wald","cox_converged","cox_note"),
-    tte_auc=c("horizon_days","n","n_cases","n_controls","raw_auc","raw_auc_lo","raw_auc_hi","note"),
+    tte_mean_auc=c("n","events","mean_auc","mean_auc_lo","mean_auc_hi","note"),
     tte_counts=c("n","events"))
   for(name in names(required)) {
     d <- tables[[name]]
     keys <- c("cohort","landmark_days","outcome")
-    if(name=="tte_auc") keys <- c(keys,"horizon_days")
     if(!all(c(keys,required[[name]]) %in% names(d))) stop("Incomplete notebook 11 table: ",name)
     if(anyNA(d[keys]) || anyDuplicated(d[keys])) stop("Missing/duplicate analysis keys in ",name)
-    d <- d[d$cohort==cohort & d$landmark_days %in% c(0,180) &
+    d <- d[d$cohort==cohort & d$landmark_days %in% IHC_FIGURE_LANDMARKS &
       d$outcome %in% names(IHC_FIGURE_OUTCOMES),,drop=FALSE]
-    if(name=="tte_auc") d <- d[d$horizon_days %in% IHC_FIGURE_HORIZONS,,drop=FALSE]
-    expected <- if(name=="tte_auc") 24L else 6L
-    if(nrow(d)!=expected) stop("Missing outcome, landmark or horizon in ",name,
-      "; rerun notebook 11 for days 0, 180 and horizons 1, 2, 3, 5 years")
+    if(nrow(d)!=length(IHC_FIGURE_LANDMARKS)*length(IHC_FIGURE_OUTCOMES)) stop("Missing outcome or landmark in ",name,
+      "; rerun notebook 11 for days 0 and 180")
     if(any(!is.finite(d$n) | d$n<0)) stop("Invalid population counts in ",name)
     # Keep fit/bootstrap/eligibility diagnostics alongside the plotted values.
     diagnostics <- switch(name,
       lr_models=c("converged","n_failed_folds"),
       tte_summary=c("p_lrt","significant"),
-      tte_auc="auc_bootstrap_valid",
+      tte_mean_auc=c("auc_bootstrap_valid","n_auc_horizons_requested","n_auc_horizons_valid",
+        "auc_start_days","auc_end_days"),
       tte_counts=c("n_scored","censored","n_event_after_censor","n_death_censored",
         "excluded_missing_score","excluded_missing_followup","excluded_no_followup_after_landmark",
-        "excluded_prior_event","excluded_undated_event","excluded_nepc_before_ar_low"))
+        "excluded_prior_event","excluded_undated_event"))
     # Source exports for the manuscript contain no concordance columns.
     tables[[name]] <- d[,unique(c(keys,required[[name]],intersect(diagnostics,names(d)))),drop=FALSE]
   }
-  for(name in c("lr_models","tte_summary","tte_counts")) {
+  for(name in names(required)) {
     d <- tables[[name]]
     if(any(!is.finite(d$events) | d$events<0 | d$events>d$n)) stop("Invalid event counts in ",name)
   }
-  matched <- merge(tables$tte_summary,tables$tte_counts,by=c("cohort","landmark_days","outcome"))
+  keys <- c("cohort","landmark_days","outcome")
+  matched <- merge(tables$tte_summary,tables$tte_counts,by=keys)
   if(any(matched$n.x!=matched$n.y | matched$events.x!=matched$events.y)) stop("Survival counts disagree")
-  matched <- merge(tables$tte_auc,tables$tte_summary,by=c("cohort","landmark_days","outcome"))
-  if(any(matched$n.x!=matched$n.y)) stop("Time-dependent AUC population disagrees with Cox population")
+  matched <- merge(tables$tte_mean_auc,tables$tte_summary,by=keys)
+  if(any(matched$n.x!=matched$n.y | matched$events.x!=matched$events.y))
+    stop("Mean AUC(t) population disagrees with Cox population")
   check_interval <- function(d,estimate,lo,hi,probability=FALSE) {
     x <- d[[estimate]]; a <- d[[lo]]; b <- d[[hi]]
     if(any(is.infinite(x) | is.infinite(a) | is.infinite(b)) ||
@@ -48,8 +54,7 @@ ihc_figure_tables <- function(tables, cohort="all") {
     if(!probability && any(c(x,a,b)<=0,na.rm=TRUE)) stop("Nonpositive hazard ratio")
   }
   check_interval(tables$lr_models,"auc","auc_lo","auc_hi",TRUE)
-  check_interval(tables$lr_models,"auc_raw_score","auc_raw_score_lo","auc_raw_score_hi",TRUE)
-  check_interval(tables$tte_auc,"raw_auc","raw_auc_lo","raw_auc_hi",TRUE)
+  check_interval(tables$tte_mean_auc,"mean_auc","mean_auc_lo","mean_auc_hi",TRUE)
   check_interval(tables$tte_summary,"hr_per_sd","hr_lo","hr_hi")
   p <- tables$tte_summary$p_wald
   if(any(!is.na(p) & (!is.finite(p) | p<0 | p>1))) stop("Invalid Cox p-value")
@@ -57,110 +62,73 @@ ihc_figure_tables <- function(tables, cohort="all") {
 }
 
 ihc_theme <- function() ggplot2::theme_classic() + figure_font_theme() +
-  ggplot2::theme(legend.position="bottom",legend.title=ggplot2::element_blank(),
-    strip.background=ggplot2::element_blank(),plot.margin=ggplot2::margin(8,12,8,8))
+  ggplot2::theme(legend.position="none",strip.background=ggplot2::element_blank(),
+    strip.placement="outside",panel.spacing=grid::unit(1.2,"lines"),
+    plot.tag.position="topleft",plot.margin=ggplot2::margin(8,12,8,8))
 
-ihc_estimate_label <- function(x,lo,hi) {
-  if(!is.finite(x)) return("not estimable")
-  if(!all(is.finite(c(lo,hi)))) return(sprintf("%.2f; CI unavailable",x))
-  sprintf("%.2f [%.2f, %.2f]",x,lo,hi)
+ihc_label_data <- function(d) {
+  d <- d[order(match(d$outcome,names(IHC_FIGURE_OUTCOMES)),d$landmark_days),,drop=FALSE]
+  d$outcome_label <- factor(unname(IHC_FIGURE_OUTCOMES[d$outcome]),levels=unname(IHC_FIGURE_OUTCOMES))
+  d$count <- paste0(format(d$events,big.mark=","),"/",format(d$n,big.mark=","))
+  d
 }
 
-ihc_auc_panel <- function(tables,landmark,title) {
-  d <- tables$lr_models
-  d <- d[d$landmark_days==landmark,,drop=FALSE]
-  d <- d[match(names(IHC_FIGURE_OUTCOMES),d$outcome),]
-  make <- function(method,prefix,offset) {
-    data.frame(outcome=d$outcome,method=method,y=3:1+offset,
-      auc=d[[prefix]],lo=d[[paste0(prefix,"_lo")]],hi=d[[paste0(prefix,"_hi")]])
-  }
-  points <- rbind(make("Raw score","auc_raw_score",.13),make("Out-of-fold LR","auc",-.13))
-  missing <- points[!is.finite(points$auc),,drop=FALSE]
-  no_ci <- points[is.finite(points$auc) & !is.finite(points$lo),,drop=FALSE]
-  ggplot2::ggplot(points,ggplot2::aes(x=auc,y=y,color=method,shape=method)) +
-    ggplot2::geom_vline(xintercept=.5,linetype=2,color="grey70") +
-    ggplot2::geom_errorbar(ggplot2::aes(xmin=lo,xmax=hi),orientation="y",width=.08,na.rm=TRUE) +
-    ggplot2::geom_point(size=2.5,na.rm=TRUE) +
-    ggplot2::geom_text(data=missing,ggplot2::aes(x=.03,label="not estimable"),hjust=0,
-      show.legend=FALSE,size=3,family=FIGURE_FONT) +
-    ggplot2::geom_text(data=no_ci,ggplot2::aes(label="CI unavailable"),vjust=-.8,
-      show.legend=FALSE,size=3,family=FIGURE_FONT) +
-    ggplot2::scale_color_manual(values=c(`Raw score`="#52514e",`Out-of-fold LR`="#7656a5")) +
-    ggplot2::scale_shape_manual(values=c(`Raw score`=16,`Out-of-fold LR`=17)) +
-    ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25)) +
-    ggplot2::scale_y_continuous(breaks=3:1,limits=c(.5,3.5),labels=paste0(
-      unname(IHC_FIGURE_OUTCOMES[d$outcome]),"\n",d$events," events / ",d$n," patients")) +
-    ggplot2::labs(title=title,subtitle=paste0("ADT +",landmark," days"),x="Binary AUC (95% CI)",y=NULL) + ihc_theme()
+# Vertical bars with 95% bootstrap CIs, landmarks on x and one facet per outcome (Figure 5a style).
+# Events/patients are printed above each bar; unavailable estimates are labeled, never drawn as 0.
+ihc_bar_panel <- function(d, estimate, tag, y_label) {
+  d <- ihc_label_data(d)
+  d$landmark <- factor(paste("Day",d$landmark_days),levels=paste("Day",IHC_FIGURE_LANDMARKS))
+  d$value <- d[[estimate]]; d$lo <- d[[paste0(estimate,"_lo")]]; d$hi <- d[[paste0(estimate,"_hi")]]
+  top <- ifelse(is.finite(d$hi),d$hi,ifelse(is.finite(d$value),d$value,0))
+  d$label_y <- top+.03
+  d$label <- ifelse(!is.finite(d$value),paste0("Not estimable\n",d$count),
+    ifelse(is.finite(d$lo),d$count,paste0(d$count,"\nCI unavailable")))
+  ggplot2::ggplot(d,ggplot2::aes(landmark,value)) +
+    ggplot2::geom_col(fill=IHC_FIGURE_COLOR,width=.65,na.rm=TRUE) +
+    ggplot2::geom_errorbar(ggplot2::aes(ymin=lo,ymax=hi),width=.22,linewidth=.5,na.rm=TRUE) +
+    ggplot2::geom_hline(yintercept=.5,color="grey40",linetype="dotted",linewidth=.5) +
+    ggplot2::geom_text(ggplot2::aes(y=label_y,label=label),vjust=0,size=3,lineheight=.9,
+      color="#52514e",family=FIGURE_FONT) +
+    ggplot2::facet_grid(.~outcome_label) +
+    ggplot2::scale_y_continuous(limits=c(0,1.15),breaks=seq(0,1,.25),expand=ggplot2::expansion(0)) +
+    ggplot2::labs(tag=tag,x="Landmark after ADT initiation",y=y_label) + ihc_theme()
 }
 
-ihc_hr_panel <- function(tables,landmark,title,limits) {
-  d <- tables$tte_summary
-  d <- d[d$landmark_days==landmark,,drop=FALSE]
-  d <- d[match(names(IHC_FIGURE_OUTCOMES),d$outcome),]
-  estimates <- mapply(ihc_estimate_label,d$hr_per_sd,d$hr_lo,d$hr_hi)
-  p <- vapply(d$p_wald,function(x) if(!is.finite(x)) "p unavailable" else
-    paste0("p=",format.pval(x,digits=2,eps=1e-4),if(x<.05) " *" else ""),character(1))
-  d$y <- 3:1
-  missing <- d[!is.finite(d$hr_per_sd),,drop=FALSE]
-  ggplot2::ggplot(d,ggplot2::aes(x=hr_per_sd,y=y)) +
-    ggplot2::geom_vline(xintercept=1,linetype=2,color="grey70") +
-    ggplot2::geom_errorbar(ggplot2::aes(xmin=hr_lo,xmax=hr_hi),orientation="y",width=.12,na.rm=TRUE) +
-    ggplot2::geom_point(size=2.5,na.rm=TRUE,color="#52514e") +
-    ggplot2::geom_text(data=missing,ggplot2::aes(x=1,label="not estimable"),vjust=-.6,
-      size=3,family=FIGURE_FONT) +
-    ggplot2::scale_x_log10(limits=limits) +
-    ggplot2::scale_y_continuous(breaks=3:1,limits=c(.5,3.5),labels=paste0(
-      unname(IHC_FIGURE_OUTCOMES[d$outcome]),"; ",d$events," / ",d$n,"\n",estimates,"; ",p)) +
-    ggplot2::labs(title=title,subtitle=paste0("ADT +",landmark," days; events / patients"),
-      x="Cox HR per SD (95% CI; log scale)",y=NULL) + ihc_theme()
+# Full-population Cox HRs: day 0 and day 180 on one forest per outcome (Figure 5b style),
+# with HR (CI), Wald P and patients/events printed at the right edge.
+ihc_hr_panel <- function(tables, tag="b") {
+  d <- ihc_label_data(tables$tte_summary)
+  d$landmark <- factor(paste("Day",d$landmark_days),levels=rev(paste("Day",IHC_FIGURE_LANDMARKS)))
+  counts <- paste0(format(d$n,big.mark=","),"/",format(d$events,big.mark=","))
+  d$label <- vapply(seq_len(nrow(d)),function(i) {
+    x <- d$hr_per_sd[i]
+    if(!is.finite(x)) return(paste0("Not estimable\n",counts[i]))
+    ci <- if(all(is.finite(c(d$hr_lo[i],d$hr_hi[i])))) sprintf(" (%.2f–%.2f)",d$hr_lo[i],d$hr_hi[i]) else " (CI unavailable)"
+    p <- if(is.finite(d$p_wald[i])) sprintf("P = %.2g",d$p_wald[i]) else "P unavailable"
+    paste0(sprintf("%.2f",x),ci,"\n",p," · ",counts[i])
+  },character(1))
+  limits <- range(c(1,d$hr_lo,d$hr_hi),finite=TRUE)
+  # Leave room on the right for the printed estimates.
+  span <- diff(log(limits)); limits <- exp(log(limits)+c(-.08,.9)*max(span,.2))
+  ggplot2::ggplot(d,ggplot2::aes(hr_per_sd,landmark)) +
+    ggplot2::geom_vline(xintercept=1,linetype="dashed",color="grey55",linewidth=.4) +
+    ggplot2::geom_errorbar(ggplot2::aes(xmin=hr_lo,xmax=hr_hi),orientation="y",width=.2,linewidth=.6,
+      color=IHC_FIGURE_COLOR,na.rm=TRUE) +
+    ggplot2::geom_point(size=2.4,color=IHC_FIGURE_COLOR,na.rm=TRUE) +
+    ggplot2::geom_text(ggplot2::aes(x=limits[2],label=label),hjust=1,size=3,lineheight=.9,
+      color="#52514e",family=FIGURE_FONT) +
+    ggplot2::scale_x_log10(limits=limits,labels=scales::label_number(accuracy=.1),expand=ggplot2::expansion(0)) +
+    ggplot2::facet_grid(.~outcome_label) +
+    ggplot2::labs(tag=tag,x="Hazard ratio per SD (95% CI; log scale)",y=NULL) + ihc_theme()
 }
 
-ihc_time_auc_panel <- function(tables,landmarks) {
-  d <- tables$tte_auc
-  d <- d[d$landmark_days %in% landmarks,,drop=FALSE]
-  d$year <- d$horizon_days/365
-  d$landmark <- factor(paste0("ADT +",d$landmark_days," days"),levels=paste0("ADT +",landmarks," days"))
-  d$outcome <- factor(d$outcome,levels=names(IHC_FIGURE_OUTCOMES),labels=unname(IHC_FIGURE_OUTCOMES))
-  d <- d[order(d$outcome,d$landmark,d$year),]
-  # An unavailable horizon breaks the connecting line; it is never interpolated.
-  d$segment <- ave(!is.finite(d$raw_auc),interaction(d$outcome,d$landmark),FUN=cumsum)
-  missing <- d[!is.finite(d$raw_auc),,drop=FALSE]
-  missing$missing_y <- .03 + .05*(as.integer(missing$landmark)-1)
-  no_ci <- d[is.finite(d$raw_auc) & !is.finite(d$raw_auc_lo),,drop=FALSE]
-  ggplot2::ggplot(d,ggplot2::aes(x=year,y=raw_auc,color=landmark,shape=landmark)) +
-    ggplot2::geom_hline(yintercept=.5,linetype=2,color="grey70") +
-    ggplot2::geom_line(ggplot2::aes(group=interaction(landmark,segment)),na.rm=TRUE,linewidth=.5) +
-    ggplot2::geom_errorbar(ggplot2::aes(ymin=raw_auc_lo,ymax=raw_auc_hi),width=.09,na.rm=TRUE) +
-    ggplot2::geom_point(size=2.3,na.rm=TRUE) +
-    ggplot2::geom_text(data=missing,ggplot2::aes(y=missing_y,label="NA"),size=3,
-      family=FIGURE_FONT,show.legend=FALSE) +
-    ggplot2::geom_text(data=no_ci,ggplot2::aes(label="†"),vjust=-.7,size=3,
-      family=FIGURE_FONT,show.legend=FALSE) +
-    ggplot2::facet_wrap(~outcome,nrow=1,drop=FALSE) +
-    ggplot2::scale_color_manual(values=c(`ADT +0 days`="#7656a5",`ADT +180 days`="#187c80")) +
-    ggplot2::scale_shape_manual(values=c(`ADT +0 days`=16,`ADT +180 days`=17)) +
-    ggplot2::scale_x_continuous(breaks=c(1,2,3,5),limits=c(.8,5.2)) +
-    ggplot2::scale_y_continuous(limits=c(0,1),breaks=seq(0,1,.25)) +
-    ggplot2::labs(title="c  Time-dependent discrimination of the raw score",
-      x="Years after landmark",y="Time-dependent AUC (95% CI)",
-      caption="NA: estimate unavailable; †: CI unavailable. Horizon-specific cases and controls are in the source tables.") + ihc_theme()
-}
-
-ihc_figure_scene <- function(tables,landmarks) {
-  hr <- tables$tte_summary
-  values <- unlist(hr[hr$landmark_days %in% landmarks,c("hr_per_sd","hr_lo","hr_hi")])
-  limits <- exp(range(log(c(.8,1.25,values[is.finite(values) & values>0]))))
-  limits <- exp(log(limits)+c(-1,1)*diff(log(limits))*.12)
-  a <- lapply(seq_along(landmarks),function(i) ihc_auc_panel(tables,landmarks[i],
-    if(i==1) "a  Binary discrimination" else " "))
-  b <- lapply(seq_along(landmarks),function(i) ihc_hr_panel(tables,landmarks[i],
-    if(i==1) "b  Full-population Cox association" else " ",limits))
-  gridExtra::arrangeGrob(
-    gridExtra::arrangeGrob(grobs=a,nrow=1),gridExtra::arrangeGrob(grobs=b,nrow=1),
-    ihc_time_auc_panel(tables,landmarks),ncol=1,heights=c(3.5,3.5,3.6),
-    top=grid::textGrob("Transferred risk score and subsequent IHC findings",gp=figure_text_gpar("title")),
-    bottom=grid::textGrob("* Nominal two-sided Wald p < 0.05. Binary and survival eligibility differ; no documented event does not establish IHC negativity.",
-      gp=figure_text_gpar("caption")))
+ihc_figure_scene <- function(tables) {
+  a <- ihc_bar_panel(tables$lr_models,"auc","a","Out-of-fold AUC (95% CI)")
+  b <- ihc_hr_panel(tables,"b")
+  time_auc <- ihc_bar_panel(tables$tte_mean_auc,"mean_auc","c","Mean AUC(t) (95% CI)")
+  gridExtra::arrangeGrob(figure_plot_grob(a),figure_plot_grob(b),figure_plot_grob(time_auc),
+    ncol=1,heights=c(3.4,2.6,3.4),
+    top=grid::textGrob("Transferred risk score and subsequent IHC findings",gp=figure_text_gpar("title")))
 }
 
 run_ihc_validation_workflow <- function(config,stage,script_dir,
@@ -183,8 +151,9 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
     receipt_path <- file.path(input,"figure_manifest.json")
     if(!file.exists(receipt_path)) stop("Run all of 11_LR_for_IHC.ipynb, including its figure export cell: missing ",receipt_path)
     manifest <- jsonlite::fromJSON(receipt_path)
-    if(!identical(manifest$status,"complete") || manifest$schema_version!=1L) stop("Incomplete notebook 11 figure export")
-    required <- c("lr_models.csv","tte_summary.csv","tte_auc.csv","tte_counts.csv","run_meta.json","tte_meta.json")
+    if(!identical(manifest$status,"complete")) stop("Incomplete notebook 11 figure export")
+    if(manifest$schema_version!=2L) stop("Stale notebook 11 export (no mean AUC(t)); rerun 11_LR_for_IHC.ipynb through its figure export cell")
+    required <- IHC_FIGURE_FILES
     if(!setequal(manifest$files$name,required) || anyDuplicated(manifest$files$name)) stop("Invalid notebook 11 figure manifest")
     paths <- file.path(input,manifest$files$name)
     if(any(!file.exists(paths)) || !identical(unname(tools::md5sum(paths)),manifest$files$md5))
@@ -204,12 +173,12 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
       typography=FIGURE_TYPOGRAPHY,font=FIGURE_FONT)
     old <- if(file.exists(snapshot)) readRDS(snapshot) else NULL
     if(prepare_overwrite || is.null(old) || !identical(old$signature,signature)) {
-      names <- c("lr_models","tte_summary","tte_auc","tte_counts")
+      names <- IHC_FIGURE_TABLES
       tables <- stats::setNames(lapply(names,function(name)
         utils::read.csv(file.path(input,paste0(name,".csv")),check.names=FALSE,stringsAsFactors=FALSE)),names)
       tables <- ihc_figure_tables(tables,cohort)
       prepared <- list(signature=signature,tables=tables,lr_meta=lr_meta,tte_meta=tte_meta,
-        plots=list(main=ihc_figure_scene(tables,c(0,180))))
+        plots=list(main=ihc_figure_scene(tables)))
       temporary <- tempfile("ihc-",tmpdir=cache)
       saveRDS(prepared,temporary)
       if(!file.rename(temporary,snapshot)) stop("Could not publish IHC figure snapshot")
@@ -217,6 +186,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
   }
   if(!file.exists(snapshot)) stop("No prepared IHC figure; run final_figure_data_prep.R first")
   prepared <- readRDS(snapshot)
+  if(is.null(prepared$tables$tte_mean_auc)) stop("Stale IHC figure snapshot; rerun final_figure_data_prep.R")
   if(stage!="prepare") {
     dir.create(output_root,recursive=TRUE,showWarnings=FALSE)
     receipt <- file.path(cache,"rendered.rds")
@@ -224,35 +194,44 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
     signature <- list(prepared=prepared$signature,output=absolute(output_root),dpi=dpi)
     files <- character()
     for(part in "main") {
+      # Manuscript Figure 6; aggregate tables stay in main/ihc_validation/data/.
       output <- file.path(output_root,part,"ihc_validation")
       dir.create(output,recursive=TRUE,showWarnings=FALSE)
-      path <- file.path(output,"ihc_lm0_180.pdf")
+      path <- file.path(output_root,part,IHC_FIGURE_FILENAME)
       unchanged <- file.exists(path) && identical(previous$files[[part]],unname(tools::md5sum(path)))
       if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
-        temporary <- tempfile(".ihc-",tmpdir=output,fileext=".pdf")
-        ggplot2::ggsave(temporary,prepared$plots[[part]],width=13,height=11.5,dpi=dpi,bg="white",device=figure_pdf_device)
+        temporary <- tempfile(".ihc-",tmpdir=dirname(path),fileext=".pdf")
+        ggplot2::ggsave(temporary,prepared$plots[[part]],width=9,height=10,dpi=dpi,bg="white",device=figure_pdf_device)
         if(!file.rename(temporary,path)) stop("Could not publish ",path)
       }
       files[part] <- path
+      # The pre-Figure-6 export (main/ihc_validation/ihc_lm0_180.pdf) is kept in the cache, not beside Figure 6.
+      retired <- file.path(output,"ihc_lm0_180.pdf")
+      if(file.exists(retired)) {
+        dir.create(file.path(cache,"previous_exports"),showWarnings=FALSE)
+        if(!file.rename(retired,file.path(cache,"previous_exports",basename(retired)))) stop("Cannot retire ",retired)
+      }
       data_out <- file.path(output,"data")
       dir.create(data_out,recursive=TRUE,showWarnings=FALSE)
+      # Tables from earlier layouts (year-by-year AUC) would no longer match the figure.
+      unlink(file.path(data_out,"tte_auc.csv"))
       for(name in names(prepared$tables)) {
         d <- prepared$tables[[name]]
-        d <- d[d$landmark_days %in% c(0,180),,drop=FALSE]
+        d <- d[d$landmark_days %in% IHC_FIGURE_LANDMARKS,,drop=FALSE]
         utils::write.csv(d,file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
       }
-      writeLines(c("Transferred risk score and subsequent IHC findings",paste0("Population: ",prepared$lr_meta$population,"; cohort: ",prepared$signature$cohort,"."),
-        "a. Binary AUC of the frozen raw risk score and held-out score-only LR predictions; patient-bootstrap 95% CIs. Each pair uses the same outcome population.",
+      writeLines(c("Figure 6. Transferred risk score and subsequent IHC findings",paste0("Population: ",prepared$lr_meta$population,"; cohort: ",prepared$signature$cohort,"."),
+        "Outcomes: any IHC workup and NE-positive IHC on a later OncoPanel-sequenced prostate specimen. Landmarks: ADT initiation (day 0) and ADT +180 days.",
+        "a. Binary AUC of held-out (out-of-fold) score-only logistic-regression predictions; patient-bootstrap 95% CIs. Events/patients above each bar.",
         "Binary outcomes are ever documented after the landmark through ADT +3650 days, not fixed-horizon outcomes. No observed IHC event does not establish a negative assay.",
-        "b. Score-only Cox models fit to the full eligible population, without train/validation splitting. HR per population SD; model-based 95% CI and two-sided Wald p. * p<0.05, nominal and unadjusted for multiplicity.",
-        "c. Raw-score IPCW cumulative/dynamic AUC at 1, 2, 3, 5 years after the landmark; censoring distribution estimated in that population. Patient-bootstrap 95% CIs.",
+        "b. Score-only Cox models fit to the full eligible population, without train/validation splitting, at days 0 and 180. HR per population SD; model-based 95% CI and two-sided Wald P (nominal, unadjusted for multiplicity). Patients/events at right.",
+        "c. Raw-score survival-weighted IPCW mean AUC(t) on the manuscript week grid (event-time quartiles, at most 25 points; the estimator used in Figure 5), with censoring estimated in that population. Patient-bootstrap 95% CIs. Not the arithmetic mean of fixed-horizon AUCs.",
         "Survival follow-up ends at last contact, death or ADT +3650 days, whichever is earliest. Death is censored; these are cause-specific associations, not cumulative incidence estimates.",
-        "Prior NE-positive or AR-low specimens exclude patients from that outcome; prior any-IHC is allowed. Undated qualifying events exclude patients from survival analyses. Binary and survival denominators can differ.",
-        "Strict NEPC-like IHC and NE-positive IHC without the NEPC group are analysed in the tables but not shown. IHC findings are not synonymous with a clinical NEPC diagnosis.",
-        "All estimates, including nonsignificant results, are retained. Missing estimates/CIs are labeled; diagnostics and horizon-specific case/control counts accompany the figure.",
-        "LR uncertainty is conditional on the exported out-of-fold predictions. No inference on the difference between raw and LR AUCs is claimed."),file.path(data_out,"caption.txt"))
-      jsonlite::write_json(list(schema_version=1,source_checksums=prepared$signature$inputs,
-        cohort=prepared$signature$cohort,landmarks=c(0,180)),
+        "Prior NE-positive specimens exclude patients from the NE-positive outcome; prior any-IHC is allowed. Undated qualifying events exclude patients from survival analyses. Binary and survival denominators can differ.",
+        "AR-low, strict NEPC-like and NE-positive-without-NEPC IHC are analysed in notebook 11 but not shown. IHC findings are not synonymous with a clinical NEPC diagnosis.",
+        "All estimates, including nonsignificant results, are retained. Missing estimates/CIs are labeled; diagnostics and integration windows accompany the figure."),file.path(data_out,"caption.txt"))
+      jsonlite::write_json(list(schema_version=2,source_checksums=prepared$signature$inputs,
+        cohort=prepared$signature$cohort,landmarks=IHC_FIGURE_LANDMARKS),
         file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)
     }
     saveRDS(list(signature=signature,files=as.list(stats::setNames(unname(tools::md5sum(files)),names(files)))),receipt)

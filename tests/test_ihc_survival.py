@@ -209,7 +209,13 @@ def test_notebook_survival_cells_execute_and_export(tmp_path):
     export = next(c.source for c in nb.cells if c.id == "figure_export")
     exec(compile(export, "figure_export", "exec"), ns)
     manifest = json.loads((ns["OUT_DIR"] / "figure_manifest.json").read_text())
-    assert len(manifest["files"]) == 6 and manifest["status"] == "complete"
+    assert len(manifest["files"]) == 7 and manifest["status"] == "complete"
+    assert manifest["schema_version"] == 2
+    assert "tte_mean_auc.csv" in {x["name"] for x in manifest["files"]}
+    mean_auc = pd.read_csv(ns["OUT_DIR"] / "tte_mean_auc.csv")
+    assert {"mean_auc", "mean_auc_lo", "mean_auc_hi", "note"} <= set(mean_auc)
+    assert mean_auc[["outcome", "landmark_days", "n", "events"]].merge(
+        summary[["outcome", "landmark_days", "n", "events"]], how="left", indicator=True)._merge.eq("both").all()
     assert all("patient" not in x["name"] and "predictions" not in x["name"] for x in manifest["files"])
     (ns["OUT_DIR"] / "lr_models.csv").write_text("stale\n")
     with pytest.raises(RuntimeError, match="differs from this kernel"):
