@@ -14,16 +14,16 @@
 #
 #   COMPASS_FIGURE_GROUPS=transfer_survival,transfer_checklists Rscript COMPASS/notebooks/figures/run_figure_render.R
 #
-# Subtype-label variant: runs as w_avpc_adj by default (SUBTYPE_LABEL_VARIANT below), which
-# writes a separate set to <COMPASS_FIG_ROOT>/ADT_figures/w_avpc_adj (data: ADT_figure_data/w_avpc_adj)
-# in which AVPC-adjacent is a class for every subtype prediction: Fig 2 reads
-# primary_label_with_avpc_adjacent with AVPC-adjacent as its own class, and the Fig 5 / S7
-# transfer panels add the AVPC + adjacent endpoint. It reuses notebook 06's prepared data
-# and keeps its own scene cache, so the original set is untouched. To regenerate the
-# original primary_label set in ADT_figures:
+# Subtype-label sets: by default one call builds both (SUBTYPE_LABEL_VARIANT = "both"):
+#   default     original primary_label set, all enabled groups -> <COMPASS_FIG_ROOT>/ADT_figures
+#   w_avpc_adj  AVPC-adjacent is a class for every subtype prediction (Fig 2 reads
+#               primary_label_with_avpc_adjacent; Fig 5 / S7 transfer panels add the
+#               AVPC + adjacent endpoint), only the enabled SUBTYPE_VARIANT_GROUPS
+#               -> <COMPASS_FIG_ROOT>/ADT_figures/w_avpc_adj (data: ADT_figure_data/w_avpc_adj)
+# Both reuse notebook 06's prepared data and keep separate scene caches. To build one set:
 #
-#   COMPASS_SUBTYPE_LABEL_VARIANT=default Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
 #   COMPASS_SUBTYPE_LABEL_VARIANT=default Rscript COMPASS/notebooks/figures/run_figure_render.R
+#   COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj Rscript COMPASS/notebooks/figures/run_figure_render.R
 
 # ---- Figure groups ----------------------------------------------------------
 # Prepare and render only the manuscript figures.
@@ -42,11 +42,12 @@ FIGURES <- c(
   ihc_validation          = TRUE,  # notebook 05: raw-score AUC, Cox HR, time-dependent AUC
   nepc_tier_specificity    = TRUE)  # notebook 04: NEPC tiers excluding higher tiers (supplement)
 
-# "w_avpc_adj" (primary_label_with_avpc_adjacent + AVPC + adjacent endpoint; the default) or
-# "default" (original primary_label set in ADT_figures). Override with COMPASS_SUBTYPE_LABEL_VARIANT.
-SUBTYPE_LABEL_VARIANT <- Sys.getenv("COMPASS_SUBTYPE_LABEL_VARIANT", "w_avpc_adj")
-# Groups that show subtype predictions; the w_avpc_adj set renders only these by
-# default because the other groups would be identical copies of the default set.
+# "both" (default), "default" (original primary_label set in ADT_figures) or "w_avpc_adj"
+# (primary_label_with_avpc_adjacent + AVPC + adjacent endpoint). Override with
+# COMPASS_SUBTYPE_LABEL_VARIANT.
+SUBTYPE_LABEL_VARIANT <- Sys.getenv("COMPASS_SUBTYPE_LABEL_VARIANT", "both")
+# Groups that show subtype predictions; the w_avpc_adj set renders only these
+# because the other groups would be identical copies of the default set.
 SUBTYPE_VARIANT_GROUPS <- c("llm", "transfer_survival", "transfer_checklists")
 
 # ---- Configuration ----------------------------------------------------------
@@ -56,8 +57,11 @@ if (!exists("script_dir")) script_dir <- file.path(Sys.getenv("CAIA_PROJECT_ROOT
   "/data/gusev/USERS/jpconnor/code/CAIA"), "COMPASS", "figures")
 pipeline_path <- normalizePath(file.path(script_dir, "COMPASS_generate_figures_pipeline.R"), mustWork = TRUE)
 source(pipeline_path)
-options(compass.subtype_label_variant = SUBTYPE_LABEL_VARIANT)
-invisible(subtype_label_variant())  # validates the value
+SUBTYPE_LABEL_VARIANTS_RUN <- if (identical(SUBTYPE_LABEL_VARIANT, "both")) names(SUBTYPE_LABEL_VARIANTS) else SUBTYPE_LABEL_VARIANT
+for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {  # validates each value
+  options(compass.subtype_label_variant = variant); invisible(subtype_label_variant())
+}
+options(compass.subtype_label_variant = SUBTYPE_LABEL_VARIANTS_RUN[[1]])
 source(file.path(script_dir, "figure_workflow.R"))
 source(file.path(script_dir, "figure_supplements.R"))
 source(file.path(script_dir, "checklist_supplement.R"))
@@ -118,42 +122,64 @@ if (length(env_groups)) {
   if (length(unknown)) stop("Unknown COMPASS_FIGURE_GROUPS: ", paste(unknown, collapse = ", "))
   FIGURES[] <- names(FIGURES) %in% env_groups
 }
-if (subtype_with_adjacent() && !length(env_groups)) FIGURES[] <- names(FIGURES) %in% SUBTYPE_VARIANT_GROUPS
-groups <- names(FIGURES)[FIGURES]
-if (!length(groups)) stop("Enable at least one figure group in FIGURES.")
-# Groups drawn only from federated exports skip the DFCI patient-level checks.
-federated_only <- all(vapply(FIGURE_GROUPS[setdiff(groups,c("checklist_augmentation","ihc_validation","nepc_tier_specificity"))],
-  function(g) identical(g$jobs, "federated"), logical(1)))
+enabled_groups <- names(FIGURES)[FIGURES]
+if (!length(enabled_groups)) stop("Enable at least one figure group in FIGURES.")
+# The w_avpc_adj set keeps only subtype groups, except when it is the single set
+# requested and COMPASS_FIGURE_GROUPS names its groups explicitly.
+variant_groups <- function(variant) {
+  if (identical(variant, "w_avpc_adj") && !(length(env_groups) && length(SUBTYPE_LABEL_VARIANTS_RUN) == 1L))
+    intersect(enabled_groups, SUBTYPE_VARIANT_GROUPS) else enabled_groups
+}
+figure_runs <- list(); figure_configs <- list()
+for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
+  options(compass.subtype_label_variant = variant)
+  groups <- variant_groups(variant)
+  if (!length(groups)) {
+    message("Subtype-label variant ", variant, ": no enabled subtype groups, skipped")
+    next
+  }
+  # Groups drawn only from federated exports skip the DFCI patient-level checks.
+  federated_only <- all(vapply(FIGURE_GROUPS[setdiff(groups,c("checklist_augmentation","ihc_validation","nepc_tier_specificity"))],
+    function(g) identical(g$jobs, "federated"), logical(1)))
 
-figure_config <- list(
-  data_root = NEPC_PROJ_PATH, cache_root = FIGURE_DATA_ROOT, fig_root = FIG_ROOT,
-  cohorts = "adt", endpoints = "platinum", scope = if (federated_only) "federated" else "all",
-  classifier_path = DEFAULT_LLM_ANNOTATIONS_PATH,
-  forest_cohorts = COHORT_FOREST_CONFIG$cohorts, forest_landmark = COHORT_FOREST_CONFIG$landmark,
-  metastatic = TRUE,
-  metastatic_sources = METASTATIC_SUPPLEMENT[c("intent", "stage", "llm", "icd")],
-  federated = TRUE,
-  federated_path = FEDERATED_SUPPLEMENT$results,
-  federated_transfer_no_dfci_path = FEDERATED_SUPPLEMENT$transfer_no_dfci,
-  federated_figure_data_path = FEDERATED_SUPPLEMENT$figure_data,
-  checklist_augmentation_path = Sys.getenv("COMPASS_CHECKLIST_AUGMENTATION_ROOT",
-    file.path(NEPC_PROJ_PATH,"checklist_augmentation")),
-  ihc_validation_path = Sys.getenv("COMPASS_IHC_LR_ROOT",file.path(
-    Sys.getenv("COMPASS_IHC_EXTRACTION_ROOT",file.path(NEPC_PROJ_PATH,"ihc_extraction")),"lr")),
-  ihc_validation_cohort = Sys.getenv("COMPASS_IHC_FIGURE_COHORT","all"),
-  nepc_tier_specificity_path = Sys.getenv("COMPASS_NEPC_TIER_ROOT",
-    file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"nepc_tier_specificity")),
-  manuscript_fig_root = Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT",figure_arm_root(FIG_ROOT,"ADT")))
+  figure_config <- list(
+    data_root = NEPC_PROJ_PATH, cache_root = FIGURE_DATA_ROOT, fig_root = FIG_ROOT,
+    cohorts = "adt", endpoints = "platinum", scope = if (federated_only) "federated" else "all",
+    classifier_path = DEFAULT_LLM_ANNOTATIONS_PATH,
+    forest_cohorts = COHORT_FOREST_CONFIG$cohorts, forest_landmark = COHORT_FOREST_CONFIG$landmark,
+    metastatic = TRUE,
+    metastatic_sources = METASTATIC_SUPPLEMENT[c("intent", "stage", "llm", "icd")],
+    federated = TRUE,
+    federated_path = FEDERATED_SUPPLEMENT$results,
+    federated_transfer_no_dfci_path = FEDERATED_SUPPLEMENT$transfer_no_dfci,
+    federated_figure_data_path = FEDERATED_SUPPLEMENT$figure_data,
+    checklist_augmentation_path = Sys.getenv("COMPASS_CHECKLIST_AUGMENTATION_ROOT",
+      file.path(NEPC_PROJ_PATH,"checklist_augmentation")),
+    ihc_validation_path = Sys.getenv("COMPASS_IHC_LR_ROOT",file.path(
+      Sys.getenv("COMPASS_IHC_EXTRACTION_ROOT",file.path(NEPC_PROJ_PATH,"ihc_extraction")),"lr")),
+    ihc_validation_cohort = Sys.getenv("COMPASS_IHC_FIGURE_COHORT","all"),
+    nepc_tier_specificity_path = Sys.getenv("COMPASS_NEPC_TIER_ROOT",
+      file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"nepc_tier_specificity")),
+    # An explicit COMPASS_MANUSCRIPT_FIG_ROOT is the original ADT_figures root; variants nest under it.
+    manuscript_fig_root = if (!nzchar(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT"))) figure_arm_root(FIG_ROOT,"ADT") else
+      do.call(file.path, as.list(c(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT"), setdiff(subtype_variant_subdir(), "")))))
 
-message("Subtype-label variant: ", SUBTYPE_LABEL_VARIANT, " -> ", figure_arm_root(FIG_ROOT, "ADT"))
-message("Figure groups: ", paste(groups, collapse = ", "))
-message("Manuscript-only figures: ", MANUSCRIPT_ONLY)
-figure_run <- run_cached_figure_workflow(
-  figure_config, pipeline_path, FIGURE_STAGE,
-  prepare_workers = PREPARE_WORKERS, render_workers = RENDER_WORKERS,
-  dpi = RENDER_DPI, pdf = FALSE,
-  prepare_overwrite = PREPARE_OVERWRITE, render_overwrite = RENDER_OVERWRITE,
-  metastatic_config = METASTATIC_SUPPLEMENT,
-  forest_config = COHORT_FOREST_CONFIG,
-  federated_config = FEDERATED_SUPPLEMENT,
-  groups = groups, manuscript_only = MANUSCRIPT_ONLY)
+  message("Subtype-label variant: ", variant, " -> ", figure_arm_root(FIG_ROOT, "ADT"))
+  message("Figure groups: ", paste(groups, collapse = ", "))
+  message("Manuscript-only figures: ", MANUSCRIPT_ONLY)
+  figure_run <- run_cached_figure_workflow(
+    figure_config, pipeline_path, FIGURE_STAGE,
+    prepare_workers = PREPARE_WORKERS, render_workers = RENDER_WORKERS,
+    dpi = RENDER_DPI, pdf = FALSE,
+    prepare_overwrite = PREPARE_OVERWRITE, render_overwrite = RENDER_OVERWRITE,
+    metastatic_config = METASTATIC_SUPPLEMENT,
+    forest_config = COHORT_FOREST_CONFIG,
+    federated_config = FEDERATED_SUPPLEMENT,
+    groups = groups, manuscript_only = MANUSCRIPT_ONLY)
+  figure_runs[[variant]] <- figure_run; figure_configs[[variant]] <- figure_config
+}
+# The first set built stays available as figure_run / figure_config.
+if (length(figure_runs)) {
+  figure_run <- figure_runs[[1]]; figure_config <- figure_configs[[1]]
+}
+options(compass.subtype_label_variant = SUBTYPE_LABEL_VARIANTS_RUN[[1]])

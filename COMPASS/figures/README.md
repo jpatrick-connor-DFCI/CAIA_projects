@@ -23,30 +23,28 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
    COMPASS_FIGURE_GROUPS=transfer_survival,transfer_checklists Rscript COMPASS/notebooks/figures/run_figure_render.R
    ```
 
-   **AVPC-adjacent label set (current default).** The scripts above run with
-   `COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj` unless you set it, building a
-   separate figure set under `ADT_figures/w_avpc_adj` (data under
-   `ADT_figure_data/w_avpc_adj`) in which AVPC-adjacent is a class for every
-   subtype prediction. In this set:
+   **Two label sets, one call.** By default each script builds both sets:
 
-   - Figure 2 reads `primary_label_with_avpc_adjacent` (LLM_clinical_annotations
-     primary_subtype.ipynb, primary-subtype-v6+), with AVPC-adjacent as its own
-     class. Manual review has no adjacent class, so its precision and recall show
-     as n/a. Enrichment counts it as aggressive.
-   - The Fig 5 and S7 transfer panels add the AVPC + adjacent endpoint
-     (`avpc_or_adjacent`) after AVPC.
+   - **Original set:** the `primary_label` set, with every enabled group, written to
+     `ADT_figures` (data in `ADT_figure_data`).
+   - **AVPC-adjacent set:** written to `ADT_figures/w_avpc_adj` (data in
+     `ADT_figure_data/w_avpc_adj`). AVPC-adjacent is a class for every subtype
+     prediction:
+     - Figure 2 reads `primary_label_with_avpc_adjacent`, which comes from
+       LLM_clinical_annotations primary_subtype.ipynb (primary-subtype-v6+), with
+       AVPC-adjacent as its own class. Manual review has no adjacent class, so its
+       precision and recall show as n/a. Enrichment counts it as aggressive.
+     - The Fig 5 and S7 transfer panels add the AVPC + adjacent endpoint
+       (`avpc_or_adjacent`) after AVPC.
+     - Only the enabled `llm`, `transfer_survival` and `transfer_checklists`
+       groups run, because every other group would duplicate the original set.
 
-   By default the variant renders only `llm`, `transfer_survival` and
-   `transfer_checklists`, because every other group is identical to the default
-   set. It reuses notebook 06's prepared data and keeps its own scene cache, so
-   the default set is unchanged:
-
-   To regenerate the original `primary_label` set in `ADT_figures` (all groups):
+   Both sets reuse notebook 06's prepared data and keep separate scene caches.
+   To build only one set, set `COMPASS_SUBTYPE_LABEL_VARIANT` to `default` or
+   `w_avpc_adj`:
 
    ```sh
-   export COMPASS_SUBTYPE_LABEL_VARIANT=default
-   Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
-   Rscript COMPASS/notebooks/figures/run_figure_render.R
+   COMPASS_SUBTYPE_LABEL_VARIANT=default Rscript COMPASS/notebooks/figures/run_figure_render.R
    ```
 
    Preparation computes the source panels and tables needed by composites, but
