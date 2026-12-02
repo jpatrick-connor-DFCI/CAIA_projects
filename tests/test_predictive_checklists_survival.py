@@ -111,7 +111,8 @@ def test_evaluation_reports_support_failure_and_reproducible_conditional_bootstr
     result = evaluate_horizon(*arguments, 2, fitted, bootstrap_samples=50, seed=47)
     repeated = evaluate_horizon(*arguments, 2, fitted, bootstrap_samples=50, seed=47)
     assert result == repeated
-    assert result["bootstrap"]["intervals"]["auc"]["valid_samples"] < 50
+    # Stratified by horizon label: every draw keeps a case and a control.
+    assert result["bootstrap"]["intervals"]["auc"]["valid_samples"] == 50
     json.dumps(result, allow_nan=False)
     assert evaluate_horizon(*arguments, 5, fitted)["status"] == "unsupported"
 

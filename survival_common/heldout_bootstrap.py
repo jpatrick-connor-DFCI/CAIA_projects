@@ -20,6 +20,7 @@ from lifelines.utils import concordance_index
 
 from survival_common.cox_engine import compute_ipcw_auc_t
 from survival_common.helper import compute_brier, survival_column
+from survival_common.stratified_bootstrap import stratified_draws
 
 METRICS = ("test_mean_auc_t", "test_c_index", "test_integrated_brier")
 DURATION_COL = "duration_days"
@@ -130,7 +131,8 @@ def bootstrap_heldout(
     `fits` maps a label to its `load_test_predictions` frame. Returns
     (observed, draws): one row per fit, and one row per (fit, draw). Patients
     are sorted by id first, so a given seed draws the same patients whichever
-    order the fits arrive in. The horizon grid is fixed; the support and
+    order the fits arrive in. Draws are stratified by event status (events
+    and censored resampled separately). The horizon grid is fixed; the support and
     coverage gates are reapplied in each draw, and a draw that fails them is
     NaN rather than dropped, which keeps draws aligned across fits.
     """
@@ -141,7 +143,8 @@ def bootstrap_heldout(
     event = first[EVENT_COL].to_numpy(dtype=int)
     n_patients = len(first)
     rng = np.random.default_rng(seed)
-    draw_indices = rng.integers(0, n_patients, size=(n_boot, n_patients))
+    # Stratified by event status: every draw keeps the observed event count.
+    draw_indices = stratified_draws(event, n_boot, rng)
 
     score_kwargs = dict(
         reference=reference, horizons=horizons,

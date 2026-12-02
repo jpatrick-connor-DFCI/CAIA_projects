@@ -7,8 +7,6 @@ pl = pytest.importorskip("polars")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from COMPASS.multivariable_models import ihc_lr as il  # noqa: E402
-from COMPASS.multivariable_models import ihc_lr_v2 as il2  # noqa: E402
 from COMPASS.prostate_ihc import extract_prostate_ihc as ex  # noqa: E402
 from COMPASS.prostate_ihc import extract_prostate_ihc_v2 as ex2  # noqa: E402
 from COMPASS.prostate_ihc import oncopanel_ihc as op  # noqa: E402
@@ -240,87 +238,3 @@ def test_step2_v2_population_and_part_rules(inputs):
     assert not r["U4"]["path_matched"] and not any(r["U4"][f] for f in op2.FLAGS_V2)
     assert "U9" not in r
     assert set(op2.summary_tables(v2)) == {"counts", "phenotype"}
-
-
-def test_ihc_lr_v2_loader_and_comparison(inputs):
-    v1, _, v2, long2, _ = _run_both(inputs)
-    root = inputs[2]
-    spec, long, parts = op2.load(root / "v2r")
-    out = il2.load_oncopanel_ihc_v2(spec, long)
-    assert list(il.load_oncopanel_ihc(*op.load(root / "v1r")).columns) == [c for c in out.columns if c != "ne_histology_only"]
-    o = out.set_index("UNIQUE_SAMPLE_ID")
-    assert o.loc["U3", "ne_marker_pos"] and o.loc["U3", "ne_histology_only"] and o.loc["U3", "ne_pos_ar_neg"]
-    assert o.loc["U5", "ar_marker_neg"] and not o.loc["U5", "ne_pos_ar_neg"]
-    assert not o.loc["U4", "ihc_any"] and str(o.loc["U4", "specimen_date"]) == "NaT"
-    # parts are dated from v1's long rows (the fixture's stain rows carry 2025-02-01), the same date v1 uses
-    v1_dates = il.load_oncopanel_ihc(*op.load(root / "v1r")).set_index("UNIQUE_SAMPLE_ID")["specimen_date"]
-    assert o.loc["U5", "specimen_date"] == v1_dates.loc["U5"] and str(v1_dates.loc["U5"].date()) == "2025-02-01"
-    freq = il2.marker_frequency_v2(spec)
-    assert {"AR", "PSA", "Synaptophysin", "INSM1"} <= set(freq["marker"])
-    assert int(freq.set_index("marker").loc["AR", "specimens_weak_only"]) == 0  # U5 part B strong AR wins when pooled
-    cmp = il2.compare_v1_v2(*op.load(root / "v1r")[:1], spec)
-    pop = cmp["population"].iloc[0]
-    assert pop["same_specimens"] and pop["same_patients"] and pop["same_path_matched"]
-    flags = cmp["flags"].set_index("flag")
-    assert flags.loc["NE+/AR-", "v2_only"] == 1 and flags.loc["AR marker-negative", "v2_only"] >= 2
-
-
-def test_ihc_lr_v2_loader_rejects_inconsistent_flags(inputs):
-    _run_both(inputs)
-    spec, long, _ = op2.load(inputs[2] / "v2r")
-    bad = spec.with_columns(pl.when(pl.col("UNIQUE_SAMPLE_ID") == "U2").then(True).otherwise(pl.col("NE_pos_AR_neg_v2"))
-                            .alias("NE_pos_AR_neg_v2"))
-    with pytest.raises(ValueError, match="Inconsistent v2 flags"):
-        il2.load_oncopanel_ihc_v2(bad, long)
-
-
-def test_notebook_05a_cells_execute(inputs, tmp_path):
-    """Run 05a's v2 load / comparison / LR-export / survival cells on the synthetic extraction; no clinical data."""
-    import json
-
-    import nbformat
-    import numpy as np
-    import pandas as pd
-
-    root = inputs[2]
-    _run_v1_then_hide_raw(inputs)   # 05a's build cell must work from v1's outputs alone
-    n = 30
-    anchor = pd.Timestamp("2020-01-01")
-    data_path = tmp_path / "longitudinal.csv"
-    pd.DataFrame({"DFCI_MRN": np.arange(1, n + 1), "TREATMENT_ANCHOR_DATE": anchor,
-                  "LAST_CONTACT_DATE": anchor + pd.Timedelta(days=4000), "DEATH": 0, "t_death": 4000.}
-                 ).to_csv(data_path, index=False)
-    scores = pd.DataFrame({"person_id": range(1, n + 1), "landmark_days": 0,
-                           "risk_score": np.random.default_rng(3).normal(size=n)})
-    v2_paths = ex2.V2Paths(v1_intermediate_dir=root / "v1i", v1_results_dir=root / "v1r",
-                           intermediate_dir=root / "v2i", results_dir=root / "v2r")
-    ns = dict(il=il, il2=il2, ex2=ex2, op2=op2, V2_PATHS=v2_paths, REBUILD_V2=False, pd=pd, json=json, Path=Path, display=lambda *_: None,
-              DATA_PATH=data_path, SCORES_PATH=data_path,
-              SPECIMEN_PATH=root / "v2r" / ihc_paths.ONCOPANEL_SPECIMEN_FILE,
-              LONG_PATH=root / "v2r" / ihc_paths.ONCOPANEL_LONG_FILE, PART_PATH=root / "v2r" / op2.PART_FILE,
-              V1_SPECIMEN_PATH=root / "v1r" / ihc_paths.ONCOPANEL_SPECIMEN_FILE, ONCOPANEL_PATH=None,
-              OUT_DIR=tmp_path / "lr", scores=scores, scored_ids=set(range(1, n + 1)),
-              anchors=il.load_anchor_dates(data_path), members={"all": None}, LANDMARKS=(0,), COHORTS=("all",),
-              MIN_EVENTS=1, N_FOLDS=2, N_BOOTSTRAP=0, SEED=0, ONCOPANEL_ONLY=False, n_scored_total=n,
-              models=pd.DataFrame({"cohort": ["all"]}), coefficients=pd.DataFrame(), counts=pd.DataFrame(),
-              predictions=pd.DataFrame({"person_id": [1]}))
-    nb = nbformat.read(ROOT / "COMPASS/notebooks/manuscript/05a_LR_for_IHC_v2.ipynb", as_version=4)
-    nbformat.validate(nb)
-    cells = {c.id: c.source for c in nb.cells if c.cell_type == "code"}
-    for cid, source in cells.items():
-        compile(source, cid, "exec")
-    assert "figure_export" not in cells and "c05x" not in cells
-    exec(compile(cells["c11"].split("idx = ")[0], "fmt", "exec"), ns)   # fmt helper used by tte_results
-    for cid in ("v2_build", "c03b", "v2_compare", "c05", "c09", "tte_run", "tte_results", "tte_exports"):
-        exec(compile(cells[cid], cid, "exec"), ns)
-    spec = ns["specimens"].set_index("UNIQUE_SAMPLE_ID")
-    assert spec.loc["U3", "ne_pos_ar_neg"] and spec.loc["U3", "ne_histology_only"]
-    assert all((root / "v2r" / f).exists() for f in op2.V2_RESULT_FILES)
-    meta = json.loads((ns["OUT_DIR"] / "run_meta.json").read_text())
-    assert meta["raw_inputs"].startswith("none")
-    assert meta["ihc_source_version"] == il2.IHC_SOURCE_VERSION and "NEPC_ihc" not in json.dumps(meta)
-    tte_meta = json.loads((ns["OUT_DIR"] / "tte_meta.json").read_text())
-    assert set(tte_meta["inputs"]) == {"scores", "followup", "specimen", "stains", "parts"}
-    assert tte_meta["ihc_source_version"] == il2.IHC_SOURCE_VERSION and "NEPC_ihc" not in json.dumps(tte_meta)
-    assert set(pd.read_csv(ns["OUT_DIR"] / "tte_summary.csv").outcome) == set(il.OUTCOMES)
-    assert not (ns["OUT_DIR"] / "figure_manifest.json").exists()

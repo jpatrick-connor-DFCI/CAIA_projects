@@ -1386,6 +1386,14 @@ manuscript_transfer_endpoints <- function(km = FALSE) {
   endpoints
 }
 
+# S6/S9 retain the full endpoint set (including legacy broad NEPC), but the
+# combined AVPC + adjacent endpoint belongs only to the adjacent-label set.
+manuscript_transfer_supplement_endpoints <- function() {
+  endpoints <- names(FEDERATED_TRANSFER_ENDPOINTS)
+  if (!subtype_with_adjacent()) endpoints <- setdiff(endpoints,"avpc_or_adjacent")
+  endpoints
+}
+
 # Select the expected grid for new or historical exports; do not let missing
 # endpoint rows make an incomplete grid look complete.
 federated_transfer_grid_endpoints <- function(endpoints) {
@@ -1691,7 +1699,7 @@ render_federated_transfer <- function(root, directory, dpi, overwrite) {
   if(is.null(metrics) || !nrow(metrics)) return(invisible(NULL))
   auc_t <- load_federated_transfer(directory,"auc_t")
   caption <- paste(spec$source,
-    "Mean AUC(t): IPCW cumulative/dynamic AUC over the estimable 1-, 2-, 3- and 5-year horizons. Bars: 95% bootstrap CIs over patients.",
+    "Mean AUC(t): IPCW cumulative/dynamic AUC over the estimable 1-, 2-, 3- and 5-year horizons. Bars: 95% bootstrap CIs over patients (resampled within event status).",
     paste0("Patients/events by landmark — ",federated_transfer_count_note(metrics),"."),sep="\n")
   d <- prepare_federated_transfer(metrics)
   write_federated_transfer_table(root,metrics,spec$stem)
@@ -1706,7 +1714,7 @@ render_federated_transfer_clinical <- function(root, directory, dpi, overwrite) 
   if(is.null(clinical) || !nrow(clinical)) return(invisible(NULL))
   caption <- paste(FEDERATED_TRANSFER_SPEC$source,
     "Transferred full labs models scored unchanged. Local unpenalized Cox models (Gleason score + age; TP53, RB1, PTEN any-alteration indicators + age; Gleason + TP53/RB1/PTEN + age) and combined Cox models (each transferred score, standardized, + the same clinical covariates without age, which the transferred full models already include) are scored out-of-fold (stratified K-fold) on the same patients.",
-    "Gleason: ADT-initiation clock. TP53/RB1/PTEN with or without Gleason: sequencing-date clock (sequenced patients; transferred models rescored on labs before sequencing + landmark). Clinical data had to be available before the landmark. Mean AUC(t) over the horizons estimable in each subpopulation. Bars: 95% bootstrap CIs over patients.",
+    "Gleason: ADT-initiation clock. TP53/RB1/PTEN with or without Gleason: sequencing-date clock (sequenced patients; transferred models rescored on labs before sequencing + landmark). Clinical data had to be available before the landmark. Mean AUC(t) over the horizons estimable in each subpopulation. Bars: 95% bootstrap CIs over patients (resampled within event status).",
     paste0("Gleason subpopulation patients/events — ",federated_transfer_clinical_count_note(clinical,"gleason"),"."),
     paste0("Sequenced subpopulation patients/events — ",federated_transfer_clinical_count_note(clinical,"trio"),"."),
     paste0("Sequenced with Gleason subpopulation patients/events — ",
@@ -2076,12 +2084,13 @@ plot_federated_transfer_cox_hr <- function(d, model_family=FEDERATED_TRANSFER_KM
     federated_transfer_theme() + theme(legend.position="none",strip.text.y.left=element_text(angle=0))
 }
 
-# Supplementary figure: one forest per cohort (a-e), stacked, each row as tall as its
+# Supplementary figure: one forest per cohort (a-c), stacked, each row as tall as its
 # predictor blocks need.
 FEDERATED_TRANSFER_COX_HR_COHORTS_KEY <- "federated_05_transfer_no_dfci__cox_hr_cohorts"
 manuscript_federated_transfer_cox_hr_cohorts <- function(cox_hr, model_family=FEDERATED_TRANSFER_KM_FIGURE$model_family,
-    key=FEDERATED_TRANSFER_COX_HR_COHORTS_KEY) {
+    key=FEDERATED_TRANSFER_COX_HR_COHORTS_KEY,endpoints=manuscript_transfer_supplement_endpoints()) {
   if(is.null(cox_hr) || !nrow(cox_hr) || !"cohort" %in% names(cox_hr)) return(NULL)
+  cox_hr <- cox_hr[cox_hr$endpoint %in% endpoints,,drop=FALSE]
   cohorts <- FEDERATED_TRANSFER_COX_HR_COHORTS[c("adt","adt_gleason","sequencing")]
   plots <- list(); titles <- character(); heights <- numeric(); legend <- character()
   model <- federated_transfer_model_label(model_family)
@@ -2877,7 +2886,7 @@ manuscript_transfer_caption <- function(no_d=FALSE,km_panels=TRUE) {
       "; because the transferred full models already include age, the combined models added only Gleason score (b) or the TP53, RB1, and PTEN indicators (c)",
       if(no_d) "" else ", or both (d)",
       if(settings$layout=="interval") ". Horizontal intervals show directly labeled model comparisons; color identifies landmark. Clinical only includes age, while combined models add the clinical covariates without age. In " else ". Circles denote the transferred models, diamonds the local clinical Cox models, and triangles the combined models. In ",
-      if(no_d) "a-c" else "a-d",", bars denote 95% bootstrap confidence intervals over patients, dotted lines mark 0.5, and column strips give the day-",min(settings$landmarks)," patients and events for each endpoint. ",
+      if(no_d) "a-c" else "a-d",", bars denote 95% bootstrap confidence intervals over patients, resampled within event status (events and censored separately), dotted lines mark 0.5, and column strips give the day-",min(settings$landmarks)," patients and events for each endpoint. ",
       if(km_panels) sprintf("(%s-%s) Kaplan-Meier platinum-free (%s), AVPC-free (%s), and NEPC-free (%s) survival from the 180-day landmark after ADT initiation comparing the top and bottom 10%% of the transferred XGBoost score; the middle 80%% is omitted, shading denotes pointwise 95%% confidence intervals, P values are from log-rank tests, and the vertical axes are truncated below 1. ",
         km[1],km[3],km[1],km[2],km[3]) else "",
       if(km_panels) sprintf("(%s) Kaplan-Meier %s event-free probability (95%% confidence interval) from 180 days after the sequencing date in sequenced patients for each endpoint by transferred XGBoost score quartile, Gleason group (≤7 vs. ≥8), and six mutually exclusive TP53, PTEN, and RB1 alteration groups: none (WT), TP53 only (TP53), PTEN only (PTEN), RB1 only (RB1), any two (2 MT), or all three (3 MT).",gradient,federated_transfer_horizon_label()) else ""),
@@ -2894,7 +2903,7 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
   settings <- manuscript_transfer_settings()
   caption <- paste(c(
     "Federated Figure 5. External validation at Dana-Farber of a federated XGBoost platinum model trained without Dana-Farber, with time-to-event risk separation and 5-year platinum probability by the transferred score, Gleason score, and tumor suppressor gene status.",
-    paste0("An XGBoost survival model trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data was applied unchanged to the Dana-Farber ADT cohort and evaluated against three local endpoints: platinum treatment (the training endpoint), aggressive-variant prostate cancer (AVPC), and neuroendocrine prostate cancer (NEPC). (a) Mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), of the full laboratory model at ",paste(settings$landmarks,collapse=", ")," days after ADT initiation. Bars show AUC(t) at each landmark; error bars denote 95% bootstrap confidence intervals over patients, dotted lines mark 0.5, and column strips give the day-",min(settings$landmarks)," patients and events for each endpoint. ",
+    paste0("An XGBoost survival model trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data was applied unchanged to the Dana-Farber ADT cohort and evaluated against three local endpoints: platinum treatment (the training endpoint), aggressive-variant prostate cancer (AVPC), and neuroendocrine prostate cancer (NEPC). (a) Mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), of the full laboratory model at ",paste(settings$landmarks,collapse=", ")," days after ADT initiation. Bars show AUC(t) at each landmark; error bars denote 95% bootstrap confidence intervals over patients, resampled within event status (events and censored separately), dotted lines mark 0.5, and column strips give the day-",min(settings$landmarks)," patients and events for each endpoint. ",
       "(b-d) Kaplan-Meier platinum-free (b), AVPC-free (c), and NEPC-free (d) survival from the 180-day landmark after ADT initiation comparing the top and bottom 10% of the transferred XGBoost score; the middle 80% is omitted, shading denotes pointwise 95% confidence intervals, P values are from log-rank tests, and the vertical axes are truncated below 1. ",
       "(e) Probability of platinum treatment within 5 years (1 minus the Kaplan-Meier platinum-free probability, with 95% confidence intervals) from 180 days after the sequencing date in sequenced patients, by the top and bottom 10% of the transferred XGBoost score, Gleason group (≤7 vs. ≥8), and tumor suppressor gene status (no alteration vs. any mutation, deletion, amplification, or structural variant in TP53, RB1, or PTEN). Groups without an estimable probability or patients are labeled accordingly."),
     paste0("No Dana-Farber patient contributed to federated model training, so every endpoint, including platinum, is out of sample. Mean AUC(t) is the inverse-probability-of-censoring-weighted cumulative/dynamic AUC averaged over 1, 2, 3, and 5 years after the landmark, with censoring estimated in the evaluated Dana-Farber patients; horizons without an observed event or later follow-up were omitted. ",
@@ -2920,7 +2929,7 @@ manuscript_transfer_main_caption <- function() {
   paste(c(
     "Federated Figure 5. External validation at Dana-Farber of a federated XGBoost platinum model trained without Dana-Farber, with Cox hazard ratios, time-to-event risk separation and 5-year event probability by the transferred score, Gleason score, and tumor suppressor gene status.",
     paste0("An XGBoost survival model trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data was applied unchanged to the Dana-Farber ADT cohort and evaluated against local endpoints: platinum treatment (the training endpoint), neuroendocrine prostate cancer (NEPC) at three nested evidence tiers (t1; t1–t2; t1–t3), and aggressive-variant prostate cancer (AVPC). ",
-      "(a) Mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), of the full laboratory model at ",paste(settings$landmarks,collapse=" and ")," days after ADT initiation for platinum, NEPC (t1), NEPC (t1–t2), NEPC (t1–t3), and AVPC. Bars show AUC(t) at each landmark; error bars denote 95% bootstrap confidence intervals over patients, dotted lines mark 0.5, and column strips give the day-",min(settings$landmarks)," patients and events for each endpoint. ",
+      "(a) Mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), of the full laboratory model at ",paste(settings$landmarks,collapse=" and ")," days after ADT initiation for platinum, NEPC (t1), NEPC (t1–t2), NEPC (t1–t3), and AVPC. Bars show AUC(t) at each landmark; error bars denote 95% bootstrap confidence intervals over patients, resampled within event status (events and censored separately), dotted lines mark 0.5, and column strips give the day-",min(settings$landmarks)," patients and events for each endpoint. ",
       "(b) Hazard ratios from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, NEPC (t1–t3), and AVPC from the ",paste(settings$landmarks,collapse="- and "),"-day landmarks, using three analysis sets within each endpoint: the transferred XGBoost score per standard deviation in the full scored ADT cohort, with the matching landmark model and laboratory values before that ADT landmark; Gleason score per 1-point increase in the full cohort with a valid Gleason score available before that ADT landmark; and the number of altered TSGs (TP53, RB1, and PTEN; 0–3), per additional altered gene, in the sequenced cohort with known status for all three genes, with follow-up from the sequencing report date plus the landmark. Each predictor is fit in a separate univariable model; points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale, the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval), the two-sided Wald P value, and patients/events. ",
       "(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival from the 180-day landmark after ADT initiation comparing the top and bottom 20% of the transferred XGBoost score; the middle 60% is omitted, shading denotes pointwise 95% confidence intervals, P values are from log-rank tests, and the vertical axes are truncated below 1. ",
       "(f-h) Probability of platinum treatment (f), NEPC (t1–t3) (g), and AVPC (h) within 5 years (1 minus the Kaplan-Meier endpoint-free probability, with 95% confidence intervals) from 180 days after the sequencing date in sequenced patients, by the first (Q1) and fifth (Q5) quintiles of the transferred XGBoost score, Gleason score (≤7 vs. ≥8), and tumor suppressor gene (TSG) status (WT, no alteration, vs. ≥1 MT, any mutation, deletion, amplification, or structural variant in TP53, RB1, or PTEN). Groups without an estimable probability or patients are labeled accordingly."),
@@ -2976,7 +2985,7 @@ manuscript_guideline_caption <- function(f=FEDERATED_CHECKLIST_FIGURE) {
 manuscript_checklist_caption_text <- function() paste(c(
   "Federated Figure 6. A federated 1-year platinum checklist from 180 days after ADT initiation, trained without Dana-Farber and validated at Dana-Farber.",
   paste0("(a) Items and threshold of a unit-weight M-of-N predictive checklist (feature-set refit: missingness indicators and observation counts adjusted the fit but cannot be items) trained for 1-year platinum treatment from the 180-day landmark on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data; patients are checklist positive when at least M of the N items are checked. ",
-    "(b) Accuracy at Dana-Farber of three yes/no rules for platinum treatment, aggressive-variant prostate cancer (AVPC), and neuroendocrine prostate cancer (NEPC) within 1 year: checklist positive, Gleason ≥8, and any alteration in a tumor suppressor gene (TSG; mutation, deletion, amplification, or structural variant in TP53, RB1, or PTEN). Accuracy is the inverse-probability-of-censoring-weighted AUC at 1 year, which for a yes/no rule equals balanced accuracy. All three rules are evaluated on the same sequenced patients with a Gleason score, from 180 days after the sequencing date. Bars show accuracy grouped by predicted event, with the rule on the x axis; error bars denote 95% bootstrap confidence intervals over patients, dotted lines mark 0.5, and group labels give patients and events. ",
+    "(b) Accuracy at Dana-Farber of three yes/no rules for platinum treatment, aggressive-variant prostate cancer (AVPC), and neuroendocrine prostate cancer (NEPC) within 1 year: checklist positive, Gleason ≥8, and any alteration in a tumor suppressor gene (TSG; mutation, deletion, amplification, or structural variant in TP53, RB1, or PTEN). Accuracy is the inverse-probability-of-censoring-weighted AUC at 1 year, which for a yes/no rule equals balanced accuracy. All three rules are evaluated on the same sequenced patients with a Gleason score, from 180 days after the sequencing date. Bars show accuracy grouped by predicted event, with the rule on the x axis; error bars denote 95% bootstrap confidence intervals over patients, resampled within event status (events and censored separately), dotted lines mark 0.5, and group labels give patients and events. ",
     "(c-e) Kaplan-Meier platinum-free (c), AVPC-free (d), and NEPC-free (e) survival at Dana-Farber from the 180-day landmark after ADT initiation by checklist status; shading denotes pointwise 95% confidence intervals, P values are from log-rank tests, and the vertical axes are truncated below 1."),
   paste0("No Dana-Farber patient contributed to checklist training, so every endpoint, including platinum, is out of sample. The checklist and its threshold were applied unchanged. Panels c-e use the ADT-initiation clock. ",
     "For b, the checklist was rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation, and Gleason scores were used only if available before the landmark. ",
@@ -3526,6 +3535,8 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
     settings=manuscript_transfer_settings(),model_families=NULL,probability=FALSE, extreme_percent=10L,
     probability_endpoints=FALSE,probability_tertile=FALSE,cox_hr=NULL,
     endpoints=NULL,km_endpoints=NULL) {
+  if(is.null(endpoints) && identical(key,"federated_05_transfer_no_dfci__no_d"))
+    endpoints <- manuscript_transfer_supplement_endpoints()
   # endpoints limits panel a (and the clinical panels); km_endpoints limits the HR, KM and probability panels.
   if(!is.null(endpoints)) {
     metrics <- filter(metrics,endpoint %in% endpoints)
@@ -3552,7 +3563,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
       ggplot2::guides(shape="none") + ggplot2::labs(x="Landmark after ADT initiation")
   plots <- list(discrimination); titles <- "Discrimination"
   legend <- c(
-    sprintf("a: mean AUC(t) of the full %s by endpoint and landmark; error bars are 95%% bootstrap CIs over patients. Strips give day-%d patients/events.",
+    sprintf("a: mean AUC(t) of the full %s by endpoint and landmark; error bars are 95%% bootstrap CIs over patients, resampled within event status. Strips give day-%d patients/events.",
       if(is.null(model_families)) "models" else paste(federated_transfer_model_label(model_families),"model"),count_landmark),
     paste0("Display: ",if(length(model_families)==1L) "bars with 95% bootstrap CIs by landmark" else settings$layout,
       "; landmarks: ",paste(settings$landmarks,collapse=", ")," days."),

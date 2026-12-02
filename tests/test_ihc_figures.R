@@ -20,7 +20,7 @@ local({
   summary$hr_per_sd <- 1.5; summary$hr_lo <- 1.1; summary$hr_hi <- 2.05
   summary$p_wald <- .012; summary$cox_converged <- TRUE; summary$cox_note <- ""
   summary$raw_c <- .68
-  # Figure 6 draws all five outcomes; AR marker-negative gets a null HR.
+  # Figure 6 draws four outcomes; AR marker-negative gets a null HR.
   summary[summary$outcome=="ar_marker_neg",c("hr_per_sd","hr_lo","hr_hi")] <- list(.95,.61,1.48)
   summary$p_wald[summary$outcome=="ar_marker_neg"] <- .7
   summary[summary$outcome=="ne_marker_pos" & summary$landmark_days==180,c("hr_per_sd","hr_lo","hr_hi","p_wald")] <- list(1.1,.8,1.5,.4)
@@ -71,10 +71,10 @@ local({
   entry("final_figure_data_prep")
   stopifnot(!dir.exists(file.path(root,"figures")))
   prepared <- readRDS(file.path(root,"cache","ihc_validation","prepared.rds"))
-  # Figure 6 keeps all five outcomes at days 0 and 180; year-by-year AUC(t) is not carried.
+  # Figure 6 keeps four outcomes at days 0 and 180; year-by-year AUC(t) is not carried.
   stopifnot(identical(sort(names(prepared$tables)),sort(c("lr_models","tte_summary","tte_mean_auc","tte_counts"))),
-    all(vapply(prepared$tables,nrow,integer(1))==10L),
-    all(vapply(prepared$tables,function(d) setequal(d$outcome,unique(keys$outcome)),logical(1))),
+    all(vapply(prepared$tables,nrow,integer(1))==8L),
+    all(vapply(prepared$tables,function(d) setequal(d$outcome,c("ihc_any","ne_marker_pos","ar_marker_neg","ne_pos_ar_neg")),logical(1))),
     !"raw_c" %in% names(prepared$tables$tte_summary),
     # Panel a plots the raw risk-score AUC; out-of-fold LR AUC is not carried into the figure.
     !any(c("auc","auc_lo","auc_hi","n_failed_folds") %in% names(prepared$tables$lr_models)),
@@ -101,7 +101,7 @@ local({
       !length(list.files(file.path(root,"figures"),recursive=TRUE,pattern="[.](csv|txt|json|md)$")))
     output <- file.path(root,"figures_data",part,"ihc_validation")
     d <- read.csv(file.path(output,"tte_mean_auc.csv"))
-    stopifnot(setequal(d$landmark_days,c(0,180)),setequal(d$outcome,unique(keys$outcome)),
+    stopifnot(setequal(d$landmark_days,c(0,180)),setequal(d$outcome,c("ihc_any","ne_marker_pos","ar_marker_neg","ne_pos_ar_neg")),
       !file.exists(file.path(output,"tte_auc.csv")),
       !any(grepl("person_id|raw_c",readLines(file.path(output,"tte_summary.csv")),fixed=FALSE)),
       # The caption defines every plotted outcome and no longer lists any as analysed-but-not-shown.
@@ -132,20 +132,31 @@ local({
   source("COMPASS/figures/ihc_validation.R")
   d <- ihc_discrimination_data(prepared$tables)
   shuffled <- lapply(prepared$tables,function(x) x[rev(seq_len(nrow(x))),,drop=FALSE])
-  stopifnot(identical(d,ihc_discrimination_data(shuffled)),nrow(d)==10L,
+  stopifnot(identical(d,ihc_discrimination_data(shuffled)),nrow(d)==8L,
     all(d$binary_n==800),all(d$survival_n==710),sum(!d$plottable)==2L,
     sum(grepl("not estimable",d$note))==2L)
   panels <- lapply(seq_along(IHC_FIGURE_OUTCOMES),function(i)
     ihc_discrimination_panel(d,names(IHC_FIGURE_OUTCOMES)[i],letters[i]))
-  stopifnot(length(panels)==5L,nrow(panels[[1]]$connector)==0L,
+  stopifnot(length(panels)==4L,nrow(panels[[1]]$connector)==0L,
     nrow(panels[[2]]$connector)==0L,nrow(panels[[3]]$connector)==2L)
+  stopifnot(identical(names(IHC_FIGURE_OUTCOMES),c("ihc_any","ne_marker_pos","ar_marker_neg","ne_pos_ar_neg")))
   for(panel in panels) {
     plotted <- panel$plot$data
     stopifnot(all(is.finite(plotted$auc_raw_score)),all(is.finite(plotted$mean_auc)),
       identical(panel$plot$coordinates$ratio,1),
-      identical(panel$plot$scales$get_scales("x")$limits,c(0,1)),
-      identical(panel$plot$scales$get_scales("y")$limits,c(0,1)))
+      auc_break_plot(panel$plot,"x"),auc_break_plot(panel$plot,"y"),
+      identical(panel$plot$scales$get_scales("x")$limits,auc_break_transform()$transform(c(0,1))),
+      identical(panel$plot$scales$get_scales("y")$limits,auc_break_transform()$transform(c(0,1))))
   }
+  # Both marks must survive grob styling, including intervals below 0.25.
+  low <- d
+  low[low$outcome=="ar_marker_neg",c("auc_raw_score_lo","mean_auc_lo")] <- .1
+  low_panel <- ihc_discrimination_panel(low,"ar_marker_neg","c")
+  g <- figure_plot_grob(low_panel$plot)
+  stopifnot(all(c("auc-axis-break","auc-axis-break-x") %in% g$layout$name))
+  built <- ggplot2::ggplot_build(low_panel$plot)
+  stopifnot(all(abs(built$data[[4]]$xmin-auc_break_transform()$transform(.1))<1e-10),
+    all(abs(built$data[[5]]$ymin-auc_break_transform()$transform(.1))<1e-10))
   # Missing CIs keep valid point coordinates, while labeling the missing interval.
   no_ci <- prepared$tables
   no_ci$lr_models[2,c("auc_raw_score_lo","auc_raw_score_hi")] <- NA

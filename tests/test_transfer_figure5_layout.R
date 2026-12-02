@@ -56,3 +56,39 @@ stopifnot(!anyNA(fig$panels[[1]]$data$endpoint_label),
   length(unique(fig$panels[[1]]$data$endpoint_label))==6L,fig$spec$width>=18)
 
 cat("Six-endpoint transfer loading and discrimination passed.\n")
+
+# S6/S9 omit the combined AVPC + adjacent endpoint only in the default set.
+local({
+  previous <- options(compass.subtype_label_variant="default")
+  on.exit(options(previous))
+  clinical <- tidyr::expand_grid(endpoint=FEDERATED_TRANSFER_DEFAULT_ENDPOINTS,
+    landmark_days=c(0,180),subpopulation=c("gleason","trio"),
+    model=c("transferred_labs","clinical_cox","combined_cox")) %>%
+    mutate(bundle="xgb",model_family="xgboost_cox",n_patients=400,n_events=20,
+      mean_auc=.7,mean_auc_lo=.6,mean_auc_hi=.8)
+  hr <- bind_rows(lapply(c("adt","adt_gleason","sequencing"),function(cohort)
+    tidyr::expand_grid(cohort=cohort,
+      predictor=FEDERATED_TRANSFER_COX_HR_COHORTS[[cohort]]$predictors,
+      endpoint=FEDERATED_TRANSFER_DEFAULT_ENDPOINTS,landmark_days=c(0,180)))) %>%
+    mutate(model_family="xgboost_cox",hazard_ratio=1.5,ci_lower=.9,ci_upper=2.1,
+      p_value=.12,n=400,events=20)
+  for(variant in c("default","w_avpc_adj")) {
+    options(compass.subtype_label_variant=variant)
+    expected <- if(variant=="default") setdiff(FEDERATED_TRANSFER_DEFAULT_ENDPOINTS,"avpc_or_adjacent") else
+      FEDERATED_TRANSFER_DEFAULT_ENDPOINTS
+    s6 <- manuscript_federated_transfer_no_dfci(metrics,clinical,
+      include=c("gleason","trio"),key="federated_05_transfer_no_dfci__no_d")
+    s9 <- manuscript_federated_transfer_cox_hr_cohorts(hr)
+    for(figure in list(s6,s9)) {
+      stopifnot(setequal(figure$data$endpoint,expected),length(figure$panels)==3L,
+        figure$spec$width==3*length(expected))
+      for(panel in figure$panels) {
+        stopifnot(setequal(panel$data$endpoint,expected),"avpc" %in% panel$data$endpoint)
+        built <- ggplot2::ggplot_build(panel)
+        stopifnot(length(unique(built$layout$layout$endpoint_label))==length(expected))
+      }
+    }
+    stopifnot(all(s6$data$mean_auc==.7),all(s9$data$hazard_ratio==1.5))
+  }
+})
+cat("S6/S9 endpoint selection passed for both subtype-label sets.\n")

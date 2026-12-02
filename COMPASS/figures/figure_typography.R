@@ -177,14 +177,20 @@ auc_break_axis <- function(p, upper = 1) {
     ggplot2::coord_cartesian(ylim = c(0, upper)))
 }
 
-# Overlay a white-backed double slash on the y axis inside the omitted strip.
-auc_break_mark <- function(g, p) {
+# Overlay a white-backed double slash inside the compressed axis segment.
+auc_break_mark <- function(g, p, axis="y") {
   built <- ggplot2::ggplot_build(p)
-  limits <- built$layout$panel_params[[1]]$y.range
+  limits <- built$layout$panel_params[[1]][[paste0(axis,".range")]]
   y <- (auc_break_transform()$transform(.125) - limits[1]) / diff(limits)
   panels <- g$layout[grepl("^panel($|-)", g$layout$name), ]
   panel <- panels[which.min(panels$l), ]
-  mark <- grid::grobTree(
+  mark <- if(axis=="x") grid::grobTree(
+    grid::rectGrob(x=y,y=0,width=grid::unit(10,"pt"),height=grid::unit(8,"pt"),
+      gp=grid::gpar(fill="white",col=NA)),
+    grid::segmentsGrob(x0=grid::unit(y,"npc")+grid::unit(c(-4,0),"pt"),
+      x1=grid::unit(y,"npc")+grid::unit(c(0,4),"pt"),
+      y0=grid::unit(-3,"pt"),y1=grid::unit(3,"pt"),
+      gp=grid::gpar(col="black",lwd=1))) else grid::grobTree(
     grid::rectGrob(x = 0, y = y, width = grid::unit(8, "pt"), height = grid::unit(10, "pt"),
       gp = grid::gpar(fill = "white", col = NA)),
     grid::segmentsGrob(x0 = grid::unit(-3, "pt"), x1 = grid::unit(3, "pt"),
@@ -192,11 +198,11 @@ auc_break_mark <- function(g, p) {
       y1 = grid::unit(y, "npc") + grid::unit(c(0, 4), "pt"),
       gp = grid::gpar(col = "black", lwd = 1)))
   gtable::gtable_add_grob(g, mark, t = panel$t, b = panel$b, l = panel$l, r = panel$r,
-    clip = "off", z = Inf, name = "auc-axis-break")
+    clip = "off", z = Inf, name = if(axis=="y") "auc-axis-break" else "auc-axis-break-x")
 }
 
-auc_break_plot <- function(p) {
-  scale <- tryCatch(p$scales$get_scales("y"), error = function(e) NULL)
+auc_break_plot <- function(p, axis="y") {
+  scale <- tryCatch(p$scales$get_scales(axis), error = function(e) NULL)
   trans <- if (is.null(scale)) NULL else if (!is.null(scale$transformation)) scale$transformation else scale$trans
   !is.null(trans) && identical(trans$name, "esmo_auc_break")
 }
@@ -214,6 +220,7 @@ figure_plot_grob <- function(p, legend_size=NULL) {
   styled <- figure_style_plot(p, legend_size=legend_size)
   g <- ggplot2::ggplotGrob(styled)
   if (auc_break_plot(styled)) g <- auc_break_mark(g, styled)
+  if (auc_break_plot(styled,"x")) g <- auc_break_mark(g,styled,"x")
   figure_style_grob(g)
 }
 

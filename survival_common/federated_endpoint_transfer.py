@@ -59,6 +59,7 @@ import numpy as np
 import pandas as pd
 
 from survival_common import federated_scoring as fs
+from survival_common.stratified_bootstrap import stratified_indices
 from survival_common.federated_inference import (
     SURVIVAL_TREE_FAMILY, BundleError, FederatedSurvivalTree, deephit_survival, load_bundle,
     model_identity, predict_checklist, predict_cif, predict_risk,
@@ -401,7 +402,8 @@ def _bootstrap(duration, event, risks: dict[str, np.ndarray], n_boot: int, seed:
     n = len(duration)
     out = {k: np.full(n_boot, np.nan) for k in risks}
     for b in range(n_boot):
-        idx = rng.integers(0, n, n)
+        # Stratified by event status: every draw keeps the observed event count.
+        idx = stratified_indices(event, rng)
         if event[idx].sum() < 1:
             continue
         for k, r in risks.items():
@@ -413,6 +415,8 @@ def bootstrap_c(duration, event, risks: dict[str, np.ndarray], n_boot: int, seed
     """Patient-bootstrap Harrell's C for each score, resampling rows jointly.
 
     Joint resampling makes the paired differences between scores valid.
+    Draws are stratified by event status (events and censored resampled
+    separately), so each keeps the observed event count.
     Returns ``{name: array of n_boot C values}``.
     """
     return _bootstrap(duration, event, risks, n_boot, seed, harrell_c)

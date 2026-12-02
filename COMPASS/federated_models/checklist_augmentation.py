@@ -19,6 +19,7 @@ from lifelines.exceptions import ConvergenceError, ConvergenceWarning
 from sklearn.model_selection import KFold, StratifiedKFold
 
 from survival_common import federated_endpoint_transfer as fet
+from survival_common.stratified_bootstrap import stratified_indices
 from COMPASS.multivariable_models.predictive_checklists.survival import (
     CensoringDistribution, horizon_targets,
 )
@@ -354,9 +355,28 @@ def contrasts(metrics):
     return pd.DataFrame(rows)
 
 
-def resample_patients(frame, rng):
+def patient_event_pattern(frame, ids):
+    """Each patient's joint event status across endpoints, aligned to ``ids``."""
+    if "endpoint" in frame:
+        pt = frame.pivot_table(index=ID, columns="endpoint", values=EVENT, aggfunc="max").fillna(0)
+        key = pt.astype(int).astype(str).agg("".join, axis=1)
+    else:
+        key = frame.groupby(ID)[EVENT].max().astype(int).astype(str)
+    return key.reindex(ids).to_numpy()
+
+
+def resample_patients(frame, rng, stratify=False):
+    """Patient bootstrap; ``stratify`` resamples within joint event patterns.
+
+    Stratify for discrimination metrics only: it fixes each endpoint's event
+    count, which would understate uncertainty in absolute risks.
+    """
     ids = frame[ID].drop_duplicates().to_numpy()
-    draw = pd.DataFrame({ID: rng.choice(ids, len(ids), replace=True)})
+    if stratify:
+        sampled = ids[stratified_indices(patient_event_pattern(frame, ids), rng)]
+    else:
+        sampled = rng.choice(ids, len(ids), replace=True)
+    draw = pd.DataFrame({ID: sampled})
     # Keep original IDs: copies of a sampled patient must share every fold.
     return draw.merge(frame, on=ID, how="left", validate="many_to_many")
 
@@ -378,10 +398,10 @@ def analyze_cohort(frame, cfg, genomic=False, gleason="gleason", progress=None):
     for b in range(cfg.bootstrap):
         try:
             if cfg.bootstrap_mode == "refit":
-                sample = resample_patients(frame, rng)
+                sample = resample_patients(frame, rng, stratify=True)
                 pred, _, _ = cross_validate(sample, cfg, genomic, gleason, cfg.seed + b + 1)
             else:
-                pred = resample_patients(predictions, rng)
+                pred = resample_patients(predictions, rng, stratify=True)
             bm, bs, _ = evaluate_predictions(pred, cfg)
             bd = contrasts(bm)
             draws.append(bm.assign(replicate=b))

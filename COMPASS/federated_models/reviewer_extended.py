@@ -145,11 +145,11 @@ def subgroup_metrics(d, variables, n_boot=1000, seed=0, probabilities=None):
                 row.update(hr_per_sd(t,e,s,center,sd))
                 try: row['mean_auc']=fet.mean_auc(t,e,s,fet.auc_horizon_grid(t,e))
                 except Exception: row['mean_auc']=np.nan
-                row['c_lower'],row['c_upper']=ci_bootstrap(g,lambda z:fet.harrell_c(z.duration_days,z.event,z.risk_score),n_boot,rng)
+                row['c_lower'],row['c_upper']=ci_bootstrap(g,lambda z:fet.harrell_c(z.duration_days,z.event,z.risk_score),n_boot,rng,strata='event')
                 def _hr(z): return hr_per_sd(z.duration_days,z.event,z.risk_score,center,sd)['hr_per_sd']
-                row['hr_per_sd_lo'],row['hr_per_sd_hi']=ci_bootstrap(g,_hr,n_boot,rng)
+                row['hr_per_sd_lo'],row['hr_per_sd_hi']=ci_bootstrap(g,_hr,n_boot,rng,strata='event')
                 def _auc(z): return fet.mean_auc(z.duration_days,z.event,z.risk_score,fet.auc_horizon_grid(z.duration_days,z.event))
-                row['mean_auc_lower'],row['mean_auc_upper']=ci_bootstrap(g,_auc,n_boot,rng)
+                row['mean_auc_lower'],row['mean_auc_upper']=ci_bootstrap(g,_auc,n_boot,rng,strata='event')
                 if probabilities and probabilities in g:
                     o=km_risk(t,e,730); ex=g[probabilities].mean(); row['observed_expected']=o/ex if ex>0 else np.nan
                     def _oe(z):
@@ -294,9 +294,9 @@ def comparison_metrics(d, n_boot=1000, seed=0, center=None, scale=None):
         if g.event.sum()>=10:
             row['c_index']=fet.harrell_c(g.duration_days,g.event,g.risk_score)
             row.update(hr_per_sd(g.duration_days,g.event,g.risk_score,center,scale))
-            row['c_lower'],row['c_upper']=ci_bootstrap(g,lambda z:fet.harrell_c(z.duration_days,z.event,z.risk_score),n_boot,rng)
+            row['c_lower'],row['c_upper']=ci_bootstrap(g,lambda z:fet.harrell_c(z.duration_days,z.event,z.risk_score),n_boot,rng,strata='event')
             def hr(x): return hr_per_sd(x.duration_days,x.event,x.risk_score,center,scale)['hr_per_sd']
-            row['hr_per_sd_lo'],row['hr_per_sd_hi']=ci_bootstrap(g,hr,n_boot,rng)
+            row['hr_per_sd_lo'],row['hr_per_sd_hi']=ci_bootstrap(g,hr,n_boot,rng,strata='event')
         rows.append(row)
     return pd.DataFrame(rows)
 

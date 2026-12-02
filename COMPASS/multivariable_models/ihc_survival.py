@@ -11,6 +11,7 @@ import pandas as pd
 
 from COMPASS.multivariable_models import ihc_lr as il
 from survival_common import federated_endpoint_transfer as fet
+from survival_common.stratified_bootstrap import stratified_indices
 
 STRATA = ["cohort", "landmark_days", "outcome"]
 FOLLOWUP_REQUIRED = [il.LOCAL_ID_COL, il.ANCHOR_SOURCE_COL, "LAST_CONTACT_DATE", "DEATH"]
@@ -225,7 +226,7 @@ def run_survival(audit, members, *, horizons_days=HORIZONS_DAYS, min_events=1,
             rng = np.random.default_rng(seed)
             if len(pop) and event.any():
                 for b in range(n_bootstrap):
-                    idx = rng.integers(0, len(pop), len(pop))
+                    idx = stratified_indices(event, rng)  # keeps the event count
                     d, e, r = duration[idx], event[idx], score[idx]
                     if np.isfinite(c):
                         draws[b, 0] = _concordance(d, e, r)

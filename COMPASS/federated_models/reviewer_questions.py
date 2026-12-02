@@ -5,6 +5,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from lifelines import KaplanMeierFitter, CoxPHFitter
 from sklearn.metrics import roc_auc_score
+from survival_common.stratified_bootstrap import stratified_indices
 
 # The last band is closed so primary controls can be followed past every case in it.
 BANDS = [(0, 180, '0–180'), (180, 365, '181–365'), (365, 730, '366–730'), (730, 1825, '731–1825')]
@@ -38,10 +39,18 @@ def km_risk(t, e, horizon):
     return 1.0 - float(KaplanMeierFitter().fit(t, e).predict(horizon))
 
 
-def ci_bootstrap(frame, func, n, rng):
+def ci_bootstrap(frame, func, n, rng, strata=None):
+    """Percentile 95% CI over patient draws.
+
+    ``strata`` names an event-status column to resample within (keeps the case
+    count fixed). Pass it for discrimination metrics only, never for absolute
+    risks such as KM risk or observed/expected.
+    """
     vals = []
+    groups = None if strata is None else frame[strata].to_numpy()
     for _ in range(n):
-        sample = frame.iloc[rng.integers(0, len(frame), len(frame))]
+        idx = rng.integers(0, len(frame), len(frame)) if groups is None else stratified_indices(groups, rng)
+        sample = frame.iloc[idx]
         try:
             value = func(sample)
             if np.isfinite(value): vals.append(value)
@@ -62,7 +71,7 @@ def lead_auc(frame, n_boot, seed, min_events=10):
             auc = low = high = np.nan
             if ncase >= min_events and ncontrol:
                 auc = roc_auc_score(selected['case'], selected.risk_score)
-                low, high = ci_bootstrap(selected, lambda d: roc_auc_score(d['case'], d.risk_score), n_boot, rng)
+                low, high = ci_bootstrap(selected, lambda d: roc_auc_score(d['case'], d.risk_score), n_boot, rng, strata='case')
             rows.append(dict(band=label, sensitivity=ALL_CONTROLS if sensitivity else PRIMARY_CONTROLS,
                              control_followup_days=np.nan if sensitivity else control_followup_needed(hi),
                              cases=ncase, controls=ncontrol, auc=auc, lower=low, upper=high))

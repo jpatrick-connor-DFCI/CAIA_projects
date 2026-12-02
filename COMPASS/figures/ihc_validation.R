@@ -1,8 +1,7 @@
 # Notebook 05 aggregate-only manuscript Figure 6. No patient-level inputs or model fits.
-# Every notebook 05 outcome, one discrimination map (broad -> specific, AR last).
-IHC_FIGURE_OUTCOMES <- c(ihc_any="Any IHC",ne_marker_pos="NE marker-positive",
-  ne_pos_ar_neg="NE+/AR- (strict)",ne_marker_pos_wo_ne_pos_ar_neg="NE marker-positive\nwithout NE+/AR-",
-  ar_marker_neg="AR marker-negative")
+# Four displayed outcomes, in manuscript panel order (a-d).
+IHC_FIGURE_OUTCOMES <- c(ihc_any="Any IHC",ne_marker_pos="NE-marker positive",
+  ar_marker_neg="AR-marker negative",ne_pos_ar_neg="NE-positive, AR-negative")
 IHC_FIGURE_LANDMARKS <- c(0,180)
 IHC_FIGURE_FILES <- c("lr_models.csv","tte_summary.csv","tte_auc.csv","tte_mean_auc.csv","tte_counts.csv",
   "run_meta.json","tte_meta.json")
@@ -97,7 +96,7 @@ ihc_discrimination_data <- function(tables) {
 
 IHC_LANDMARK_COLORS <- c(`Day 0`="#B58900",`Day 180`="#0072B2")
 IHC_LANDMARK_SHAPES <- c(`Day 0`=16,`Day 180`=17)
-IHC_FIGURE_SIZE <- c(width=15,height=11.6)
+IHC_FIGURE_SIZE <- c(width=11,height=12)
 
 ihc_discrimination_panel <- function(d,outcome,tag) {
   d <- d[d$outcome==outcome,,drop=FALSE]
@@ -116,8 +115,10 @@ ihc_discrimination_panel <- function(d,outcome,tag) {
     ggplot2::geom_point(size=3,na.rm=TRUE) +
     ggplot2::scale_color_manual(values=IHC_LANDMARK_COLORS,limits=names(IHC_LANDMARK_COLORS),drop=FALSE) +
     ggplot2::scale_shape_manual(values=IHC_LANDMARK_SHAPES,limits=names(IHC_LANDMARK_SHAPES),drop=FALSE) +
-    ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25),expand=ggplot2::expansion(.025)) +
-    ggplot2::scale_y_continuous(limits=c(0,1),breaks=seq(0,1,.25),expand=ggplot2::expansion(.025)) +
+    ggplot2::scale_x_continuous(transform=auc_break_transform(),limits=c(0,1),
+      breaks=seq(0,1,.25),labels=scales::label_number(accuracy=.01),expand=ggplot2::expansion(0)) +
+    ggplot2::scale_y_continuous(transform=auc_break_transform(),limits=c(0,1),
+      breaks=seq(0,1,.25),labels=scales::label_number(accuracy=.01),expand=ggplot2::expansion(0)) +
     ggplot2::coord_fixed() +
     ggplot2::labs(title=paste(tag,IHC_FIGURE_OUTCOMES[[outcome]]),
       x="Binary risk-score AUC",y="Survival mean AUC(t)") +
@@ -141,33 +142,19 @@ ihc_outcome_summary <- function(d) {
     gp=figure_text_gpar("body",col="#404040")))
 }
 
-ihc_map_guide <- function() grid::grobTree(
-  grid::textGrob("Reading the discrimination map",x=.07,y=.92,hjust=0,gp=figure_text_gpar("title")),
-  grid::pointsGrob(x=c(.10,.10),y=c(.81,.73),pch=IHC_LANDMARK_SHAPES,
+ihc_map_legend <- function() grid::grobTree(
+  grid::pointsGrob(x=c(.32,.52),y=c(.72,.72),pch=IHC_LANDMARK_SHAPES,
     size=grid::unit(3,"mm"),gp=grid::gpar(col=IHC_LANDMARK_COLORS)),
-  grid::textGrob(c("Day 0","Day 180"),x=.16,y=c(.81,.73),hjust=0,gp=figure_text_gpar()),
-  grid::textGrob(paste(c(
-    "Further right: higher binary discrimination.",
-    "Further up: higher survival discrimination.",
-    "Dashed lines mark AUC = 0.5.",
-    "",
-    "Crossbars: separate marginal 95% CIs,",
-    "not a joint confidence region.",
-    "",
-    "The line links landmark analyses;",
-    "it does not track individual patients.",
-    "",
-    "Below each map: events/patients and",
-    "Cox HR per SD (95% CI), with Wald P.",
-    "Binary and survival populations can differ."),collapse="\n"),
-    x=.07,y=.63,hjust=0,vjust=1,gp=figure_text_gpar("body",lineheight=1.25)))
+  grid::textGrob(c("Day 0","Day 180"),x=c(.34,.54),y=.72,hjust=0,gp=figure_text_gpar()),
+  grid::textGrob("Crossbars: marginal 95% CIs  |  Below each map: events/patients; Cox HR/SD (95% CI), Wald P",
+    x=.5,y=.28,gp=figure_text_gpar("legend")))
 
 ihc_figure_scene <- function(tables) {
   d <- ihc_discrimination_data(tables)
   panels <- lapply(seq_along(IHC_FIGURE_OUTCOMES),function(i)
     ihc_discrimination_panel(d,names(IHC_FIGURE_OUTCOMES)[i],letters[i]))
   grobs <- lapply(panels,function(p) figure_plot_grob(p$plot))
-  # Common axes and plot dimensions keep the five maps directly comparable.
+  # Common axes and plot dimensions keep the four maps directly comparable.
   heights <- do.call(grid::unit.pmax,lapply(grobs,function(g) g$heights))
   widths <- do.call(grid::unit.pmax,lapply(grobs,function(g) g$widths))
   cards <- lapply(seq_along(panels),function(i) {
@@ -175,7 +162,9 @@ ihc_figure_scene <- function(tables) {
     gridExtra::arrangeGrob(grobs[[i]],ihc_outcome_summary(panels[[i]]$data),
       ncol=1,heights=grid::unit.c(grid::unit(1,"null"),grid::unit(1.25,"in")))
   })
-  gridExtra::arrangeGrob(grobs=c(cards,list(ihc_map_guide())),ncol=3,
+  gridExtra::arrangeGrob(
+    gridExtra::arrangeGrob(grobs=cards,ncol=2),ihc_map_legend(),ncol=1,
+    heights=grid::unit.c(grid::unit(1,"null"),grid::unit(.55,"in")),
     top=grid::textGrob("Transferred risk score: discrimination across IHC findings",gp=figure_text_gpar("title")))
 }
 
@@ -272,14 +261,14 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
         utils::write.csv(d,file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
       }
       writeLines(c("Figure 6. Transferred risk score and subsequent IHC findings",paste0("Population: ",prepared$lr_meta$population,"; cohort: ",prepared$signature$cohort,"."),
-        "Outcomes (on a later OncoPanel-sequenced prostate specimen): any IHC workup; NE marker-positive IHC; strict NE+/AR- IHC (NEPC_ihc phenotype); NE marker-positive IHC without NE+/AR-; AR marker-negative IHC. Landmarks: ADT initiation (day 0) and ADT +180 days.",
-        "Panels a-e show one discrimination map per IHC outcome, in the order listed above. The horizontal coordinate is binary AUC of the untransformed frozen risk score (no model fitting). The vertical coordinate is survival mean AUC(t). Day 0 uses gold circles and day 180 blue triangles; all maps use the same 0-1 scales and equal aspect ratio. Dashed reference lines mark 0.5.",
+        "Outcomes (on a later OncoPanel-sequenced prostate specimen): (a) any IHC workup; (b) NE marker-positive IHC; (c) AR marker-negative IHC; (d) strict NE-positive, AR-negative IHC (NEPC_ihc phenotype). Landmarks: ADT initiation (day 0) and ADT +180 days.",
+        "Panels a-d show one discrimination map per IHC outcome, in the order listed above. The horizontal coordinate is binary AUC of the untransformed frozen risk score (no model fitting). The vertical coordinate is survival mean AUC(t). Day 0 uses gold circles and day 180 blue triangles; all maps use the same scales and equal aspect ratio. Both axes retain zero, compress 0-0.25 using the manuscript AUC-axis transform, and are linear from 0.25 to 1. Double slashes mark the compressed segments; estimates and CI endpoints below 0.25 remain visible. Dashed reference lines mark 0.5.",
         "Horizontal and vertical crossbars are separate marginal patient-bootstrap 95% CIs, not joint confidence regions. A thin line connects the two landmark analyses only when both coordinates are estimable; it is not a patient trajectory, a paired comparison or a test of landmark differences.",
         "Binary outcomes are ever documented after the landmark through ADT +3650 days, not fixed-horizon outcomes. No observed IHC event does not establish a negative assay.",
         "Below each map: score-only Cox models fit to the full eligible population, without train/validation splitting, at days 0 and 180. HR per population SD; model-based 95% CI and two-sided Wald P (nominal, unadjusted for multiplicity). Both binary and survival events/patients are printed separately; Cox HRs use the survival population.",
         "Vertical coordinate: raw-score survival-weighted IPCW mean AUC(t) on the manuscript week grid (event-time quartiles, at most 25 points; the estimator used in Figure 5), with censoring estimated in that population. Patient-bootstrap 95% CIs. Not the arithmetic mean of fixed-horizon AUCs.",
         "Survival follow-up ends at last contact, death or ADT +3650 days, whichever is earliest. Death is censored; these are cause-specific associations, not cumulative incidence estimates.",
-        "Prior any-IHC is allowed. Prior NE marker-positive specimens exclude patients from all three NE outcomes; NE marker-positive without NE+/AR- also excludes patients whose NE+/AR- IHC precedes their first NE marker-positive specimen. AR marker-negative excludes prior AR marker-negative specimens and NE+/AR- IHC before AR marker-negative IHC.",
+        "Prior any-IHC is allowed. Prior NE marker-positive specimens exclude patients from both displayed NE outcomes. AR marker-negative excludes prior AR marker-negative specimens and NE+/AR- IHC before AR marker-negative IHC.",
         "Undated qualifying events exclude patients from survival analyses. Binary and survival denominators can differ by outcome. IHC findings are not synonymous with a clinical NEPC diagnosis.",
         "All estimates, including nonsignificant results, are retained. Missing estimates/CIs are labeled beneath the map; a point requires both AUC coordinates and missing values are never plotted as zero. Diagnostics and integration windows accompany the figure."),file.path(data_out,"caption.txt"))
       jsonlite::write_json(list(schema_version=2,source_checksums=prepared$signature$inputs,

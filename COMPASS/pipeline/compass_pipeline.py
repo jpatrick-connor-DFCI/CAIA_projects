@@ -49,6 +49,7 @@ from survival_common.heldout_bootstrap import (  # noqa: E402
     percentile_ci,
 )
 from survival_common.helper import resolve_auc_max_time_units  # noqa: E402
+from survival_common.stratified_bootstrap import stratified_indices  # noqa: E402
 from survival_common.metrics_schema import DEFAULT_COHORT  # noqa: E402
 from survival_common.cox_engine import (  # noqa: E402
     DEFAULT_ADJUST_ONLY_MODE,
@@ -1755,8 +1756,9 @@ def _paired_bootstrap_delta_c_index(
 
     observed = _delta(np.arange(n))
     rng = np.random.default_rng(seed)
+    # Stratified by event status: every draw keeps the observed event count.
     draws = [
-        _delta(rng.integers(0, n, size=n)) for _ in range(n_boot)
+        _delta(stratified_indices(event, rng)) for _ in range(n_boot)
     ]
     draws = [d for d in draws if np.isfinite(d)]
     if not draws:

@@ -95,12 +95,12 @@ python -m COMPASS.prostate_ihc.extract_prostate_ihc && python -m COMPASS.prostat
 - **Weak staining.** Focal or weak staining counts as positive; see `qualifier` and `RAW_TEXT`.
 - **No NE stain means not tested.** Most specimens (888) had no NE stain at all, so "not NE positive" usually means not tested, not negative.
 
-## v2 extraction (notebook `manuscript/05a_LR_for_IHC_v2.ipynb`)
+## v2 extraction (CLI only; the v2 LR notebook 05a was removed 2026-12-02)
 v2 sits beside v1 and changes nothing in it: v1 code, CSVs, notebook 05 and Fig 6 are unchanged. **v2 reads no raw
 data.** Step 1 reads v1's `intermediate/prostate_cohort.parquet` and `intermediate/prostate_ihc_long.parquet` (the
 cohort, every stained report line, and each stained part's histology and diagnosis text). Step 2 takes the OncoPanel
 specimens and report matching (base columns only) from v1's `results/oncopanel_prostate_specimen_ihc.csv`, so the
-population is v1's; 05a checks it. Only the IHC calls are extracted more broadly:
+population is v1's. Only the IHC calls are extracted more broadly:
 
 - **Markers.** NE adds ASCL1, NEUROD1 and DLL3, synonyms (SYP, CgA, NCAM / CD56, MASH1, …) and group statements
   ("neuroendocrine markers are positive"). The AR axis adds HOXB13, synonyms (androgen receptor, KLK3, PrAP, FOLH1,
@@ -121,16 +121,15 @@ population is v1's; 05a checks it. Only the IHC calls are extracted more broadly
 
 Specimen flags: `NE_marker_pos_v2`, `NE_histology_v2`, `NE_pos_v2` (marker or histology), `NE_stained_v2`,
 `ARaxis_any_pos_v2`, `ARaxis_any_neg_v2`, `AR_marker_neg_v2`, `NE_pos_AR_neg_v2`, `amphicrine_v2`, plus `n_parts_v2`,
-`ihc_phenotype_v2` and per-marker calls pooled across parts. In 05a the outcome keys keep their names:
-`ne_marker_pos` = `NE_pos_v2`, `ne_pos_ar_neg` = `NE_pos_AR_neg_v2`, `ar_marker_neg` = `AR_marker_neg_v2`. Specimens
-with NE histology and no stain are dated by the histology part.
+`ihc_phenotype_v2` and per-marker calls pooled across parts. Specimens with NE histology and no stain are dated
+by the histology part.
 
 **Coverage limit** (approved 2026-12-01). The intermediate files hold diagnosis text and histology only for parts with
 at least one v1 panel stain row, and only lines on which v1 kept a stain row. A part with NE histology but no stain is
 not seen, and a line where the extractor found only non-panel markers is not re-parsed.
 
-Outputs go to `ihc_extraction/v2/{intermediate,results,lr}` (override `COMPASS_IHC_EXTRACTION_V2_ROOT`). 05a builds
-steps 1–2 when they are missing (`REBUILD_V2`), or run them from the repository root:
+Outputs go to `ihc_extraction/v2/{intermediate,results}` (override `COMPASS_IHC_EXTRACTION_V2_ROOT`). Run steps 1–2
+from the repository root:
 ```bash
 python -m COMPASS.prostate_ihc.extract_prostate_ihc_v2 && python -m COMPASS.prostate_ihc.oncopanel_ihc_v2
 ```

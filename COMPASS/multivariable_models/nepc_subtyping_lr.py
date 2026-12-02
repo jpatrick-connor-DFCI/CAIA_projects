@@ -42,6 +42,7 @@ from sklearn.model_selection import StratifiedKFold
 
 from COMPASS.federated_models import federated_clinical_comparison as fcc
 from survival_common import federated_endpoint_transfer as fet
+from survival_common.stratified_bootstrap import stratified_indices
 
 ID_COL = fcc.ID_COL                     # "person_id", as in transfer_scores.csv
 LOCAL_ID_COL = fcc.LOCAL_ID_COL         # "DFCI_MRN", as in the local frame and MRN lists
@@ -404,12 +405,16 @@ def _auc(y: np.ndarray, score: np.ndarray) -> float:
 
 
 def bootstrap_auc(y, scores: dict, *, n_bootstrap: int = 200, seed: int = 0) -> dict:
-    """Patient-bootstrap AUC draws; every score shares the same resamples (paired)."""
+    """Patient-bootstrap AUC draws; every score shares the same resamples (paired).
+
+    Cases and controls are resampled separately, so each draw keeps the
+    observed case count.
+    """
     y = np.asarray(y, dtype=int)
     rng = np.random.default_rng(seed)
     draws = {k: np.full(n_bootstrap, np.nan) for k in scores}
     for b in range(n_bootstrap):
-        idx = rng.integers(0, len(y), len(y))
+        idx = stratified_indices(y, rng)
         for k, s in scores.items():
             draws[k][b] = _auc(y[idx], np.asarray(s)[idx])
     return draws

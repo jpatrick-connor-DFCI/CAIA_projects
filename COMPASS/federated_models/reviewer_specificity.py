@@ -106,7 +106,7 @@ def fit_specificity(d, n_boot=1000, seed=0, min_events=10):
                combined_auc=roc_auc_score(y,p1))
     out['delta_auc']=out['combined_auc']-out['clinical_auc']
     boot=pd.DataFrame({'y':y,'p0':p0,'p1':p1})
-    out['delta_lower'], out['delta_upper'] = ci_bootstrap(boot, lambda z: roc_auc_score(z.y,z.p1)-roc_auc_score(z.y,z.p0), n_boot, np.random.default_rng(seed))
+    out['delta_lower'], out['delta_upper'] = ci_bootstrap(boot, lambda z: roc_auc_score(z.y,z.p1)-roc_auc_score(z.y,z.p0), n_boot, np.random.default_rng(seed), strata='y')
     # In-sample unpenalized inference is distinct from penalized OOF prediction.
     try:
         from scipy.optimize import minimize

@@ -34,8 +34,9 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
        LLM_clinical_annotations primary_subtype.ipynb (primary-subtype-v6+), with
        AVPC-adjacent as its own class. Manual review has no adjacent class, so its
        precision and recall show as n/a. Enrichment counts it as aggressive.
-     - The Fig 5 and S7 transfer panels add the AVPC + adjacent endpoint
-       (`avpc_or_adjacent`) after AVPC.
+     - The Fig 5, S6, S7 and S9 transfer panels add the AVPC + adjacent endpoint
+       (`avpc_or_adjacent`) after AVPC. The default S6/S9 omit this combined endpoint
+       and retain the strict AVPC endpoint.
      - Only the enabled `llm`, `transfer_survival` and `transfer_checklists`
        groups run, because every other group would duplicate the original set.
 
@@ -75,7 +76,7 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | Export | Source |
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
-| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): five outcome-specific maps of binary AUC versus survival mean AUC(t), with marginal CIs and Cox HR/count summaries; all five IHC outcomes (any IHC, NE marker-positive, strict NE+/AR-, NE marker-positive without NE+/AR-, AR marker-negative) |
+| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): four outcome-specific maps of binary AUC versus survival mean AUC(t), with marginal CIs and Cox HR/count summaries; four IHC outcomes (any IHC, NE marker-positive, AR marker-negative, strict NE+/AR-) |
 | `supplement/S6_full_transfer_to_dfci.pdf` | Notebook 04 subpopulation comparison with `CLINICAL_MIN_EVENTS = 1` (every cell with an event is fitted) |
 | `supplement/S7_federated_checklist_transfer_to_DFCI.pdf` | Former main Figure 6 (generalized 180-day, 5-year checklist) |
 | `supplement/S8_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
@@ -235,23 +236,25 @@ analysis keys, settings and survival denominators are validated during preparati
 `COMPASS_IHC_FIGURE_COHORT` selects a cohort (default `all`). The figure requires days
 0/180 and manifest schema version 2 (which adds `tte_mean_auc.csv`); rerun notebook 05
 through its export cell if preparation reports a stale manifest. Main Figure 6 is
-`main/06_ihc_validation.pdf` (15 × 11.6 in) under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
+`main/06_ihc_validation.pdf` (11 × 12 in) under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
 `COMPASS_FIG_ROOT/ADT_figures`), with aggregate CSVs, caption and provenance in
 `main/ihc_validation/` under the figure data root (see below). A previous `ihc_lm0_180.pdf` is moved into the cache.
 No patient predictions or audits are read or copied.
 
-Figure 6 includes all five IHC outcomes at both landmarks: any IHC, NE marker-positive,
-strict NE+/AR-, NE marker-positive without NE+/AR-, and AR marker-negative.
+Figure 6 uses a 2×2 layout in panel order: (a) any IHC, (b) NE marker-positive,
+(c) AR marker-negative, and (d) strict NE-positive, AR-negative, each at both landmarks.
 Each outcome has a square discrimination map: binary AUC of the untransformed frozen
-risk score on x, and survival-weighted IPCW mean AUC(t) on y. All five maps use the
-same 0-1 axes, with reference lines at 0.5. Gold circles mark day 0; blue triangles
+risk score on x, and survival-weighted IPCW mean AUC(t) on y. All four maps use the
+same axis transform as the manuscript AUC plots on both x and y: zero is retained,
+0-0.25 is compressed with a double-slash break, and 0.25-1 is linear. CI endpoints
+below 0.25 remain visible. Reference lines mark 0.5. Gold circles mark day 0; blue triangles
 mark day 180. A thin line joins complete landmark estimates; it is not an individual
 patient trajectory or a significance test. Horizontal and vertical crossbars show
 separate marginal patient-bootstrap 95% CIs, not a joint confidence region.
 Below each map, separate binary and survival events/patients accompany full-population
 Cox HR per SD, 95% Wald CI and nominal two-sided Wald P. Missing coordinates and CIs
 are labeled; a point requires both coordinates, and missing estimates are never zero.
-A sixth cell contains a reading guide. No models or statistical estimators change.
+A shared legend sits below the four panels; the caption explains the map. No models or statistical estimators change.
 Validate the integration using `Rscript tests/test_ihc_figures.R` (synthetic inputs).
 
 `FIGURE_GROUPS` in `figure_workflow.R` maps each toggle to its prepared jobs

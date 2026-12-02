@@ -124,6 +124,20 @@ def fit_calibrator(scores: Any, labels: Any, weights: Any, method: str = "logist
                                              "slope": float(fitted.x[1])}, metadata)
 
 
+def _stratified_rows(labels: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Resample within each horizon label (case, control, unknown) separately.
+
+    Every draw keeps the observed number of horizon cases and controls. Kept
+    local so this package stays self-contained; mirrors
+    survival_common.stratified_bootstrap.stratified_indices.
+    """
+    parts = []
+    for value in np.unique(labels):
+        members = np.flatnonzero(labels == value)
+        parts.append(members[rng.integers(0, len(members), len(members))])
+    return np.concatenate(parts) if parts else np.empty(0, dtype=int)
+
+
 def _ratio(numerator: float, denominator: float) -> float | None:
     return float(numerator / denominator) if denominator > 0 else None
 
@@ -180,7 +194,7 @@ def paired_bootstrap(duration: Any, event: Any, predictions: dict, horizon: floa
     rng = np.random.default_rng(seed)
     rows = []
     for draw in range(bootstrap_samples):
-        sampled = rng.integers(0, len(duration), size=len(duration))
+        sampled = _stratified_rows(labels, rng)
         for name, (score, flag, probability) in arrays.items():
             sample = _metrics(labels[sampled], weights[sampled], score[sampled], flag[sampled],
                               probability[sampled])
@@ -243,7 +257,7 @@ def evaluate_horizon(duration: Any, event: Any, score: Any, flag: Any,
         metric_names = ["auc", "sensitivity", "specificity", "ppv", "npv", "balanced_accuracy", "brier"]
         replicates = {name: [] for name in metric_names}
         for _ in range(bootstrap_samples):
-            rows = rng.integers(0, len(duration), size=len(duration))
+            rows = _stratified_rows(labels, rng)
             sample = _metrics(labels[rows], weights[rows], score[rows], flag[rows], probability[rows])
             for name in metric_names:
                 if sample[name] is not None and np.isfinite(sample[name]):
@@ -251,7 +265,7 @@ def evaluate_horizon(duration: Any, event: Any, score: Any, flag: Any,
         alpha = (1 - confidence_level) / 2
         result["bootstrap"] = {"samples": bootstrap_samples, "seed": seed,
                                "confidence_level": confidence_level,
-                               "method": "patient_percentile_conditional_on_fitted_models_and_training_G",
+                               "method": "patient_percentile_stratified_by_horizon_label_conditional_on_fitted_models_and_training_G",
                                "intervals": {}}
         for name, values in replicates.items():
             interval = np.quantile(values, [alpha, 1 - alpha]).tolist() if values else [None, None]

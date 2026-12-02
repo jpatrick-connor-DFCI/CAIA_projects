@@ -128,13 +128,22 @@ def test_a_fit_without_survival_columns_still_gets_c_and_auc():
     assert draws["test_c_index"].notna().all()
 
 
-def test_degenerate_draws_are_nan_and_stay_aligned():
-    """A rare outcome leaves some draws with no events at all."""
+def test_rare_outcome_keeps_its_event_in_every_draw():
+    """Draws are stratified by event status, so a single event is never lost."""
     fit = _fit(TEST, noise=0.5, seed=3).assign(event=0)
     fit.loc[fit.index[0], "event"] = 1
     _, draws = _bootstrap({"a": fit, "b": fit}, n_boot=60)
     assert len(draws) == 120
-    assert draws["test_c_index"].isna().any()
+    assert draws["test_c_index"].notna().all()
+
+
+def test_degenerate_draws_are_nan_and_stay_aligned():
+    """With no events at all, every draw is NaN and fits stay aligned."""
+    fit = _fit(TEST, noise=0.5, seed=3).assign(event=0)
+    _, draws = _bootstrap({"a": fit, "b": fit}, n_boot=60)
+    assert len(draws) == 120
+    assert draws["test_c_index"].isna().all()
+    assert (draws.groupby("fit")["draw"].apply(list).map(len) == 60).all()
     assert percentile_ci([np.nan] * 60)[2] == 0
     assert np.isnan(percentile_ci([0.5] * 9 + [np.nan] * 51)[0])
 
