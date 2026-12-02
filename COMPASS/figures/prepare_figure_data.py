@@ -498,7 +498,7 @@ def prepare(config: dict) -> dict:
             except Exception as exc:
                 manifest["errors"]["cohort_overview"] = str(exc)
 
-        shared_paths = [root / "LLM_NEPC_labels" / "full_manual_annotations.csv",
+        shared_paths = [root / "manual_review_files" / "final_manual_labels_12_01_2026.csv",
                         root / "mrn_lists" / "icd_prostate_mrn_flags.csv",
                         Path(config["classifier_path"]) / "primary_subtype_labels.parquet"]
         shared = [fingerprint(p) for p in shared_paths]

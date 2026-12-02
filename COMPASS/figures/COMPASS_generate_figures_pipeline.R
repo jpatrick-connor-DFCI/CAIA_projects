@@ -309,11 +309,15 @@ COLOR_NEUTRAL_INK  <- "#52514e"   # secondary ink, for annotations/text only
 DEFAULT_LLM_ANNOTATIONS_PATH <- "/data/gusev/USERS/jpconnor/data/LLM_annotations/LLM_primary_subtype"
 LLM_SUBTYPE_LABELS_FILE <- "primary_subtype_labels.parquet"
 
-# Chart-review truth for Figure 2 Panel A, under NEPC_PROJ_PATH/LLM_NEPC_labels.
-# updated_manual_low_confidence keeps low-confidence calls, so it is the label
-# used here (updated_manual_high_confidence is the stricter alternative).
-MANUAL_ANNOTATIONS_FILE <- "full_manual_annotations.csv"
-MANUAL_LABEL_COL <- "updated_manual_low_confidence"
+# Chart-review truth for Figure 2 Panel A, relative to NEPC_PROJ_PATH.
+# final_manual_label is the 12/01/2026 adjudicated review: NEPC tiers
+# (nepc_t1/nepc_t2/nepc_t3), avpc or prad. Panel A is a 3-class comparison with
+# primary_label, so MANUAL_LABEL_MAP collapses the tiers to nepc and prad to
+# conventional.
+MANUAL_ANNOTATIONS_FILE <- file.path("manual_review_files", "final_manual_labels_12_01_2026.csv")
+MANUAL_LABEL_COL <- "final_manual_label"
+MANUAL_LABEL_MAP <- c(nepc_t1 = "nepc", nepc_t2 = "nepc", nepc_t3 = "nepc",
+                      avpc = "avpc", prad = "conventional")
 MANUAL_LABEL_LEVELS <- c("conventional", "avpc", "nepc")
 
 # Figure 2 uses primary subtypes for landscape/enrichment panels. Longitudinal
@@ -527,8 +531,9 @@ cached_profile_patient_and_labs <- function(path, id_col = "DFCI_MRN") {
 }
 
 # load_manual_annotations: one row per chart-reviewed patient with
-# manual_label in MANUAL_LABEL_LEVELS. Blank labels become NA so multiclass_metrics
-# excludes them instead of scoring them as conventional.
+# manual_label in MANUAL_LABEL_LEVELS (raw final_manual_label kept as
+# manual_label_raw). Blank labels become NA so multiclass_metrics excludes them
+# instead of scoring them as conventional; values outside MANUAL_LABEL_MAP abort.
 load_manual_annotations <- function(path) {
   manual <- cached_read_csv(path, show_col_types = FALSE)
   missing <- setdiff(c("DFCI_MRN", MANUAL_LABEL_COL), names(manual))
@@ -546,11 +551,14 @@ load_manual_annotations <- function(path) {
         manual_label
       )
     )
-  unknown <- setdiff(unique(na.omit(manual$manual_label)), MANUAL_LABEL_LEVELS)
+  unknown <- setdiff(unique(na.omit(manual$manual_label)), names(MANUAL_LABEL_MAP))
   if (length(unknown) > 0) {
     stop(sprintf("%s has unexpected %s values: %s (expected %s)", path, MANUAL_LABEL_COL,
-                 paste(unknown, collapse = ", "), paste(MANUAL_LABEL_LEVELS, collapse = ", ")))
+                 paste(unknown, collapse = ", "), paste(names(MANUAL_LABEL_MAP), collapse = ", ")))
   }
+  manual <- manual %>%
+    mutate(manual_label_raw = manual_label,
+           manual_label = unname(MANUAL_LABEL_MAP[manual_label]))
   if (anyNA(manual$DFCI_MRN) || anyDuplicated(manual$DFCI_MRN)) {
     stop(sprintf("%s must have one row per non-missing DFCI_MRN", path))
   }
@@ -1531,9 +1539,8 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
   LANDMARKS <- COHORT_LANDMARKS[[COHORT_ARM]]
   TOP_N <- 15
 
-  LLM_LABEL_PATH <- file.path(NEPC_PROJ_PATH, "LLM_NEPC_labels")
   # Cohort- and endpoint-invariant: read once per session, not once per pass.
-  manual_annotations <- load_manual_annotations(file.path(LLM_LABEL_PATH, MANUAL_ANNOTATIONS_FILE))
+  manual_annotations <- load_manual_annotations(file.path(NEPC_PROJ_PATH, MANUAL_ANNOTATIONS_FILE))
   # Classifier-derived labels (primary_label/has_nepc/has_avpc). The sole label
   # source: it drives Figure 2 v3 and the all-lab longitudinal/KM
   # stratification in Sections 4-5. NULL if absent.

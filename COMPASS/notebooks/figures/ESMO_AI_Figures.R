@@ -595,7 +595,7 @@ esmo_main <- function(args = commandArgs(TRUE)) {
         col_select = all_of(c("DFCI_MRN", "PLATINUM")), show_col_types = FALSE)
       patients$DFCI_MRN <- suppressWarnings(as.numeric(patients$DFCI_MRN))
       labels <- esmo_require(load_llm_strata(Sys.getenv("COMPASS_LLM_ANNOTATIONS_PATH", DEFAULT_LLM_ANNOTATIONS_PATH)), "LLM labels")
-      manual <- load_manual_annotations(file.path(data, "LLM_NEPC_labels", MANUAL_ANNOTATIONS_FILE))
+      manual <- load_manual_annotations(file.path(data, MANUAL_ANNOTATIONS_FILE))
       results[["1"]] <- esmo_result1(esmo_llm_data(patients, labels, manual))
     }
     if ("2" %in% sections) {

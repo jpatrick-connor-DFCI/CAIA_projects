@@ -20,7 +20,7 @@ local({
     mutate(LAB_VALUE = as.numeric(DFCI_MRN) + t_lab/180 + 1,
            LAB_DATE = as.character(as.Date("2020-01-01") + t_lab))
   write_csv(long, file.path(root, "longitudinal_prediction_data_adt.csv"))
-  dir.create(file.path(root, "mrn_lists")); dir.create(file.path(root, "LLM_NEPC_labels"))
+  dir.create(file.path(root, "mrn_lists")); dir.create(file.path(root, "manual_review_files"))
   flags <- tibble(DFCI_MRN = ids)
   for (col in c("HAS_NON_PROSTATE_PRIMARY", "HAS_POST_ADT_EXCLUSION_CANCER", "PARPI_EXPOSED", "PLATINUM_BEFORE_DIAGNOSIS")) flags[[col]] <- 0
   for (col in c("DATED_PROSTATE_DIAGNOSIS", "MALE", "ARPI_DOCETAXEL_EXPOSED", "ADT_EXPOSED", "HAS_5_OR_MORE_PSA_TESTS", "ELIGIBLE")) flags[[col]] <- 1
@@ -29,9 +29,8 @@ local({
   write_csv(patient %>% filter(PLATINUM == 1) %>% select(DFCI_MRN, PLATINUM_DATE),
     file.path(root, "mrn_lists", "platinum_any_MRN_list.csv"))
   write_csv(tibble(DFCI_MRN = ids,
-    updated_manual_low_confidence = if_else(patient$NEPC == 1, "nepc", "conventional"),
-    updated_manual_high_confidence = updated_manual_low_confidence),
-    file.path(root, "LLM_NEPC_labels", "full_manual_annotations.csv"))
+    final_manual_label = if_else(patient$NEPC == 1, "nepc_t1", "prad")),
+    file.path(root, "manual_review_files", "final_manual_labels_12_01_2026.csv"))
   federated <- list()
   for (endpoint in c("platinum", "nepc")) {
     suffix <- if (endpoint == "platinum") "" else "_nepc"
