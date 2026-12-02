@@ -109,8 +109,8 @@ COMPASS/
 ├── prostate_ihc/                         # original rule-based IHC extraction (not run by the notebooks)
 │   ├── extract_prostate_ihc.py           # step 1 -> ihc_extraction/intermediate/*.parquet
 │   ├── oncopanel_ihc.py                  # step 2 -> ihc_extraction/results/oncopanel_prostate_*.csv
-│   ├── extract_prostate_ihc_v2.py        # v2 step 1 (same cohort/data, broader markers + fixed parser) -> ihc_extraction/v2/intermediate
-│   └── oncopanel_ihc_v2.py               # v2 step 2 (v1 population, per-part calls) -> ihc_extraction/v2/results (run from 05a)
+│   ├── extract_prostate_ihc_v2.py        # v2 step 1 from v1 intermediate/ only (broader markers + fixed parser) -> ihc_extraction/v2/intermediate
+│   └── oncopanel_ihc_v2.py               # v2 step 2 (v1 specimen CSV matching, per-part calls) -> ihc_extraction/v2/results (run from 05a)
 ├── federated_models/                     # 04
 │   └── federated_clinical_comparison.py  # clinical comparison and transfer tables
 └── figures/                              # 05 prep + R figures

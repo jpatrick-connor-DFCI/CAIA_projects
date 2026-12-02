@@ -96,9 +96,11 @@ python -m COMPASS.prostate_ihc.extract_prostate_ihc && python -m COMPASS.prostat
 - **No NE stain means not tested.** Most specimens (888) had no NE stain at all, so "not NE positive" usually means not tested, not negative.
 
 ## v2 extraction (notebook `manuscript/05a_LR_for_IHC_v2.ipynb`)
-v2 sits beside v1 and changes nothing in it: v1 code, CSVs, notebook 05 and Fig 6 are unchanged. It uses the same raw
-inputs and the same patient population. Step 2 reuses v1's OncoPanel specimens and report matching, and 05a checks that
-they match. Only the IHC calls are extracted more broadly:
+v2 sits beside v1 and changes nothing in it: v1 code, CSVs, notebook 05 and Fig 6 are unchanged. **v2 reads no raw
+data.** Step 1 reads v1's `intermediate/prostate_cohort.parquet` and `intermediate/prostate_ihc_long.parquet` (the
+cohort, every stained report line, and each stained part's histology and diagnosis text). Step 2 takes the OncoPanel
+specimens and report matching (base columns only) from v1's `results/oncopanel_prostate_specimen_ihc.csv`, so the
+population is v1's; 05a checks it. Only the IHC calls are extracted more broadly:
 
 - **Markers.** NE adds ASCL1, NEUROD1 and DLL3, synonyms (SYP, CgA, NCAM / CD56, MASH1, …) and group statements
   ("neuroendocrine markers are positive"). The AR axis adds HOXB13, synonyms (androgen receptor, KLK3, PrAP, FOLH1,
@@ -107,8 +109,9 @@ they match. Only the IHC calls are extracted more broadly:
   symbol ("X(+)") and noun ("X staining is negative", "loss of X expression") forms. Pending or "performed" gives no
   call. Background or benign cells give no lesional call. Sentences from prior reports ("previous", "history of",
   "see report") are skipped. Serum PSA is skipped in diagnosis text.
-- **Text.** Besides `ihc.parquet` lines (`source == 'v2_line'`), v2 parses the part's diagnosis text
-  (`v2_diagnosis`, skipping sentences already in an IHC line). Extractor rows win on the same line and marker.
+- **Text.** v2 re-parses v1's stain lines (`source == 'v2_line'`; v1's `supplement` rows are dropped and re-derived)
+  and the part's diagnosis text (`v2_diagnosis`, skipping sentences already in a stain line). Extractor rows win on
+  the same line and marker.
 - **NE histology.** Small-cell / NE carcinoma or neuroendocrine differentiation on a part (negated and "non-small
   cell" phrases excluded) counts as NE positive (`NE_histology_v2`, `target == 'histology'`).
 - **Weak or focal AR-axis staining** is neutral. It neither blocks nor makes an AR-negative call.
@@ -122,8 +125,12 @@ Specimen flags: `NE_marker_pos_v2`, `NE_histology_v2`, `NE_pos_v2` (marker or hi
 `ne_marker_pos` = `NE_pos_v2`, `ne_pos_ar_neg` = `NE_pos_AR_neg_v2`, `ar_marker_neg` = `AR_marker_neg_v2`. Specimens
 with NE histology and no stain are dated by the histology part.
 
+**Coverage limit** (approved 2026-12-01). The intermediate files hold diagnosis text and histology only for parts with
+at least one v1 panel stain row, and only lines on which v1 kept a stain row. A part with NE histology but no stain is
+not seen, and a line where the extractor found only non-panel markers is not re-parsed.
+
 Outputs go to `ihc_extraction/v2/{intermediate,results,lr}` (override `COMPASS_IHC_EXTRACTION_V2_ROOT`). 05a builds
-steps 1–2 when they are missing (`REBUILD_V2`), or run them from the repository root on the cluster:
+steps 1–2 when they are missing (`REBUILD_V2`), or run them from the repository root:
 ```bash
 python -m COMPASS.prostate_ihc.extract_prostate_ihc_v2 && python -m COMPASS.prostate_ihc.oncopanel_ihc_v2
 ```

@@ -1,8 +1,9 @@
 """Step 1, v2: broader extraction of NE-positive and AR-axis-negative IHC for the same prostate cohort.
 
-v1 (``extract_prostate_ihc``) is left unchanged. v2 reads the same inputs and builds the same cohort with the same
-``ihc.parquet`` rows (``load_samples`` / ``build_cohort`` are reused). It then widens the evidence in five ways
-(user-approved 2026-12-01):
+v1 (``extract_prostate_ihc``) is left unchanged. v2 reads **only v1's step-1 outputs** (``ihc_extraction/intermediate/``:
+``prostate_cohort.parquet`` and ``prostate_ihc_long.parquet``), never the raw pathology extracts. The cohort is v1's.
+The evidence is v1's long table: each stained report line (``RAW_TEXT``) and each stained part's structured histology
+and diagnosis text. v2 widens it in five ways (user-approved 2026-12-01):
 
 * **Synonyms.** The re-parse finds synaptophysin/SYP, chromogranin/CgA/CHGA, INSM1, CD56/NCAM, ASCL1/MASH1,
   NEUROD1, DLL3 (NE); AR/androgen receptor, PSA/KLK3, PSAP/PrAP/ACPP, NKX3.1, PSMA/FOLH1, prostein/P501S/SLC45A3,
@@ -11,20 +12,25 @@ v1 (``extract_prostate_ihc``) is left unchanged. v2 reads the same inputs and bu
   markers" gives ``Prostate markers (group)``.
 * **A fixed polarity parser** (:func:`polarity_v2`) replaces v1's ``polarity``. v1 read "PSMA staining is negative" as
   positive; v2 reads it as negative. "pending" / "ordered" / "noncontributory" give no call. Mentions about benign or
-  background cells get ``target == 'background'``. Weak / focal / patchy staining is flagged (``weak_focal``).
-* **Diagnosis text.** The part's diagnosis text (``samples.parquet`` RAW_TEXT) is parsed sentence by sentence too
-  (``source == 'v2_diagnosis'``). Sentences already in an ``ihc.parquet`` line of the same accession are skipped, as are
+  background cells get ``target == 'background'``. Weak / focal / patchy staining is flagged (``weak_focal``). v1's
+  ``supplement`` rows are dropped and re-derived by this parser from the same lines.
+* **Diagnosis text.** The part's diagnosis text (carried on v1's long rows) is parsed sentence by sentence too
+  (``source == 'v2_diagnosis'``). Sentences already in a stain line of the same accession are skipped, as are
   sentences about prior specimens.
 * **NE histology.** Small cell or neuroendocrine carcinoma (also NE differentiation / features, NEPC, treatment-emergent
   NE) on the part's structured histology or diagnosis text gives a ``marker_norm == 'NE histology'`` row
   (``target == 'histology'``). Negated, differential, prior-history and non-prostate-primary (lung, bladder,
   urothelial, Merkel) mentions are skipped. Neuroendocrine *tumour* and carcinoid are not matched.
 
+Coverage limit of the intermediate-only input (user-approved 2026-12-01): diagnosis text and histology exist only for
+parts with at least one v1 panel stain row, and only lines on which v1 kept a stain row are re-parsed. A part with NE
+histology but no stain is not seen.
+
 Extractor rows keep their results and still win where the same line gave the same marker. The NE / AR-axis calls
 are made in ``oncopanel_ihc_v2`` (per report part, then any part).
 
-Outputs (``v2/intermediate``): ``prostate_cohort.parquet`` (identical to v1) and ``prostate_ihc_long.parquet`` (v1
-columns plus ``parse_rule`` and ``weak_focal``).
+Outputs (``v2/intermediate``): ``prostate_cohort.parquet`` (v1's) and ``prostate_ihc_long.parquet`` (v1 columns plus
+``parse_rule`` and ``weak_focal``).
 
 Run: ``python -m COMPASS.prostate_ihc.extract_prostate_ihc_v2`` from the repo root.
 """
@@ -32,6 +38,7 @@ from __future__ import annotations
 
 import os
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 import polars as pl
@@ -39,15 +46,26 @@ import polars as pl
 from COMPASS.prostate_ihc import extract_prostate_ihc as ex
 from COMPASS.prostate_ihc import paths as ihc_paths
 
+V1_INTERMEDIATE_INPUTS = (ihc_paths.COHORT_FILE, ihc_paths.LONG_FILE)
 V2_INTERMEDIATE_FILES = (ihc_paths.COHORT_FILE, ihc_paths.LONG_FILE)
 
+
 # ---------------- paths ----------------
-def default_paths_v2() -> ihc_paths.IHCPaths:
-    """Same raw inputs as v1; outputs under ``<v1 root>/v2`` (env override ``COMPASS_IHC_EXTRACTION_V2_ROOT``)."""
+@dataclass(frozen=True)
+class V2Paths:
+    v1_intermediate_dir: Path   # v1 step-1 outputs (input to v2 step 1)
+    v1_results_dir: Path        # v1 step-2 specimen CSV (OncoPanel matching only; input to v2 step 2)
+    intermediate_dir: Path      # v2 step-1 outputs
+    results_dir: Path           # v2 step-2 outputs
+
+
+def default_paths_v2() -> V2Paths:
+    """v1's ``intermediate/`` and ``results/`` as inputs; outputs under ``<v1 root>/v2``
+    (env override ``COMPASS_IHC_EXTRACTION_V2_ROOT``)."""
     v1 = ihc_paths.default_paths()
     root = Path(os.environ.get("COMPASS_IHC_EXTRACTION_V2_ROOT", str(v1.results_dir.parent / "v2")))
-    return ihc_paths.IHCPaths(pathology_dir=v1.pathology_dir, parquet_dir=v1.parquet_dir,
-                              intermediate_dir=root / "intermediate", results_dir=root / "results")
+    return V2Paths(v1_intermediate_dir=v1.intermediate_dir, v1_results_dir=v1.results_dir,
+                   intermediate_dir=root / "intermediate", results_dir=root / "results")
 
 
 # ---------------- markers ----------------
@@ -357,37 +375,53 @@ def _histology_rows(S: pl.DataFrame) -> list[dict]:
     return out
 
 
-def run(pathology_dir=None, parquet_dir=None, out_dir=None, *, write: bool = True) -> dict:
-    """Build the v2 step-1 tables; returns ``{'cohort', 'long'}`` and writes them to ``out_dir`` (v2 intermediate)."""
+PART_CONTEXT = ['site', 'organ', 'procedure', 'category', 'histology', 'metastatic', 'grade_gleason',
+                'grade_grade_group', 'diagnosis_text']
+
+
+def _read_v1(v1_intermediate_dir: Path) -> tuple[pl.DataFrame, pl.DataFrame]:
+    missing = [f for f in V1_INTERMEDIATE_INPUTS if not (v1_intermediate_dir / f).exists()]
+    if missing:
+        raise FileNotFoundError(f"Missing v1 step-1 outputs in {v1_intermediate_dir}: {missing}.")
+    cohort = pl.read_parquet(v1_intermediate_dir / ihc_paths.COHORT_FILE)
+    long = pl.read_parquet(v1_intermediate_dir / ihc_paths.LONG_FILE)
+    need = [*ex.KEYS, 'marker_norm', 'group', 'result', 'qualifier', 'pct', 'score', 'source', 'RAW_TEXT', *PART_CONTEXT]
+    lacking = [c for c in need if c not in long.columns]
+    if lacking:
+        raise ValueError(f"v1 {ihc_paths.LONG_FILE} lacks columns {lacking}")
+    return cohort.drop('has_panel_ihc', strict=False), long
+
+
+def run(v1_intermediate_dir=None, out_dir=None, *, write: bool = True) -> dict:
+    """Build the v2 step-1 tables from v1's intermediate files; returns ``{'cohort', 'long'}`` and writes them to
+    ``out_dir`` (v2 intermediate). No raw data is read."""
     d = default_paths_v2()
-    PX = Path(pathology_dir or d.pathology_dir)
-    parquet_dir = Path(parquet_dir or d.parquet_dir)
+    v1_dir = Path(v1_intermediate_dir or d.v1_intermediate_dir)
     out_dir = Path(out_dir or d.intermediate_dir)
+    cohort, v1 = _read_v1(v1_dir)
+    v1 = v1.join(cohort.select('MRN_INT'), on='MRN_INT')
 
-    S = ex.load_samples(PX)
-    cohort = ex.build_cohort(parquet_dir, S)
-    I = (pl.scan_parquet(f'{PX}/ihc.parquet').filter(pl.col('LATEST_VERSION') & (pl.col('method') == 'ihc'))
-         .join(cohort.select('MRN_INT').lazy(), on='MRN_INT').collect())
+    # parts seen in v1 (any stain row), with their structured histology and diagnosis text
+    S = (v1.sort('ACCESSION', 'PART', 'DOC_ID', nulls_last=True)
+         .unique(subset=['ACCESSION', 'PART'], keep='first', maintain_order=True)
+         .select('MRN_INT', 'DFCI_MRN', 'ACCESSION', 'PART', 'SPEC_DATE', 'OUTSIDE_SPECIMEN_DATE', *PART_CONTEXT))
 
-    mp = pl.DataFrame({'marker': list(PANEL_V2), 'marker_norm': [v[0] for v in PANEL_V2.values()],
-                       'group': [v[1] for v in PANEL_V2.values()]})
-    main = (I.join(mp, on='marker')
-            .with_columns(pl.lit('extractor').alias('source'), pl.lit('extractor').alias('parse_rule'),
-                          pl.col('qualifier').cast(pl.Utf8).fill_null('').str.contains('(?i)' + QUAL_V2.pattern)
-                          .alias('weak_focal'))
+    ext = v1.filter(pl.col('source') == 'extractor')
+    main = (ext.with_columns(pl.lit('extractor').alias('parse_rule'),
+                             pl.col('qualifier').cast(pl.Utf8).fill_null('').str.contains('(?i)' + QUAL_V2.pattern)
+                             .alias('weak_focal'))
             .select(*ex.KEYS, 'marker_norm', 'group', 'result', 'qualifier', 'pct', 'score', 'source', 'RAW_TEXT',
                     *LONG_V2_EXTRA))
     main = main.with_columns(pl.col('weak_focal').fill_null(False))
-    lines = (I.group_by('DOC_ID', 'PART', 'RAW_TEXT', maintain_order=True)
+    lines = (v1.group_by('DOC_ID', 'PART', 'RAW_TEXT', maintain_order=True)
              .agg(*[pl.col(k).first() for k in ex.KEYS if k not in ('DOC_ID', 'PART')],
                   pl.when((pl.col('target') == 'lesional').any()).then(pl.lit('lesional'))
                   .otherwise(pl.col('target').first()).alias('line_target')))
     reparse = _line_rows(lines)
-    acc_text = (I.group_by('ACCESSION').agg(pl.col('RAW_TEXT').drop_nulls().unique().str.join(' \n ')))
+    acc_text = v1.group_by('ACCESSION').agg(pl.col('RAW_TEXT').drop_nulls().unique().str.join(' \n '))
     ihc_text_by_acc = {a: _norm_ws(t) for a, t in acc_text.iter_rows()}
-    S_cohort = S.join(cohort.select('MRN_INT'), on='MRN_INT')
-    reparse += _diagnosis_rows(S_cohort, ihc_text_by_acc)
-    hist = _histology_rows(S_cohort)
+    reparse += _diagnosis_rows(S, ihc_text_by_acc)
+    hist = _histology_rows(S)
 
     if reparse:
         rp = pl.DataFrame(reparse, schema_overrides={'pct': pl.Float64}, infer_schema_length=None)
@@ -410,8 +444,7 @@ def run(pathology_dir=None, parquet_dir=None, out_dir=None, *, write: bool = Tru
             .unique(subset=['ACCESSION', 'DOC_ID', 'PART', 'marker_norm', 'result', 'target', 'RAW_TEXT'],
                     keep='first', maintain_order=True))
 
-    ctx = S.select('ACCESSION', 'PART', 'site', 'organ', 'procedure', 'category', 'histology', 'metastatic',
-                   'grade_gleason', 'grade_grade_group', 'diagnosis_text').unique(subset=['ACCESSION', 'PART'])
+    ctx = S.select('ACCESSION', 'PART', *PART_CONTEXT)
     long = (long.join(ctx, on=['ACCESSION', 'PART'], how='left', nulls_equal=True)
             .join(cohort.select('MRN_INT', 'registry_dx_date', 'path_first_prostate_ca'), on='MRN_INT', how='left')
             .with_columns(pl.coalesce('OUTSIDE_SPECIMEN_DATE', 'SPEC_DATE').str.slice(0, 10).alias('specimen_date'))

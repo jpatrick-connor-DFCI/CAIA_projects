@@ -86,7 +86,8 @@ def test_default_paths_v2(monkeypatch, tmp_path):
     monkeypatch.setenv("COMPASS_IHC_EXTRACTION_ROOT", str(tmp_path / "ihc"))
     monkeypatch.delenv("COMPASS_IHC_EXTRACTION_V2_ROOT", raising=False)
     v1, v2 = ihc_paths.default_paths(), ex2.default_paths_v2()
-    assert (v2.pathology_dir, v2.parquet_dir) == (v1.pathology_dir, v1.parquet_dir)
+    assert (v2.v1_intermediate_dir, v2.v1_results_dir) == (v1.intermediate_dir, v1.results_dir)
+    assert not hasattr(v2, "pathology_dir") and not hasattr(v2, "parquet_dir")
     assert v2.intermediate_dir == tmp_path / "ihc" / "v2" / "intermediate"
     assert v2.results_dir == tmp_path / "ihc" / "v2" / "results"
     monkeypatch.setenv("COMPASS_IHC_EXTRACTION_V2_ROOT", str(tmp_path / "elsewhere"))
@@ -169,19 +170,28 @@ def inputs(tmp_path):
     return path_dir, pq_dir, tmp_path
 
 
-def _run_both(inputs):
+def _run_v1_then_hide_raw(inputs):
+    """v1 steps 1-2 from the raw fixture; then the raw inputs are moved away, so v2 can only see v1's outputs."""
     path_dir, pq_dir, root = inputs
-    ex.run(path_dir, pq_dir, root / "v1i")
+    v1_step1 = ex.run(path_dir, pq_dir, root / "v1i")
     v1, _ = op.run(pq_dir, path_dir, root / "v1i", root / "v1r")
-    s1 = ex2.run(path_dir, pq_dir, root / "v2i")
-    v2, long2, parts = op2.run(pq_dir, path_dir, root / "v2i", root / "v2r")
+    path_dir.rename(root / "raw_hidden_pathology")
+    pq_dir.rename(root / "raw_hidden_parquet")
+    return v1_step1, v1
+
+
+def _run_both(inputs):
+    root = inputs[2]
+    _, v1 = _run_v1_then_hide_raw(inputs)
+    s1 = ex2.run(root / "v1i", root / "v2i")
+    v2, long2, parts = op2.run(root / "v1r", root / "v2i", root / "v2r")
     return v1, s1, v2, long2, parts
 
 
 def test_step1_v2_same_cohort_and_new_evidence(inputs):
-    path_dir, pq_dir, root = inputs
-    v1 = ex.run(path_dir, pq_dir, root / "v1i", write=False)
-    v2 = ex2.run(path_dir, pq_dir, root / "v2i")
+    root = inputs[2]
+    v1, _ = _run_v1_then_hide_raw(inputs)
+    v2 = ex2.run(root / "v1i", root / "v2i")
     assert all((root / "v2i" / f).exists() for f in ex2.V2_INTERMEDIATE_FILES)
     assert v2["cohort"].drop("has_panel_ihc").sort("MRN_INT").equals(v1["cohort"].drop("has_panel_ihc").sort("MRN_INT"))
     long = v2["long"]
@@ -197,6 +207,15 @@ def test_step1_v2_same_cohort_and_new_evidence(inputs):
     # extractor rows win on the same line and marker (no duplicate v2_line rows)
     assert long.filter((pl.col("MRN_INT") == 1) & (pl.col("marker_norm") == "PSA")).height == 1
     assert 9 not in long["MRN_INT"].to_list()
+    # v1's supplement rows are replaced by the v2 re-parse of the same lines
+    assert "supplement" not in long["source"].to_list()
+
+
+def test_v2_requires_v1_outputs(tmp_path):
+    with pytest.raises(FileNotFoundError, match="v1 step-1 outputs"):
+        ex2.run(tmp_path / "nothing", tmp_path / "v2i")
+    with pytest.raises(FileNotFoundError, match="v1 step-2 specimen CSV"):
+        op2.run(tmp_path / "nothing", tmp_path / "v2i", tmp_path / "v2r")
 
 
 def test_step2_v2_population_and_part_rules(inputs):
@@ -233,7 +252,9 @@ def test_ihc_lr_v2_loader_and_comparison(inputs):
     assert o.loc["U3", "ne_marker_pos"] and o.loc["U3", "ne_histology_only"] and o.loc["U3", "ne_pos_ar_neg"]
     assert o.loc["U5", "ar_marker_neg"] and not o.loc["U5", "ne_pos_ar_neg"]
     assert not o.loc["U4", "ihc_any"] and str(o.loc["U4", "specimen_date"]) == "NaT"
-    assert str(o.loc["U5", "specimen_date"].date()) == "2023-03-01"
+    # parts are dated from v1's long rows (the fixture's stain rows carry 2025-02-01), the same date v1 uses
+    v1_dates = il.load_oncopanel_ihc(*op.load(root / "v1r")).set_index("UNIQUE_SAMPLE_ID")["specimen_date"]
+    assert o.loc["U5", "specimen_date"] == v1_dates.loc["U5"] and str(v1_dates.loc["U5"].date()) == "2025-02-01"
     freq = il2.marker_frequency_v2(spec)
     assert {"AR", "PSA", "Synaptophysin", "INSM1"} <= set(freq["marker"])
     assert int(freq.set_index("marker").loc["AR", "specimens_weak_only"]) == 0  # U5 part B strong AR wins when pooled
@@ -261,8 +282,8 @@ def test_notebook_05a_cells_execute(inputs, tmp_path):
     import numpy as np
     import pandas as pd
 
-    _run_both(inputs)
     root = inputs[2]
+    _run_v1_then_hide_raw(inputs)   # 05a's build cell must work from v1's outputs alone
     n = 30
     anchor = pd.Timestamp("2020-01-01")
     data_path = tmp_path / "longitudinal.csv"
@@ -271,8 +292,9 @@ def test_notebook_05a_cells_execute(inputs, tmp_path):
                  ).to_csv(data_path, index=False)
     scores = pd.DataFrame({"person_id": range(1, n + 1), "landmark_days": 0,
                            "risk_score": np.random.default_rng(3).normal(size=n)})
-    spec_pl, long_pl, parts_pl = op2.load(root / "v2r")
-    ns = dict(il=il, il2=il2, op2=op2, pd=pd, json=json, Path=Path, display=lambda *_: None,
+    v2_paths = ex2.V2Paths(v1_intermediate_dir=root / "v1i", v1_results_dir=root / "v1r",
+                           intermediate_dir=root / "v2i", results_dir=root / "v2r")
+    ns = dict(il=il, il2=il2, ex2=ex2, op2=op2, V2_PATHS=v2_paths, REBUILD_V2=False, pd=pd, json=json, Path=Path, display=lambda *_: None,
               DATA_PATH=data_path, SCORES_PATH=data_path,
               SPECIMEN_PATH=root / "v2r" / ihc_paths.ONCOPANEL_SPECIMEN_FILE,
               LONG_PATH=root / "v2r" / ihc_paths.ONCOPANEL_LONG_FILE, PART_PATH=root / "v2r" / op2.PART_FILE,
@@ -280,7 +302,6 @@ def test_notebook_05a_cells_execute(inputs, tmp_path):
               OUT_DIR=tmp_path / "lr", scores=scores, scored_ids=set(range(1, n + 1)),
               anchors=il.load_anchor_dates(data_path), members={"all": None}, LANDMARKS=(0,), COHORTS=("all",),
               MIN_EVENTS=1, N_FOLDS=2, N_BOOTSTRAP=0, SEED=0, ONCOPANEL_ONLY=False, n_scored_total=n,
-              v2_spec_pl=spec_pl, v2_long_pl=long_pl, v2_parts_pl=parts_pl,
               models=pd.DataFrame({"cohort": ["all"]}), coefficients=pd.DataFrame(), counts=pd.DataFrame(),
               predictions=pd.DataFrame({"person_id": [1]}))
     nb = nbformat.read(ROOT / "COMPASS/notebooks/manuscript/05a_LR_for_IHC_v2.ipynb", as_version=4)
@@ -290,11 +311,13 @@ def test_notebook_05a_cells_execute(inputs, tmp_path):
         compile(source, cid, "exec")
     assert "figure_export" not in cells and "c05x" not in cells
     exec(compile(cells["c11"].split("idx = ")[0], "fmt", "exec"), ns)   # fmt helper used by tte_results
-    for cid in ("c03b", "v2_compare", "c05", "c09", "tte_run", "tte_results", "tte_exports"):
+    for cid in ("v2_build", "c03b", "v2_compare", "c05", "c09", "tte_run", "tte_results", "tte_exports"):
         exec(compile(cells[cid], cid, "exec"), ns)
     spec = ns["specimens"].set_index("UNIQUE_SAMPLE_ID")
     assert spec.loc["U3", "ne_pos_ar_neg"] and spec.loc["U3", "ne_histology_only"]
+    assert all((root / "v2r" / f).exists() for f in op2.V2_RESULT_FILES)
     meta = json.loads((ns["OUT_DIR"] / "run_meta.json").read_text())
+    assert meta["raw_inputs"].startswith("none")
     assert meta["ihc_source_version"] == il2.IHC_SOURCE_VERSION and "NEPC_ihc" not in json.dumps(meta)
     tte_meta = json.loads((ns["OUT_DIR"] / "tte_meta.json").read_text())
     assert set(tte_meta["inputs"]) == {"scores", "followup", "specimen", "stains", "parts"}

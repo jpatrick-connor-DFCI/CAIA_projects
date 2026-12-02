@@ -1,7 +1,8 @@
 """Step 2, v2: NE-positive / AR-axis-negative calls for prostate OncoPanel specimens, per report part then any part.
 
-The OncoPanel specimens and their pathology-report matching are v1's: ``oncopanel_ihc.run`` is called (without writing)
-and only its match / base columns are kept, so the population and ``path_matched`` are identical to v1. The calls come
+No raw data is read. The OncoPanel specimens and their pathology-report matching are v1's: only the base / match
+columns of v1's ``results/oncopanel_prostate_specimen_ihc.csv`` are kept (user-approved 2026-12-01), so the population
+and ``path_matched`` are identical to v1. The calls come
 from the v2 long table (``extract_prostate_ihc_v2``) and follow the rules the user approved on 2026-12-01:
 
 * **Unit.** Each part (ACCESSION, PART) of a matched report is called on its own. A specimen is positive if any part is.
@@ -94,17 +95,33 @@ def part_calls(long: pl.DataFrame) -> pl.DataFrame:
               .select(*UNIT, *PART_FLAGS).sort(*UNIT, nulls_last=True)
 
 
-def run(parquet_dir=None, pathology_dir=None, intermediate_dir=None, results_dir=None, *, write: bool = True):
-    """Build the v2 OncoPanel tables; returns ``(specimen, long, parts)`` and writes them to ``results_dir`` (v2)."""
+def read_v1_base(v1_results_dir) -> pl.DataFrame:
+    """Base / match columns of v1's step-2 specimen CSV (one row per OncoPanel prostate specimen)."""
+    path = Path(v1_results_dir) / ihc_paths.ONCOPANEL_SPECIMEN_FILE
+    if not path.exists():
+        raise FileNotFoundError(f"Missing v1 step-2 specimen CSV {path} (needed for the OncoPanel matching).")
+    text = ['SAMPLE_ID', 'UNIQUE_SAMPLE_ID', 'collection_date', 'BLOCK_ACCESSION_NBR', 'path_accession',
+            'PRIMARY_CANCER_DIAGNOSIS', 'ORIGINAL_PATH_DIAGNOSIS', 'path_organs', 'path_histologies']
+    base = pl.read_csv(path, infer_schema_length=None, schema_overrides={c: pl.Utf8 for c in text})
+    missing = [c for c in BASE_COLUMNS if c not in base.columns]
+    if missing:
+        raise ValueError(f"v1 specimen CSV lacks columns {missing}")
+    base = base.select(BASE_COLUMNS).with_columns(pl.col('path_matched').cast(pl.Boolean),
+                                                  pl.col('NE_label_oncopanel').cast(pl.Boolean))
+    if base['UNIQUE_SAMPLE_ID'].is_duplicated().any() or base['UNIQUE_SAMPLE_ID'].is_null().any():
+        raise ValueError("Missing or duplicate UNIQUE_SAMPLE_ID in the v1 specimen CSV.")
+    return base
+
+
+def run(v1_results_dir=None, intermediate_dir=None, results_dir=None, *, write: bool = True):
+    """Build the v2 OncoPanel tables from v1's specimen CSV (matching) and the v2 long table; returns
+    ``(specimen, long, parts)`` and writes them to ``results_dir`` (v2). No raw data is read."""
     d = ex2.default_paths_v2()
-    parquet_dir = Path(parquet_dir or d.parquet_dir)
-    pathology_dir = Path(pathology_dir or d.pathology_dir)
+    v1_results_dir = Path(v1_results_dir or d.v1_results_dir)
     intermediate_dir = Path(intermediate_dir or d.intermediate_dir)
     results_dir = Path(results_dir or d.results_dir)
 
-    # v1 matching on the v2 long table: only the base / match columns are kept (identical population).
-    v1_out, _ = op.run(parquet_dir, pathology_dir, intermediate_dir, results_dir, write=False)
-    base = v1_out.select(BASE_COLUMNS)
+    base = read_v1_base(v1_results_dir)
     pairs = (base.filter('path_matched').select('UNIQUE_SAMPLE_ID', pl.col('path_accession').str.split('; ').alias('ACCESSION'))
              .explode('ACCESSION').filter(pl.col('ACCESSION') != ''))
 
