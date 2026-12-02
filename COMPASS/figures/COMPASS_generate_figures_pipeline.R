@@ -309,15 +309,34 @@ COLOR_NEUTRAL_INK  <- "#52514e"   # secondary ink, for annotations/text only
 DEFAULT_LLM_ANNOTATIONS_PATH <- "/data/gusev/USERS/jpconnor/data/LLM_annotations/LLM_primary_subtype"
 LLM_SUBTYPE_LABELS_FILE <- "primary_subtype_labels.parquet"
 
+# Subtype tiers. primary_label in primary_subtype_labels.parquet is tiered
+# (LLM_clinical_annotations tasks/primary_subtype.py: nepc_t1 > nepc_t2 >
+# nepc_t3 > avpc > [avpc_adjacent] > prad), and so is the chart review.
+# SUBTYPE_TIER_TO_CLASS collapses a tier to the 3-class primary_label used by
+# the metrics and Panels B/C. avpc_adjacent does not meet the strict AVPC
+# criteria, so it counts as conventional (the upstream default writes prad).
+# "conventional" and an untiered "nepc" are older/untiered spellings.
+SUBTYPE_TIER_LEVELS <- c("prad", "avpc", "avpc_adjacent", "nepc_t1", "nepc_t2", "nepc_t3", "nepc")
+SUBTYPE_TIER_LABELS <- c(prad = "Conventional", avpc = "AVPC", avpc_adjacent = "AVPC-adjacent",
+                         nepc_t1 = "NEPC T1", nepc_t2 = "NEPC T2", nepc_t3 = "NEPC T3",
+                         nepc = "NEPC (no tier)")
+SUBTYPE_TIER_TO_CLASS <- c(prad = "conventional", avpc = "avpc", avpc_adjacent = "conventional",
+                           nepc_t1 = "nepc", nepc_t2 = "nepc", nepc_t3 = "nepc", nepc = "nepc")
+# Normalize a label vector to tier names: trim/lowercase, blanks -> NA and
+# conventional -> prad. Values outside SUBTYPE_TIER_LEVELS are returned as-is.
+normalize_subtype_tier <- function(x) {
+  x <- str_to_lower(str_trim(as.character(x)))
+  x[is.na(x) | x %in% c("", "nan", "na", "null", "none")] <- NA_character_
+  x[!is.na(x) & x == "conventional"] <- "prad"
+  x
+}
+
 # Chart-review truth for Figure 2 Panel A, relative to NEPC_PROJ_PATH.
-# final_manual_label is the 12/01/2026 adjudicated review: NEPC tiers
-# (nepc_t1/nepc_t2/nepc_t3), avpc or prad. Panel A is a 3-class comparison with
-# primary_label, so MANUAL_LABEL_MAP collapses the tiers to nepc and prad to
-# conventional.
+# final_manual_label is the 12/01/2026 adjudicated review (nepc_t1/nepc_t2/
+# nepc_t3, avpc or prad).
 MANUAL_ANNOTATIONS_FILE <- file.path("manual_review_files", "final_manual_labels_12_01_2026.csv")
 MANUAL_LABEL_COL <- "final_manual_label"
-MANUAL_LABEL_MAP <- c(nepc_t1 = "nepc", nepc_t2 = "nepc", nepc_t3 = "nepc",
-                      avpc = "avpc", prad = "conventional")
+MANUAL_TIER_LEVELS <- c("prad", "avpc", "nepc_t1", "nepc_t2", "nepc_t3", "nepc")
 MANUAL_LABEL_LEVELS <- c("conventional", "avpc", "nepc")
 
 # Figure 2 uses primary subtypes for landscape/enrichment panels. Longitudinal
@@ -530,10 +549,10 @@ cached_profile_patient_and_labs <- function(path, id_col = "DFCI_MRN") {
   value
 }
 
-# load_manual_annotations: one row per chart-reviewed patient with
-# manual_label in MANUAL_LABEL_LEVELS (raw final_manual_label kept as
-# manual_label_raw). Blank labels become NA so multiclass_metrics excludes them
-# instead of scoring them as conventional; values outside MANUAL_LABEL_MAP abort.
+# load_manual_annotations: one row per chart-reviewed patient with manual_tier
+# (MANUAL_TIER_LEVELS) and its 3-class manual_label (MANUAL_LABEL_LEVELS). Blank
+# labels become NA so multiclass_metrics excludes them instead of scoring them as
+# conventional; any other value aborts. An untiered "nepc" is kept and reported.
 load_manual_annotations <- function(path) {
   manual <- cached_read_csv(path, show_col_types = FALSE)
   missing <- setdiff(c("DFCI_MRN", MANUAL_LABEL_COL), names(manual))
@@ -543,26 +562,24 @@ load_manual_annotations <- function(path) {
   manual <- manual %>%
     transmute(
       DFCI_MRN = suppressWarnings(as.numeric(sub("\\.0$", "", str_trim(as.character(DFCI_MRN))))),
-      manual_label = str_to_lower(str_trim(as.character(.data[[MANUAL_LABEL_COL]]))),
-      manual_label = if_else(
-        is.na(manual_label) |
-          manual_label %in% c("", "nan", "na", "null", "none"),
-        NA_character_,
-        manual_label
-      )
+      manual_tier = str_to_lower(str_trim(as.character(.data[[MANUAL_LABEL_COL]]))),
+      manual_tier = if_else(
+        is.na(manual_tier) | manual_tier %in% c("", "nan", "na", "null", "none"),
+        NA_character_, manual_tier)
     )
-  unknown <- setdiff(unique(na.omit(manual$manual_label)), names(MANUAL_LABEL_MAP))
+  unknown <- setdiff(unique(na.omit(manual$manual_tier)), MANUAL_TIER_LEVELS)
   if (length(unknown) > 0) {
     stop(sprintf("%s has unexpected %s values: %s (expected %s)", path, MANUAL_LABEL_COL,
-                 paste(unknown, collapse = ", "), paste(names(MANUAL_LABEL_MAP), collapse = ", ")))
+                 paste(unknown, collapse = ", "), paste(MANUAL_TIER_LEVELS, collapse = ", ")))
   }
-  manual <- manual %>%
-    mutate(manual_label_raw = manual_label,
-           manual_label = unname(MANUAL_LABEL_MAP[manual_label]))
   if (anyNA(manual$DFCI_MRN) || anyDuplicated(manual$DFCI_MRN)) {
     stop(sprintf("%s must have one row per non-missing DFCI_MRN", path))
   }
-  manual
+  n_untiered <- sum(manual$manual_tier == "nepc", na.rm = TRUE)
+  if (n_untiered > 0)
+    message(sprintf("load_manual_annotations: %s row(s) labelled nepc without a tier; shown as %s",
+                    n_untiered, SUBTYPE_TIER_LABELS[["nepc"]]))
+  manual %>% mutate(manual_label = unname(SUBTYPE_TIER_TO_CLASS[manual_tier]))
 }
 
 load_llm_strata <- function(llm_annotations_path) {
@@ -579,16 +596,13 @@ load_llm_strata <- function(llm_annotations_path) {
   }
   # has_nepc/has_avpc are NA when that pipeline never resolved the patient
   # (review_status failed/not_run), so binary metrics exclude them.
+  # primary_tier keeps the tiered primary_label; primary_label is its 3-class
+  # collapse (SUBTYPE_TIER_TO_CLASS).
   strata <- strata %>%
     transmute(
       DFCI_MRN = suppressWarnings(as.numeric(sub("\\.0$", "", str_trim(as.character(DFCI_MRN))))),
-      primary_label = str_to_lower(str_trim(as.character(primary_label))),
-      primary_label = if_else(
-        is.na(primary_label) |
-          primary_label %in% c("", "nan", "na", "null", "none"),
-        NA_character_,
-        primary_label
-      ),
+      primary_tier = normalize_subtype_tier(primary_label),
+      primary_label = primary_tier,
       has_nepc = if_else(is.na(nepc_status), NA_real_,
                          as.numeric(as.character(nepc_status) == "nepc")),
       has_avpc = as.numeric(as.logical(is_avpc))
@@ -601,14 +615,18 @@ load_llm_strata <- function(llm_annotations_path) {
     ))
     strata <- strata %>% filter(!is.na(primary_label))
   }
-  invalid_primary <- setdiff(unique(na.omit(strata$primary_label)),
-                             LLM_STRATA$primary_label$levels)
+  invalid_primary <- setdiff(unique(na.omit(strata$primary_tier)), SUBTYPE_TIER_LEVELS)
   if (length(invalid_primary) > 0) {
     warning(sprintf(
       "load_llm_strata: unrecognized primary_label value(s) converted to NA: %s",
       paste(invalid_primary, collapse = ", ")
     ))
+    strata$primary_tier[strata$primary_tier %in% invalid_primary] <- NA_character_
   }
+  strata$primary_label <- unname(SUBTYPE_TIER_TO_CLASS[strata$primary_tier])
+  message(sprintf("load_llm_strata: primary_label tiers %s",
+                  paste(sprintf("%s=%s", names(table(strata$primary_tier)), table(strata$primary_tier)),
+                        collapse = ", ")))
   for (col in c("has_nepc", "has_avpc")) {
     invalid_binary <- setdiff(unique(na.omit(strata[[col]])), c(0, 1))
     if (length(invalid_binary) > 0) {
@@ -2019,17 +2037,32 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
         mutate(frac = count / sum(count))
     }
 
-    # Annotated 3x3 confusion matrix from multiclass_metrics: manual truth on the
-    # y axis (Conventional at top), LLM prediction on the x axis.
-    render_confusion_panel <- function(metrics,
+    # Annotated confusion matrix: manual truth on the y axis (first level at the
+    # top), LLM prediction on the x axis. `cm` has truth/pred keys and counts n
+    # (multiclass_metrics()$cm or tier_confusion()$cm); the label vectors give
+    # display names in axis order. `groups` maps each key to its 3-class group,
+    # and lines separate the groups (Conventional | AVPC | NEPC tiers).
+    render_confusion_panel <- function(cm, truth_labels = CLASS_LABELS[CLASS_ORDER],
+                                       pred_labels = truth_labels, groups = NULL,
                                        title = "Panel A1 — confusion matrix") {
-      cm <- metrics$cm %>%
-        mutate(truth = factor(CLASS_LABELS[as.character(truth)], levels = rev(CLASS_LABELS[CLASS_ORDER])),
-               pred  = factor(CLASS_LABELS[as.character(pred)],  levels = CLASS_LABELS[CLASS_ORDER]))
+      cm <- cm %>%
+        mutate(truth = factor(unname(truth_labels[as.character(truth)]), levels = rev(unname(truth_labels))),
+               pred  = factor(unname(pred_labels[as.character(pred)]),  levels = unname(pred_labels)))
       # Tile color is row-normalized (fraction of each manual-annotation class); labels stay counts.
       cm <- cm %>% group_by(truth) %>% mutate(row_fraction = if (sum(n) > 0) n / sum(n) else rep(0, length(n))) %>% ungroup()
-      ggplot(cm, aes(pred, truth, fill = row_fraction)) +
-        geom_tile(color = "white", linewidth = 1) +
+      p <- ggplot(cm, aes(pred, truth, fill = row_fraction)) +
+        geom_tile(color = "white", linewidth = 1)
+      if (!is.null(groups)) {
+        cuts <- function(keys) {
+          g <- groups[keys]
+          which(head(g, -1) != tail(g, -1)) + 0.5
+        }
+        p <- p +
+          geom_vline(xintercept = cuts(names(pred_labels)), color = COLOR_NEUTRAL_INK, linewidth = 0.6) +
+          geom_hline(yintercept = length(truth_labels) + 1 - cuts(names(truth_labels)),
+                     color = COLOR_NEUTRAL_INK, linewidth = 0.6)
+      }
+      p +
         geom_text(aes(label = format(n, big.mark = ","),
                       color = row_fraction > .5), size = 5, fontface = "bold") +
         scale_fill_gradient(low = "#eaf1fb", high = COLOR_PLATINUM_POS, limits = c(0, 1), guide = "none") +
@@ -2037,7 +2070,23 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
         labs(x = "LLM label (prediction)", y = "Manual annotation (truth)", title = title) +
         theme_fig() +
         theme(panel.grid = element_blank(),
-              plot.title = element_text(face = "bold", size = 11))
+              plot.title = element_text(face = "bold", size = 11),
+              axis.text.x = element_text(angle = 30, hjust = 1))
+    }
+
+    # Tier-by-tier counts for patients with both a manual and an LLM label.
+    # The three NEPC tiers, AVPC and conventional are always shown; untiered
+    # manual nepc and LLM avpc_adjacent only when present.
+    tier_confusion <- function(merged) {
+      d <- merged %>% filter(!is.na(manual_tier), !is.na(primary_tier))
+      always <- c("prad", "avpc", "nepc_t1", "nepc_t2", "nepc_t3")
+      truth_keys <- intersect(MANUAL_TIER_LEVELS, union(always, d$manual_tier))
+      pred_keys <- intersect(SUBTYPE_TIER_LEVELS, union(always, d$primary_tier))
+      cm <- d %>% count(truth = manual_tier, pred = primary_tier) %>%
+        tidyr::complete(truth = truth_keys, pred = pred_keys, fill = list(n = 0L))
+      list(cm = cm, N = nrow(d),
+           truth_labels = SUBTYPE_TIER_LABELS[truth_keys],
+           pred_labels = SUBTYPE_TIER_LABELS[pred_keys])
     }
 
     # One-vs-rest Accuracy, Precision, Recall, Specificity, faceted by class.
@@ -2195,6 +2244,24 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       ## Panel A: 3-class validation of primary_label against manual chart review.
       ## Panels B/C below use the same primary_label for the subtype landscape and
       ## aggressive-variant group.
+      # Where the chart-reviewed patients go: outside the day-0 cohort, no
+      # usable LLM label, or evaluated. Logged by manual tier for auditing.
+      reviewed <- manual_annotations %>% filter(!is.na(manual_tier)) %>%
+        left_join(llm_classifier_labels %>% select(DFCI_MRN, primary_tier), by = "DFCI_MRN") %>%
+        mutate(stage = case_when(
+          !as.character(DFCI_MRN) %in% mrns ~ "outside cohort",
+          is.na(primary_tier) ~ "no LLM label",
+          TRUE ~ "evaluated"))
+      attrition <- reviewed %>% count(manual_tier, stage) %>%
+        tidyr::pivot_wider(names_from = stage, values_from = n, values_fill = 0L)
+      cat(sprintf("figure2v3 [%s] manual-label attrition (%s chart-reviewed):\n",
+                  variant, format(nrow(reviewed), big.mark = ",")))
+      print(as.data.frame(attrition), row.names = FALSE)
+      n_stage <- function(x) format(sum(reviewed$stage == x), big.mark = ",")
+      attrition_note <- sprintf("of %s chart-reviewed: %s outside cohort, %s without an LLM label",
+                                format(nrow(reviewed), big.mark = ","),
+                                n_stage("outside cohort"), n_stage("no LLM label"))
+
       merged <- manual_annotations %>% inner_join(labels_all, by = "DFCI_MRN")
       cat(sprintf("figure2v3 [%s] merged_results: %s rows; manual conventional/AVPC/NEPC = %s\n",
                   variant, format(nrow(merged), big.mark = ","),
@@ -2203,19 +2270,23 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
                     collapse = "/")))
       metrics <- multiclass_metrics(merged$manual_label, merged$primary_label, CLASS_ORDER)
       n_manual <- metrics$cm %>% group_by(truth) %>% summarise(n = sum(n), .groups = "drop")
+      tiers <- tier_confusion(merged)
+      stopifnot(tiers$N == metrics$N)
       caption_a <- str_wrap(sprintf(
-        "%s; %s chart-reviewed/labeled patients (manual %s); overall 3-class accuracy %.2f (primary_subtype_labels.parquet).",
-        cohort_note, format(metrics$N, big.mark = ","),
+        "%s; %s chart-reviewed/labeled patients (%s; manual %s); overall 3-class accuracy %.2f (primary_subtype_labels.parquet).",
+        cohort_note, format(metrics$N, big.mark = ","), attrition_note,
         paste(sprintf("%s=%s", CLASS_LABELS[as.character(n_manual$truth)],
                       format(n_manual$n, big.mark = ",")), collapse = ", "),
         metrics$Accuracy), 95)
-      pA1 <- render_confusion_panel(metrics, "Subtype classifier agreement") +
+      pA1 <- render_confusion_panel(tiers$cm, tiers$truth_labels, tiers$pred_labels,
+                                    groups = SUBTYPE_TIER_TO_CLASS,
+                                    title = "Subtype classifier agreement by tier") +
         labs(caption = caption_a) +
         theme(plot.caption = element_text(size = 8, color = COLOR_NEUTRAL_INK))
       pA2 <- render_metric_bar_panel(metrics) +
         labs(title = "Subtype classifier metrics", caption = caption_a) +
         theme(plot.caption = element_text(size = 8, color = COLOR_NEUTRAL_INK))
-      save_fig(pA1, OUT_DIR_V3, stem("confusion_matrix"), 6.2, 5.8)
+      save_fig(pA1, OUT_DIR_V3, stem("confusion_matrix"), 7.2, 6.4)
       save_fig(pA2, OUT_DIR_V3, stem("metric_bar"), 9.0, 5.0)
       if (show) print(pA1)
       if (show) print(pA2)

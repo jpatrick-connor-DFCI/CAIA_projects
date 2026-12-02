@@ -11,7 +11,9 @@ needed <- c("COLOR_PLATINUM_POS", "COLOR_PLATINUM_NEG", "COLOR_NEUTRAL_INK",
             "theme_fig", "prepare_figure_text", "wilson_ci", "CLASS_ORDER", "CLASS_LABELS", "count_labels",
             "compute_enrichment", "render_landscape_panel", "render_enrichment_panel", "render_confusion_panel",
             "render_metric_bar_panel", "binary_metrics", "multiclass_metrics",
-            ".read_cache", "cached_read_csv", "MANUAL_LABEL_COL", "MANUAL_LABEL_MAP", "MANUAL_LABEL_LEVELS", "load_manual_annotations")
+            ".read_cache", "cached_read_csv", "MANUAL_LABEL_COL", "MANUAL_TIER_LEVELS", "MANUAL_LABEL_LEVELS", "load_manual_annotations",
+            "SUBTYPE_TIER_LEVELS", "SUBTYPE_TIER_LABELS", "SUBTYPE_TIER_TO_CLASS", "normalize_subtype_tier",
+            "tier_confusion")
 collect <- function(expr) {
   if (missing(expr) || !is.call(expr)) return(invisible(NULL))
   if (identical(expr[[1]], as.name("<-")) && is.symbol(expr[[2]]) &&
@@ -41,7 +43,7 @@ stopifnot(identical(as.character(pc$class), pipeline$CLASS_ORDER),
           isTRUE(all.equal(pc$Precision[pc$class == "nepc"], 3 / 4)),
           isTRUE(all.equal(pc$Recall[pc$class == "nepc"], 3 / 4)),
           isTRUE(all.equal(pc$Specificity[pc$class == "conventional"], 7 / 9)))
-cm_plot <- pipeline$render_confusion_panel(mm)
+cm_plot <- pipeline$render_confusion_panel(mm$cm)
 cm <- cm_plot$data
 stopifnot(nrow(cm) == 9L, rlang::as_label(cm_plot$mapping$x) == "pred",
           rlang::as_label(cm_plot$mapping$y) == "truth",
@@ -128,22 +130,51 @@ for (subset in list(filter(labels, primary_label == "conventional"), labels[0, ]
 }
 invisible(ggplot_build(pipeline$render_landscape_panel(positive[0, ], 0, 0)))
 
-# Manual truth uses final_manual_label: NEPC tiers collapse to nepc, prad to
-# conventional; blanks are unlabelled, and unknown labels or repeated MRNs abort.
+# Manual truth uses final_manual_label tiers: manual_tier keeps the tier and
+# manual_label collapses it (NEPC tiers -> nepc, prad -> conventional). Blanks
+# are unlabelled; unknown labels (including the old "conventional") or repeated
+# MRNs abort. An untiered "nepc" is accepted.
 manual_csv <- tempfile(fileext = ".csv")
-readr::write_csv(tibble(DFCI_MRN = c("1", "2.0", "3", "4", "5", "6"),
-                        final_manual_label = c(" NEPC_T1", "avpc", NA, "nepc_t2", "nepc_t3", "prad")),
+readr::write_csv(tibble(DFCI_MRN = c("1", "2.0", "3", "4", "5", "6", "7"),
+                        final_manual_label = c(" NEPC_T1", "avpc", NA, "nepc_t2", "nepc_t3", "prad", "nepc")),
                  manual_csv)
-manual <- pipeline$load_manual_annotations(manual_csv)
-stopifnot(identical(manual$DFCI_MRN, c(1, 2, 3, 4, 5, 6)),
-          identical(manual$manual_label, c("nepc", "avpc", NA, "nepc", "nepc", "conventional")),
-          identical(manual$manual_label_raw, c("nepc_t1", "avpc", NA, "nepc_t2", "nepc_t3", "prad")))
+manual <- suppressMessages(pipeline$load_manual_annotations(manual_csv))
+stopifnot(identical(manual$DFCI_MRN, as.numeric(1:7)),
+          identical(manual$manual_tier, c("nepc_t1", "avpc", NA, "nepc_t2", "nepc_t3", "prad", "nepc")),
+          identical(manual$manual_label, c("nepc", "avpc", NA, "nepc", "nepc", "conventional", "nepc")))
 for (bad in list(tibble(DFCI_MRN = 1, final_manual_label = "squamous"),
                  tibble(DFCI_MRN = 1, final_manual_label = "conventional"),
                  tibble(DFCI_MRN = c(1, 1), final_manual_label = "nepc_t1"))) {
   bad_csv <- tempfile(fileext = ".csv"); readr::write_csv(bad, bad_csv)
   stopifnot(inherits(tryCatch(pipeline$load_manual_annotations(bad_csv), error = identity), "error"))
 }
+
+# LLM primary_label is tiered upstream; old 3-class spellings still normalize.
+stopifnot(identical(pipeline$normalize_subtype_tier(c(" NEPC_T2", "conventional", "", NA, "prad")),
+                    c("nepc_t2", "prad", NA, NA, "prad")),
+          identical(unname(pipeline$SUBTYPE_TIER_TO_CLASS[c("prad", "avpc_adjacent", "nepc_t3")]),
+                    c("conventional", "conventional", "nepc")))
+
+# Tier confusion: every NEPC tier is its own row/column, untiered manual nepc
+# appears only when present, and counts match the 3-class collapse.
+merged <- manual %>% filter(!is.na(manual_tier)) %>%
+  mutate(primary_tier = c("nepc_t1", "prad", "nepc_t1", "avpc", "prad", "nepc_t3"),
+         primary_label = unname(pipeline$SUBTYPE_TIER_TO_CLASS[primary_tier]))
+tiers <- pipeline$tier_confusion(merged)
+stopifnot(tiers$N == 6L,
+          identical(names(tiers$truth_labels), c("prad", "avpc", "nepc_t1", "nepc_t2", "nepc_t3", "nepc")),
+          identical(names(tiers$pred_labels), c("prad", "avpc", "nepc_t1", "nepc_t2", "nepc_t3")),
+          nrow(tiers$cm) == 30L, sum(tiers$cm$n) == 6L,
+          tiers$cm$n[tiers$cm$truth == "nepc_t2" & tiers$cm$pred == "nepc_t1"] == 1L,
+          tiers$cm$n[tiers$cm$truth == "nepc_t3" & tiers$cm$pred == "avpc"] == 1L)
+tier_plot <- pipeline$render_confusion_panel(tiers$cm, tiers$truth_labels, tiers$pred_labels,
+                                             groups = pipeline$SUBTYPE_TIER_TO_CLASS)
+built <- ggplot_build(tier_plot)
+stopifnot(identical(levels(tier_plot$data$truth), rev(unname(tiers$truth_labels))),
+          identical(levels(tier_plot$data$pred), unname(tiers$pred_labels)))
+# Separators after Conventional and AVPC on both axes (y axis is reversed).
+vlines <- built$data[[2]]$xintercept; hlines <- built$data[[3]]$yintercept
+stopifnot(identical(vlines, c(1.5, 2.5)), identical(hlines, c(5.5, 4.5)))
 
 # Optional local preview of the actual restored plotting functions.
 review_dir <- Sys.getenv("COMPASS_FIGURE2_REVIEW_DIR", "")

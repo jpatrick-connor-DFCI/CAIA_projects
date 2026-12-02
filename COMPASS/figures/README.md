@@ -127,7 +127,7 @@ output directory to retain the original delivery. Only PDFs are generated;
 PNG/SVG files from older runs are not updated.
 
 Results 1 reads `survival_analysis/prediction_inputs_adt/aggregated_landmark0.csv`,
-`manual_review_files/final_manual_labels_12_01_2026.csv` (`final_manual_label`: nepc_t1/t2/t3 → NEPC, avpc → AVPC, prad → conventional), and
+`manual_review_files/final_manual_labels_12_01_2026.csv` (`final_manual_label`: prad/avpc/nepc_t1/nepc_t2/nepc_t3). The tiered `primary_label` is compared tier by tier in the confusion matrix and collapsed to conventional/AVPC/NEPC for the metrics and Panels B–C, and
 `primary_subtype_labels.parquet` from `COMPASS_LLM_ANNOTATIONS_PATH` (default:
 the existing classifier path in `COMPASS_generate_figures_pipeline.R`). The
 remaining sections can run without local phenotyping inputs. Missing required
