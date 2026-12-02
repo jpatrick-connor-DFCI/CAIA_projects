@@ -283,10 +283,9 @@ def test_preparation_notebook_runs_all_python_cells(tmp_path, monkeypatch):
     assert state["ENDPOINTS"] == ["platinum"]
     assert set(state["manifest"]["cells"]) == {"adt__platinum"}
     assert state["manifest"]["cohort_overview"]
-    assert {row["table"] for row in state["rows"] if row["arm"] == "Figure 3 cohort sensitivity"} == {
-        "incidence"}
     assert Path(config["cache_root"], "preparation_config.json").exists()
-    assert state["rows"] and all(row["rows"] >= 0 for row in state["rows"])
+    # The table-size check cell feeds no figure and is commented out.
+    assert "rows" not in state
 
 
 def test_overview_counts_use_endpoint_inputs(tmp_path):

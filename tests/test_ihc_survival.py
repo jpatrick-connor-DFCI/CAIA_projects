@@ -186,9 +186,6 @@ def test_notebook_survival_cells_execute_and_export(tmp_path):
     nb = nbformat.read(ROOT / "COMPASS/notebooks/manuscript/05_LR_for_IHC.ipynb", as_version=4)
     nbformat.validate(nb)
     ns["display"] = lambda *_: None
-    # fmt is an existing helper defined in the LR results cell.
-    helper = next(c.source for c in nb.cells if c.get("id") == "c11").split("idx = ")[0]
-    exec(compile(helper, "fmt", "exec"), ns)
     for cell in nb.cells:
         if cell.cell_type == "code":
             compile(cell.source, cell.id, "exec")
@@ -197,7 +194,8 @@ def test_notebook_survival_cells_execute_and_export(tmp_path):
     summary = pd.read_csv(ns["OUT_DIR"] / "tte_summary.csv")
     assert set(summary.outcome) == set(il.OUTCOMES)
     assert {"hr_per_sd", "p_wald", "significant", "raw_c"} <= set(summary)
-    assert (ns["OUT_DIR"] / "tte_patient_audit.parquet").exists()
+    # The patient audit feeds no figure and is no longer written.
+    assert not (ns["OUT_DIR"] / "tte_patient_audit.parquet").exists()
     meta = json.loads((ns["OUT_DIR"] / "tte_meta.json").read_text())
     assert "no split or CV" in meta["cox"]
     assert meta["oncopanel_only"] is False and meta["min_events"] == 1
