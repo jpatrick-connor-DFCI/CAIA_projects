@@ -804,3 +804,20 @@ stopifnot(file.exists(file.path(km_out,c("transfer_km_score_decile_nepc_elasticn
 missing_km <- tryCatch(load_federated_transfer_km(tempdir()),warning=identity)
 stopifnot(inherits(missing_km,"warning"))
 cat("Manuscript data fidelity, missing cells, audit notes and isolated styling passed.\n")
+
+# w_avpc_adj variant: separate arm roots, the AVPC + adjacent transfer endpoint, and caption notes.
+local({
+  old <- options(compass.subtype_label_variant = "w_avpc_adj"); on.exit(options(old))
+  stopifnot(identical(figure_arm_root("/F"), file.path("/F", "ADT_figures", "w_avpc_adj")),
+            identical(figure_arm_data_root("/F"), file.path("/F", "ADT_figure_data", "w_avpc_adj")),
+            identical(figure_arm_root("/F", "Desktop"), file.path("/F", "Desktop_figures")),
+            identical(manuscript_transfer_endpoints(),
+                      append(MANUSCRIPT_TRANSFER_AUC_ENDPOINTS, "avpc_or_adjacent", after = match("avpc", MANUSCRIPT_TRANSFER_AUC_ENDPOINTS))),
+            "avpc_or_adjacent" %in% manuscript_transfer_endpoints(km = TRUE),
+            grepl("w_avpc_adj", manuscript_captions()$federated_05_transfer_no_dfci__top_bottom_20_all_endpoints, fixed = TRUE))
+  options(compass.subtype_label_variant = "default")
+  stopifnot(identical(figure_arm_root("/F"), file.path("/F", "ADT_figures")),
+            identical(manuscript_transfer_endpoints(), MANUSCRIPT_TRANSFER_AUC_ENDPOINTS),
+            !grepl("w_avpc_adj", manuscript_captions()$federated_05_transfer_no_dfci__top_bottom_20_all_endpoints, fixed = TRUE))
+})
+cat("w_avpc_adj manuscript variant checks passed.\n")

@@ -19,8 +19,20 @@ figure_slug <- function(x) tolower(gsub("^_|_$", "", gsub("[^A-Za-z0-9]+", "_", 
 # Each arm has two sibling folders under the figure root: <arm>_figures holds
 # only the PDF figures, and <arm>_figure_data holds everything else (tables,
 # legends, captions, manifest and the HTML index) in the same section layout.
-figure_arm_root <- function(fig_root, arm = "ADT") file.path(fig_root, paste0(arm, "_figures"))
-figure_arm_data_root <- function(fig_root, arm = "ADT") file.path(fig_root, paste0(arm, "_figure_data"))
+# The w_avpc_adj subtype-label variant (subtype_variant_subdir() in
+# COMPASS_generate_figures_pipeline.R) nests the ADT arm one level deeper, e.g.
+# ADT_figures/w_avpc_adj and ADT_figure_data/w_avpc_adj.
+figure_variant_subdir <- function(arm) {
+  if (!identical(arm, "ADT") || !exists("subtype_variant_subdir", mode = "function")) return("")
+  subtype_variant_subdir()
+}
+figure_arm_dir <- function(fig_root, arm, suffix) {
+  root <- file.path(fig_root, paste0(arm, suffix))
+  sub <- figure_variant_subdir(arm)
+  if (nzchar(sub)) file.path(root, sub) else root
+}
+figure_arm_root <- function(fig_root, arm = "ADT") figure_arm_dir(fig_root, arm, "_figures")
+figure_arm_data_root <- function(fig_root, arm = "ADT") figure_arm_dir(fig_root, arm, "_figure_data")
 figure_arm_data_path <- function(path) sub("/(ADT|ARPI)_figures/", "/\\1_figure_data/", path)
 
 # Paths outside an arm root (scratch directories) keep the older layout: a
@@ -1338,6 +1350,14 @@ FEDERATED_TRANSFER_DEFAULT_ENDPOINTS <- setdiff(names(FEDERATED_TRANSFER_ENDPOIN
 # endpoints, and KM curves, Cox HRs and 5-year probabilities for the narrower set.
 MANUSCRIPT_TRANSFER_AUC_ENDPOINTS <- c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc")
 MANUSCRIPT_TRANSFER_KM_ENDPOINTS <- c("platinum","nepc_t1_t2_t3","avpc")
+# The w_avpc_adj subtype-label variant adds the AVPC + adjacent endpoint after AVPC
+# to every manuscript transfer panel (AUC, accuracy, Cox HR, KM and probability).
+manuscript_transfer_endpoints <- function(km = FALSE) {
+  endpoints <- if (km) MANUSCRIPT_TRANSFER_KM_ENDPOINTS else MANUSCRIPT_TRANSFER_AUC_ENDPOINTS
+  if (exists("subtype_with_adjacent", mode = "function") && subtype_with_adjacent())
+    endpoints <- append(endpoints, "avpc_or_adjacent", after = match("avpc", endpoints))
+  endpoints
+}
 
 # Select the expected grid for new or historical exports; do not let missing
 # endpoint rows make an incomplete grid look complete.
@@ -2952,7 +2972,24 @@ manuscript_figure2_caption <- function(variant) {
     collapse="\n\n")
 }
 
+# Appended to Figure 2 and transfer captions in the w_avpc_adj subtype-label variant;
+# the fixed caption text above describes the default label set.
+MANUSCRIPT_AVPC_ADJ_NOTE <- paste(
+  "Alternative label set (w_avpc_adj): large language model subtype predictions use primary_label_with_avpc_adjacent,",
+  "so AVPC-adjacent is shown as its own predicted class between conventional and AVPC and is counted as aggressive in the platinum-enrichment contrast;",
+  "chart review has no adjacent class, so its precision and recall are not defined.",
+  "Federated transfer panels add the AVPC + adjacent endpoint (AVPC or AVPC-adjacent) after AVPC.",
+  "Panel letters follow the rendered panel order and may differ from the default lettering above.")
 manuscript_captions <- function() {
+  captions <- manuscript_captions_default()
+  if (exists("subtype_with_adjacent", mode = "function") && subtype_with_adjacent()) {
+    affected <- grepl("^(02_llm|federated_0[56])", names(captions))
+    captions[affected] <- paste(captions[affected], MANUSCRIPT_AVPC_ADJ_NOTE, sep = "\n\n")
+  }
+  captions
+}
+
+manuscript_captions_default <- function() {
   caption <- function(...) paste(c(...),collapse="\n\n")
   cells <- lapply(seq_len(nrow(FEDERATED_CHECKLIST_GRID)),function(i) federated_checklist_cell(
     FEDERATED_CHECKLIST_GRID$landmark_days[i],FEDERATED_CHECKLIST_GRID$horizon_days[i]))
@@ -3916,7 +3953,7 @@ manuscript_build <- function(items,tables,root) {
         transfer,NULL,km,include=character(),key="federated_05_transfer_no_dfci__top_bottom_20_all_endpoints",
         model_families="xgboost_cox",probability=TRUE,extreme_percent=20L,probability_endpoints=TRUE,
         probability_tertile=FALSE,cox_hr=if(is.null(cox_hr) || !nrow(cox_hr)) NULL else cox_hr,
-        endpoints=MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,km_endpoints=MANUSCRIPT_TRANSFER_KM_ENDPOINTS)
+        endpoints=manuscript_transfer_endpoints(),km_endpoints=manuscript_transfer_endpoints(km=TRUE))
     }
     # Supplement: the Cox hazard ratios in every landmark cohort.
     hr_cohorts <- manuscript_federated_transfer_cox_hr_cohorts(cox_hr)
@@ -3931,7 +3968,7 @@ manuscript_build <- function(items,tables,root) {
       # Optional full-cohort accuracy table (absent in older exports: three-panel layout).
       checklist$full <- read(paste0("^",FEDERATED_CHECKLIST_FULL_STEM,"__platinum[.]csv$"))
       result[["federated_06"]] <- manuscript_federated_checklist(checklist,
-        endpoints=MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,km_endpoints=MANUSCRIPT_TRANSFER_KM_ENDPOINTS)
+        endpoints=manuscript_transfer_endpoints(),km_endpoints=manuscript_transfer_endpoints(km=TRUE))
     }
     else message("Skipping federated checklist Supplementary Figure S7: missing checklist tables")
     for(i in seq_len(nrow(FEDERATED_CHECKLIST_GRID))) {
@@ -3942,7 +3979,7 @@ manuscript_build <- function(items,tables,root) {
         grid$full <- read(paste0("^",FEDERATED_CHECKLIST_FULL_STEM,federated_checklist_cell_suffix(f),"__platinum[.]csv$"))
         result[[paste0("federated_06",sub("^_","__",
           federated_checklist_cell_suffix(f)))]] <- manuscript_federated_checklist(grid,federated_checklist_grid_key(f),f,
-          endpoints=MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,km_endpoints=MANUSCRIPT_TRANSFER_KM_ENDPOINTS)
+          endpoints=manuscript_transfer_endpoints(),km_endpoints=manuscript_transfer_endpoints(km=TRUE))
       } else message("Skipping federated checklist transfer landmark ",f$landmark_days,", horizon ",f$horizon_days,
         ": missing tables")
       # Supplementary Figure S7 is the generalized (rounded-threshold) checklist at the 0-day landmark, 5-year horizon.
@@ -3952,7 +3989,7 @@ manuscript_build <- function(items,tables,root) {
       if(all(!vapply(guideline,is.null,logical(1)))) {
         guideline$full <- read(paste0("^",FEDERATED_GUIDELINE_FULL_STEM,federated_checklist_cell_suffix(f),"__platinum[.]csv$"))
         result[["federated_06"]] <- manuscript_federated_checklist(guideline,"federated_06_checklist_no_dfci",f,
-          guideline=TRUE,endpoints=MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,km_endpoints=MANUSCRIPT_TRANSFER_KM_ENDPOINTS)
+          guideline=TRUE,endpoints=manuscript_transfer_endpoints(),km_endpoints=manuscript_transfer_endpoints(km=TRUE))
       } else message("Skipping generalized federated checklist (Supplementary Figure S7): missing tables")
     }
   }
@@ -4507,6 +4544,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     fig_root = config$fig_root, manuscript_only = manuscript_only, selected_exports = selected_exports,
     combined_km_landmark = figure_overview_km_landmark(),
     transfer_display = manuscript_transfer_settings(), typography = FIGURE_TYPOGRAPHY,
+    subtype_label_variant = if (exists("subtype_label_variant", mode = "function")) subtype_label_variant() else "default",
     resolved_font = FIGURE_FONT)
   jobs <- list()
   if (!identical(config$scope, "federated")) {

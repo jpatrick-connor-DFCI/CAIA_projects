@@ -322,6 +322,35 @@ SUBTYPE_TIER_LABELS <- c(prad = "Conventional", avpc = "AVPC", avpc_adjacent = "
                          nepc = "NEPC (no tier)")
 SUBTYPE_TIER_TO_CLASS <- c(prad = "conventional", avpc = "avpc", avpc_adjacent = "conventional",
                            nepc_t1 = "nepc", nepc_t2 = "nepc", nepc_t3 = "nepc", nepc = "nepc")
+
+# Subtype-label variant (option compass.subtype_label_variant, set by figure_run.R
+# from COMPASS_SUBTYPE_LABEL_VARIANT). "default" reads primary_label, where
+# AVPC-adjacent counts as conventional. "w_avpc_adj" reads
+# primary_label_with_avpc_adjacent (LLM_clinical_annotations primary-subtype-v6)
+# and keeps AVPC-adjacent as its own predicted class; its figures go to
+# ADT_figures/w_avpc_adj. Chart review has no adjacent class, so the truth
+# classes are unchanged.
+SUBTYPE_LABEL_VARIANTS <- c(default = "primary_label", w_avpc_adj = "primary_label_with_avpc_adjacent")
+subtype_label_variant <- function() {
+  variant <- getOption("compass.subtype_label_variant", "default")
+  if (!is.character(variant) || length(variant) != 1L || !variant %in% names(SUBTYPE_LABEL_VARIANTS))
+    stop("compass.subtype_label_variant must be one of: ", paste(names(SUBTYPE_LABEL_VARIANTS), collapse = ", "))
+  variant
+}
+subtype_with_adjacent <- function() identical(subtype_label_variant(), "w_avpc_adj")
+subtype_label_column <- function() SUBTYPE_LABEL_VARIANTS[[subtype_label_variant()]]
+# Tier -> class map and class order for LLM predictions under the active variant.
+subtype_tier_to_class <- function() {
+  map <- SUBTYPE_TIER_TO_CLASS
+  if (subtype_with_adjacent()) map[["avpc_adjacent"]] <- "avpc_adjacent"
+  map
+}
+subtype_class_levels <- function()
+  if (subtype_with_adjacent()) c("conventional", "avpc_adjacent", "avpc", "nepc") else c("conventional", "avpc", "nepc")
+# Classes counted as aggressive in the Figure 2 platinum-enrichment contrast.
+subtype_aggressive_classes <- function() setdiff(subtype_class_levels(), "conventional")
+# Export folder under <fig_root>/<arm>_figures for the active variant ("" for default).
+subtype_variant_subdir <- function() if (subtype_with_adjacent()) "w_avpc_adj" else ""
 # Normalize a label vector to tier names: trim/lowercase, blanks -> NA and
 # conventional -> prad. Values outside SUBTYPE_TIER_LEVELS are returned as-is.
 normalize_subtype_tier <- function(x) {
@@ -589,11 +618,15 @@ load_llm_strata <- function(llm_annotations_path) {
     return(NULL)
   }
   strata <- cached_read_parquet(path)
-  required <- c("DFCI_MRN", "primary_label", "nepc_status", "is_avpc")
+  label_col <- subtype_label_column()
+  required <- c("DFCI_MRN", label_col, "nepc_status", "is_avpc")
   missing <- setdiff(required, names(strata))
   if (length(missing) > 0) {
-    stop(sprintf("%s is missing required columns: %s", path, paste(missing, collapse = ", ")))
+    stop(sprintf("%s is missing required columns: %s%s", path, paste(missing, collapse = ", "),
+                 if (label_col %in% missing)
+                   " (rerun LLM_clinical_annotations primary_subtype.ipynb, primary-subtype-v6+)" else ""))
   }
+  strata$primary_label <- strata[[label_col]]
   # has_nepc/has_avpc are NA when that pipeline never resolved the patient
   # (review_status failed/not_run), so binary metrics exclude them.
   # primary_tier keeps the tiered primary_label; primary_label is its 3-class
@@ -623,8 +656,8 @@ load_llm_strata <- function(llm_annotations_path) {
     ))
     strata$primary_tier[strata$primary_tier %in% invalid_primary] <- NA_character_
   }
-  strata$primary_label <- unname(SUBTYPE_TIER_TO_CLASS[strata$primary_tier])
-  message(sprintf("load_llm_strata: primary_label tiers %s",
+  strata$primary_label <- unname(subtype_tier_to_class()[strata$primary_tier])
+  message(sprintf("load_llm_strata: %s tiers %s", label_col,
                   paste(sprintf("%s=%s", names(table(strata$primary_tier)), table(strata$primary_tier)),
                         collapse = ", ")))
   for (col in c("has_nepc", "has_avpc")) {
@@ -637,7 +670,7 @@ load_llm_strata <- function(llm_annotations_path) {
     }
   }
   strata %>%
-    mutate(primary_label = factor(primary_label, levels = LLM_STRATA$primary_label$levels))
+    mutate(primary_label = factor(primary_label, levels = subtype_class_levels()))
 }
 
 figure_trajectory_lookup <- function(values, patient_ids = NULL) {
@@ -1410,6 +1443,9 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
   # artifact directory and endpoint/subset/exclusion leaf to avoid collisions.
   COHORT_ARM_DIR <- toupper(cohort_arm(COHORT))
   FIG_ROOT <- file.path(fig_root, paste0(COHORT_ARM_DIR, "_figures"))
+  # The w_avpc_adj label variant nests the ADT arm (must match figure_arm_root()).
+  if (COHORT_ARM_DIR == "ADT" && nzchar(subtype_variant_subdir()))
+    FIG_ROOT <- file.path(FIG_ROOT, subtype_variant_subdir())
   # Leaf identity for this run: which of the 12 cohort x endpoint cells a file
   # represents. Endpoint leads so a directory listing groups by endpoint first.
   COHORT_LEAF <- paste0(ENDPOINT, "__", cohort_leaf_slug(COHORT))
@@ -2029,8 +2065,13 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
 
     # Panels B/C restored from 3c4efc4 (before their removal in fec33f4).
     # Fixed class order groups the two aggressive classes together for readability.
-    CLASS_ORDER <- c("conventional", "avpc", "nepc")
-    CLASS_LABELS <- c(conventional = "Conventional", avpc = "AVPC", nepc = "NEPC")
+    # The w_avpc_adj variant adds AVPC-adjacent as a predicted class between
+    # conventional and AVPC (subtype_class_levels()).
+    CLASS_ORDER <- subtype_class_levels()
+    CLASS_LABELS <- c(conventional = "Conventional", avpc_adjacent = "AVPC-adjacent",
+                      avpc = "AVPC", nepc = "NEPC")[CLASS_ORDER]
+    TIER_TO_CLASS <- subtype_tier_to_class()
+    N_CLASSES <- length(CLASS_ORDER)
 
     count_labels <- function(df) {
       df %>% count(primary_label, name = "count") %>%
@@ -2080,8 +2121,14 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
     tier_confusion <- function(merged) {
       d <- merged %>% filter(!is.na(manual_tier), !is.na(primary_tier))
       always <- c("prad", "avpc", "nepc_t1", "nepc_t2", "nepc_t3")
+      pred_levels <- SUBTYPE_TIER_LEVELS
+      if (subtype_with_adjacent()) {
+        # Adjacent is a modelled class: always shown, ordered between conventional and AVPC.
+        always <- c(always, "avpc_adjacent")
+        pred_levels <- c("prad", "avpc_adjacent", setdiff(SUBTYPE_TIER_LEVELS, c("prad", "avpc_adjacent")))
+      }
       truth_keys <- intersect(MANUAL_TIER_LEVELS, union(always, d$manual_tier))
-      pred_keys <- intersect(SUBTYPE_TIER_LEVELS, union(always, d$primary_tier))
+      pred_keys <- intersect(pred_levels, union(always, d$primary_tier))
       cm <- d %>% count(truth = manual_tier, pred = primary_tier) %>%
         tidyr::complete(truth = truth_keys, pred = pred_keys, fill = list(n = 0L))
       list(cm = cm, N = nrow(d),
@@ -2092,14 +2139,23 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
     # One-vs-rest Accuracy, Precision, Recall, Specificity, faceted by class.
     render_metric_bar_panel <- function(metrics) {
       metric_levels <- c("Accuracy","Precision","Recall","Specificity")
-      d <- metrics$per_class %>%
+      per_class <- metrics$per_class
+      if (subtype_with_adjacent()) {
+        # Chart review assigns no AVPC-adjacent truth, so precision/recall for a
+        # class without true members are undefined rather than 0.
+        per_class <- per_class %>% mutate(
+          Recall = if_else(TP + FN == 0, NA_real_, Recall),
+          Precision = if_else(TP + FN == 0, NA_real_, Precision))
+      }
+      d <- per_class %>%
         select(class, all_of(metric_levels)) %>%
         tidyr::pivot_longer(-class, names_to = "metric", values_to = "value") %>%
         mutate(metric = factor(metric, levels = metric_levels),
                class  = factor(CLASS_LABELS[as.character(class)], levels = CLASS_LABELS[CLASS_ORDER]))
       ggplot(d, aes(metric, value)) +
-        geom_col(fill = COLOR_PLATINUM_POS, width = 0.6) +
-        geom_text(aes(label = sprintf("%.2f", value)), vjust = -0.4, size = 3.2, color = "#0b0b0b") +
+        geom_col(fill = COLOR_PLATINUM_POS, width = 0.6, na.rm = TRUE) +
+        geom_text(aes(label = if_else(is.na(value), "n/a", sprintf("%.2f", value)),
+                      y = coalesce(value, 0)), vjust = -0.4, size = 3.2, color = "#0b0b0b") +
         facet_wrap(~ class, nrow = 1) +
         coord_cartesian(ylim = c(0, 1.05)) +
         labs(x = NULL, y = "Metric value (one-vs-rest)", title = "Panel A2 — classifier metrics") +
@@ -2152,13 +2208,15 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
 
     render_enrichment_panel <- function(enrichment) {
       panel_title <- "Platinum enrichment among aggressive variants"
+      aggressive_label <- sprintf("Aggressive\n(%s)",
+        paste(CLASS_LABELS[subtype_aggressive_classes()], collapse = " + "))
       if (enrichment$n_aggressive == 0 || enrichment$n_conventional == 0)
         return(ggplot() + annotate("text", x = 0, y = 0,
                                   label = "(both aggressive and conventional patients required)") +
                  theme_void() + labs(title = str_wrap(panel_title, 48)))
       d <- tibble(
-        group = factor(c("Aggressive\n(AVPC + NEPC)", "Conventional"),
-                       levels = c("Aggressive\n(AVPC + NEPC)", "Conventional")),
+        group = factor(c(aggressive_label, "Conventional"),
+                       levels = c(aggressive_label, "Conventional")),
         prop  = c(enrichment$p_agg, enrichment$p_conv),
         lo    = c(enrichment$lo_agg, enrichment$lo_conv),
         hi    = c(enrichment$hi_agg, enrichment$hi_conv),
@@ -2185,8 +2243,8 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
     # 2x2 aggressive/conventional x platinum+/- contrast with Wilson intervals.
     compute_enrichment <- function(labels_all) {
       df <- labels_all %>%
-        filter(primary_label %in% c("conventional", "avpc", "nepc")) %>%
-        mutate(aggressive = primary_label %in% c("avpc", "nepc"))
+        filter(primary_label %in% CLASS_ORDER) %>%
+        mutate(aggressive = primary_label %in% subtype_aggressive_classes())
       n_excluded <- nrow(labels_all) - nrow(df)
       ct <- matrix(
         c(sum(df$aggressive  &  df$is_platinum), sum(df$aggressive  & !df$is_platinum),
@@ -2273,13 +2331,13 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       tiers <- tier_confusion(merged)
       stopifnot(tiers$N == metrics$N)
       caption_a <- str_wrap(sprintf(
-        "%s; %s chart-reviewed/labeled patients (%s; manual %s); overall 3-class accuracy %.2f (primary_subtype_labels.parquet).",
+        "%s; %s chart-reviewed/labeled patients (%s; manual %s); overall %d-class accuracy %.2f (primary_subtype_labels.parquet, %s).",
         cohort_note, format(metrics$N, big.mark = ","), attrition_note,
         paste(sprintf("%s=%s", CLASS_LABELS[as.character(n_manual$truth)],
                       format(n_manual$n, big.mark = ",")), collapse = ", "),
-        metrics$Accuracy), 95)
+        N_CLASSES, metrics$Accuracy, subtype_label_column()), 95)
       pA1 <- render_confusion_panel(tiers$cm, tiers$truth_labels, tiers$pred_labels,
-                                    groups = SUBTYPE_TIER_TO_CLASS,
+                                    groups = TIER_TO_CLASS,
                                     title = "Subtype classifier agreement by tier") +
         labs(caption = caption_a) +
         theme(plot.caption = element_text(size = 8, color = COLOR_NEUTRAL_INK))
@@ -2298,8 +2356,8 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       n_unclassified <- nrow(labels_all) - nrow(labels_classified)
       if (n_unclassified > 0)
         message(sprintf(
-          "figure2v3 [%s] Panel B: dropped %s row(s) without one of the three primary_label classes",
-          variant, format(n_unclassified, big.mark = ",")))
+          "figure2v3 [%s] Panel B: dropped %s row(s) without one of the %d primary_label classes",
+          variant, format(n_unclassified, big.mark = ","), N_CLASSES))
       platinum_positive <- labels_classified %>% filter(is_platinum) %>% count_labels() %>%
         mutate(platinum_status = "positive")
       platinum_negative <- labels_classified %>% filter(!is_platinum) %>% count_labels() %>%
@@ -2309,8 +2367,8 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       caption_b <- sprintf("%s; %s classified%s; platinum+ n=%s, platinum- n=%s.",
                            cohort_note, format(nrow(labels_classified), big.mark = ","),
                            if (n_unclassified > 0)
-                             sprintf(" (%s labeled row(s) outside the three classes excluded)",
-                                     format(n_unclassified, big.mark = ","))
+                             sprintf(" (%s labeled row(s) outside the %d classes excluded)",
+                                     format(n_unclassified, big.mark = ","), N_CLASSES)
                            else "",
                            format(n_pos, big.mark = ","), format(n_neg, big.mark = ","))
       pB <- render_landscape_panel(

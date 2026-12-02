@@ -13,6 +13,16 @@
 # group names) overrides the toggles, e.g. for cluster jobs:
 #
 #   COMPASS_FIGURE_GROUPS=transfer_survival,transfer_checklists Rscript COMPASS/notebooks/figures/run_figure_render.R
+#
+# Subtype-label variant: COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj (or SUBTYPE_LABEL_VARIANT below)
+# writes a separate set to <COMPASS_FIG_ROOT>/ADT_figures/w_avpc_adj (data: ADT_figure_data/w_avpc_adj)
+# in which AVPC-adjacent is a class for every subtype prediction: Fig 2 reads
+# primary_label_with_avpc_adjacent with AVPC-adjacent as its own class, and the Fig 5 / S7
+# transfer panels add the AVPC + adjacent endpoint. It reuses notebook 06's prepared data
+# and keeps its own scene cache, so the default set is untouched:
+#
+#   COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+#   COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj Rscript COMPASS/notebooks/figures/run_figure_render.R
 
 # ---- Figure groups ----------------------------------------------------------
 # Prepare and render only the manuscript figures.
@@ -31,6 +41,12 @@ FIGURES <- c(
   ihc_validation          = TRUE,  # notebook 05: raw-score AUC, Cox HR, time-dependent AUC
   nepc_tier_specificity    = TRUE)  # notebook 04: NEPC tiers excluding higher tiers (supplement)
 
+# "default" (primary_label) or "w_avpc_adj" (primary_label_with_avpc_adjacent + AVPC + adjacent endpoint).
+SUBTYPE_LABEL_VARIANT <- Sys.getenv("COMPASS_SUBTYPE_LABEL_VARIANT", "default")
+# Groups that show subtype predictions; the w_avpc_adj set renders only these by
+# default because the other groups would be identical copies of the default set.
+SUBTYPE_VARIANT_GROUPS <- c("llm", "transfer_survival", "transfer_checklists")
+
 # ---- Configuration ----------------------------------------------------------
 options(readr.num_threads = 1L, readr.read_lazy = FALSE)
 
@@ -38,6 +54,8 @@ if (!exists("script_dir")) script_dir <- file.path(Sys.getenv("CAIA_PROJECT_ROOT
   "/data/gusev/USERS/jpconnor/code/CAIA"), "COMPASS", "figures")
 pipeline_path <- normalizePath(file.path(script_dir, "COMPASS_generate_figures_pipeline.R"), mustWork = TRUE)
 source(pipeline_path)
+options(compass.subtype_label_variant = SUBTYPE_LABEL_VARIANT)
+invisible(subtype_label_variant())  # validates the value
 source(file.path(script_dir, "figure_workflow.R"))
 source(file.path(script_dir, "figure_supplements.R"))
 source(file.path(script_dir, "checklist_supplement.R"))
@@ -98,6 +116,7 @@ if (length(env_groups)) {
   if (length(unknown)) stop("Unknown COMPASS_FIGURE_GROUPS: ", paste(unknown, collapse = ", "))
   FIGURES[] <- names(FIGURES) %in% env_groups
 }
+if (subtype_with_adjacent() && !length(env_groups)) FIGURES[] <- names(FIGURES) %in% SUBTYPE_VARIANT_GROUPS
 groups <- names(FIGURES)[FIGURES]
 if (!length(groups)) stop("Enable at least one figure group in FIGURES.")
 # Groups drawn only from federated exports skip the DFCI patient-level checks.
@@ -122,8 +141,9 @@ figure_config <- list(
   ihc_validation_cohort = Sys.getenv("COMPASS_IHC_FIGURE_COHORT","all"),
   nepc_tier_specificity_path = Sys.getenv("COMPASS_NEPC_TIER_ROOT",
     file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"nepc_tier_specificity")),
-  manuscript_fig_root = Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT",file.path(FIG_ROOT,"ADT_figures")))
+  manuscript_fig_root = Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT",figure_arm_root(FIG_ROOT,"ADT")))
 
+message("Subtype-label variant: ", SUBTYPE_LABEL_VARIANT, " -> ", figure_arm_root(FIG_ROOT, "ADT"))
 message("Figure groups: ", paste(groups, collapse = ", "))
 message("Manuscript-only figures: ", MANUSCRIPT_ONLY)
 figure_run <- run_cached_figure_workflow(

@@ -23,6 +23,29 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
    COMPASS_FIGURE_GROUPS=transfer_survival,transfer_checklists Rscript COMPASS/notebooks/figures/run_figure_render.R
    ```
 
+   **AVPC-adjacent label set.** `COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj` builds a
+   separate figure set under `ADT_figures/w_avpc_adj` (data under
+   `ADT_figure_data/w_avpc_adj`) in which AVPC-adjacent is a class for every
+   subtype prediction. In this set:
+
+   - Figure 2 reads `primary_label_with_avpc_adjacent` (LLM_clinical_annotations
+     primary_subtype.ipynb, primary-subtype-v6+), with AVPC-adjacent as its own
+     class. Manual review has no adjacent class, so its precision and recall show
+     as n/a. Enrichment counts it as aggressive.
+   - The Fig 5 and S7 transfer panels add the AVPC + adjacent endpoint
+     (`avpc_or_adjacent`) after AVPC.
+
+   By default the variant renders only `llm`, `transfer_survival` and
+   `transfer_checklists`, because every other group is identical to the default
+   set. It reuses notebook 06's prepared data and keeps its own scene cache, so
+   the default set is unchanged:
+
+   ```sh
+   export COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj
+   Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+   Rscript COMPASS/notebooks/figures/run_figure_render.R
+   ```
+
    Preparation computes the source panels and tables needed by composites, but
    saves and renders only manuscript scenes. After changing the figure code, rerun
    the preparation stage before rendering so the scene cache is current.

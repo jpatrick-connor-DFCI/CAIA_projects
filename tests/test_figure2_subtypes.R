@@ -13,7 +13,9 @@ needed <- c("COLOR_PLATINUM_POS", "COLOR_PLATINUM_NEG", "COLOR_NEUTRAL_INK",
             "render_metric_bar_panel", "binary_metrics", "multiclass_metrics",
             ".read_cache", "cached_read_csv", "MANUAL_LABEL_COL", "MANUAL_TIER_LEVELS", "MANUAL_LABEL_LEVELS", "load_manual_annotations",
             "SUBTYPE_TIER_LEVELS", "SUBTYPE_TIER_LABELS", "SUBTYPE_TIER_TO_CLASS", "normalize_subtype_tier",
-            "tier_confusion")
+            "tier_confusion", "SUBTYPE_LABEL_VARIANTS", "subtype_label_variant", "subtype_with_adjacent",
+            "subtype_label_column", "subtype_tier_to_class", "subtype_class_levels", "subtype_aggressive_classes",
+            "LLM_SUBTYPE_LABELS_FILE", "load_llm_strata")
 collect <- function(expr) {
   if (missing(expr) || !is.call(expr)) return(invisible(NULL))
   if (identical(expr[[1]], as.name("<-")) && is.symbol(expr[[2]]) &&
@@ -190,4 +192,35 @@ if (nzchar(review_dir)) {
            width = scene$width, height = 8, device = grDevices::cairo_pdf)
   }
 }
+# w_avpc_adj variant: AVPC-adjacent is its own predicted class everywhere.
+old_variant <- options(compass.subtype_label_variant = "w_avpc_adj")
+stopifnot(identical(pipeline$subtype_class_levels(), c("conventional", "avpc_adjacent", "avpc", "nepc")),
+          identical(pipeline$subtype_aggressive_classes(), c("avpc_adjacent", "avpc", "nepc")),
+          identical(pipeline$subtype_label_column(), "primary_label_with_avpc_adjacent"),
+          identical(unname(pipeline$subtype_tier_to_class()[c("prad", "avpc_adjacent", "nepc_t3")]),
+                    c("conventional", "avpc_adjacent", "nepc")))
+adj_tiers <- pipeline$tier_confusion(merged %>% mutate(primary_tier = replace(primary_tier, 2, "avpc_adjacent")))
+stopifnot(identical(names(adj_tiers$pred_labels), c("prad", "avpc_adjacent", "avpc", "nepc_t1", "nepc_t2", "nepc_t3")),
+          !"avpc_adjacent" %in% names(adj_tiers$truth_labels), sum(adj_tiers$cm$n) == 6L)
+adj_mm <- suppressWarnings(pipeline$multiclass_metrics(c("conventional", "avpc", "nepc", "conventional"),
+  c("avpc_adjacent", "avpc", "nepc", "conventional"), pipeline$subtype_class_levels()))
+stopifnot(identical(as.character(adj_mm$per_class$class), pipeline$subtype_class_levels()))
+if (requireNamespace("arrow", quietly = TRUE)) {
+  llm_dir <- tempfile("llm-"); dir.create(llm_dir)
+  arrow::write_parquet(data.frame(DFCI_MRN = c("1", "2", "3"), primary_label = c("prad", "prad", "nepc_t1"),
+    primary_label_with_avpc_adjacent = c("prad", "avpc_adjacent", "nepc_t1"),
+    nepc_status = c("not_nepc", "not_nepc", "nepc"), is_avpc = c(FALSE, FALSE, FALSE)),
+    file.path(llm_dir, pipeline$LLM_SUBTYPE_LABELS_FILE))
+  pipeline$cached_read_parquet <- function(path) arrow::read_parquet(path)
+  strata_adj <- pipeline$load_llm_strata(llm_dir)
+  options(compass.subtype_label_variant = "default")
+  strata_def <- pipeline$load_llm_strata(llm_dir)
+  stopifnot(identical(as.character(strata_adj$primary_label), c("conventional", "avpc_adjacent", "nepc")),
+            identical(levels(strata_adj$primary_label), c("conventional", "avpc_adjacent", "avpc", "nepc")),
+            identical(as.character(strata_def$primary_label), c("conventional", "conventional", "nepc")))
+}
+options(compass.subtype_label_variant = "bogus")
+stopifnot(inherits(tryCatch(pipeline$subtype_label_variant(), error = identity), "error"))
+options(old_variant)
+
 cat("Figure 2 subtype/enrichment checks passed.\n")
