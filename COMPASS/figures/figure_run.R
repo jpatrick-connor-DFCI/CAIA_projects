@@ -14,18 +14,22 @@
 #
 #   COMPASS_FIGURE_GROUPS=transfer_survival,transfer_checklists Rscript COMPASS/notebooks/figures/run_figure_render.R
 #
-# Subtype-label sets: by default one call builds both (SUBTYPE_LABEL_VARIANT = "both"):
+# Subtype-label sets: AVPC-adjacent figures are disabled by default for now:
 #   default     original primary_label set, all enabled groups -> <COMPASS_FIG_ROOT>/ADT_figures
 #   w_avpc_adj  AVPC-adjacent is a class for every subtype prediction (Fig 2 reads
 #               primary_label_with_avpc_adjacent; Fig 5 / S7 transfer panels add the
 #               AVPC + adjacent endpoint), only the enabled SUBTYPE_VARIANT_GROUPS
 #               -> <COMPASS_FIG_ROOT>/ADT_figures/w_avpc_adj (data: ADT_figure_data/w_avpc_adj)
-# Both reuse notebook 06's prepared data and keep separate scene caches. To build one set:
+# Both reuse notebook 06's prepared data and keep separate scene caches. Explicit overrides:
 #
 #   COMPASS_SUBTYPE_LABEL_VARIANT=default Rscript COMPASS/notebooks/figures/run_figure_render.R
 #   COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj Rscript COMPASS/notebooks/figures/run_figure_render.R
 
 # ---- Figure groups ----------------------------------------------------------
+# Mean AUC(t): "values" prints the metric above bars/points; "ci" shows 95% CIs.
+# Applies to both preparation and rendering; rerun preparation after switching.
+MEAN_AUC_DISPLAY <- Sys.getenv("COMPASS_MEAN_AUC_DISPLAY", "values")
+Sys.setenv(COMPASS_MEAN_AUC_DISPLAY=MEAN_AUC_DISPLAY)
 # Prepare and render only the manuscript figures.
 MANUSCRIPT_ONLY <- TRUE
 # Groups select manuscript figures under <COMPASS_FIG_ROOT>/ADT_figures/main or supplement;
@@ -42,10 +46,10 @@ FIGURES <- c(
   ihc_validation          = TRUE,  # notebook 05: raw-score AUC, Cox HR, time-dependent AUC
   nepc_tier_specificity    = TRUE)  # notebook 04: NEPC tiers excluding higher tiers (supplement)
 
-# "both" (default), "default" (original primary_label set in ADT_figures) or "w_avpc_adj"
+# "default" (original primary_label set in ADT_figures), "both" or "w_avpc_adj"
 # (primary_label_with_avpc_adjacent + AVPC + adjacent endpoint). Override with
 # COMPASS_SUBTYPE_LABEL_VARIANT.
-SUBTYPE_LABEL_VARIANT <- Sys.getenv("COMPASS_SUBTYPE_LABEL_VARIANT", "both")
+SUBTYPE_LABEL_VARIANT <- Sys.getenv("COMPASS_SUBTYPE_LABEL_VARIANT", "default")
 # Groups that show subtype predictions; the w_avpc_adj set renders only these
 # because the other groups would be identical copies of the default set.
 SUBTYPE_VARIANT_GROUPS <- c("llm", "transfer_survival", "transfer_checklists")
@@ -57,6 +61,7 @@ if (!exists("script_dir")) script_dir <- file.path(Sys.getenv("CAIA_PROJECT_ROOT
   "/data/gusev/USERS/jpconnor/code/CAIA"), "COMPASS", "figures")
 pipeline_path <- normalizePath(file.path(script_dir, "COMPASS_generate_figures_pipeline.R"), mustWork = TRUE)
 source(pipeline_path)
+invisible(figure_mean_auc_display())
 SUBTYPE_LABEL_VARIANTS_RUN <- if (identical(SUBTYPE_LABEL_VARIANT, "both")) names(SUBTYPE_LABEL_VARIANTS) else SUBTYPE_LABEL_VARIANT
 for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {  # validates each value
   options(compass.subtype_label_variant = variant); invisible(subtype_label_variant())

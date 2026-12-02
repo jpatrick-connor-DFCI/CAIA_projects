@@ -101,6 +101,7 @@ IHC_FIGURE_SIZE <- c(width=11,height=12)
 ihc_discrimination_panel <- function(d,outcome,tag) {
   d <- d[d$outcome==outcome,,drop=FALSE]
   points <- d[d$plottable,,drop=FALSE]
+  points$value <- points$mean_auc; points$lo <- points$mean_auc_lo; points$hi <- points$mean_auc_hi
   # A connector requires both estimates at both landmarks. It is not a
   # patient trajectory or a test of the difference between landmarks.
   connector <- if(nrow(points)==2L) points else points[FALSE,,drop=FALSE]
@@ -110,15 +111,14 @@ ihc_discrimination_panel <- function(d,outcome,tag) {
     ggplot2::geom_path(data=connector,ggplot2::aes(group=1),color="grey65",linewidth=.55) +
     ggplot2::geom_errorbar(ggplot2::aes(xmin=auc_raw_score_lo,xmax=auc_raw_score_hi),
       orientation="y",width=.025,linewidth=.6,na.rm=TRUE) +
-    ggplot2::geom_errorbar(ggplot2::aes(ymin=mean_auc_lo,ymax=mean_auc_hi),
-      width=.025,linewidth=.6,na.rm=TRUE) +
+    figure_mean_auc_layer(width=.025) +
     ggplot2::geom_point(size=3,na.rm=TRUE) +
     ggplot2::scale_color_manual(values=IHC_LANDMARK_COLORS,limits=names(IHC_LANDMARK_COLORS),drop=FALSE) +
     ggplot2::scale_shape_manual(values=IHC_LANDMARK_SHAPES,limits=names(IHC_LANDMARK_SHAPES),drop=FALSE) +
     ggplot2::scale_x_continuous(transform=auc_break_transform(),limits=c(0,1),
       breaks=seq(0,1,.25),labels=scales::label_number(accuracy=.01),expand=ggplot2::expansion(0)) +
     ggplot2::scale_y_continuous(transform=auc_break_transform(),limits=c(0,1),
-      breaks=seq(0,1,.25),labels=scales::label_number(accuracy=.01),expand=ggplot2::expansion(0)) +
+      breaks=seq(0,1,.25),labels=scales::label_number(accuracy=.01),expand=ggplot2::expansion(c(0,.06))) +
     ggplot2::coord_fixed() +
     ggplot2::labs(title=paste(tag,IHC_FIGURE_OUTCOMES[[outcome]]),
       x="Binary risk-score AUC",y="Survival mean AUC(t)") +
@@ -127,27 +127,10 @@ ihc_discrimination_panel <- function(d,outcome,tag) {
   list(plot=p,data=d,connector=connector)
 }
 
-ihc_outcome_summary <- function(d) {
-  lines <- vapply(seq_len(nrow(d)),function(i) {
-    hr <- if(!is.finite(d$hr_per_sd[i])) "HR not estimable" else
-      if(all(is.finite(c(d$hr_lo[i],d$hr_hi[i])))) sprintf("HR/SD %.2f (%.2f–%.2f)",d$hr_per_sd[i],d$hr_lo[i],d$hr_hi[i]) else
-        sprintf("HR/SD %.2f (CI unavailable)",d$hr_per_sd[i])
-    p <- if(is.finite(d$p_wald[i])) paste0("P = ",format.pval(d$p_wald[i],digits=2,eps=1e-4)) else "P unavailable"
-    counts <- sprintf("%s: binary %s/%s; survival %s/%s",d$landmark[i],
-      format(d$binary_events[i],trim=TRUE,big.mark=","),format(d$binary_n[i],trim=TRUE,big.mark=","),
-      format(d$survival_events[i],trim=TRUE,big.mark=","),format(d$survival_n[i],trim=TRUE,big.mark=","))
-    paste0(counts,"\n",hr,"; ",p,if(nzchar(d$note[i])) paste0("\n",d$note[i]) else "")
-  },character(1))
-  grid::grobTree(grid::textGrob(lines,x=.05,y=c(.96,.46),hjust=0,vjust=1,
-    gp=figure_text_gpar("body",col="#404040")))
-}
-
 ihc_map_legend <- function() grid::grobTree(
-  grid::pointsGrob(x=c(.32,.52),y=c(.72,.72),pch=IHC_LANDMARK_SHAPES,
+  grid::pointsGrob(x=c(.32,.52),y=c(.5,.5),pch=IHC_LANDMARK_SHAPES,
     size=grid::unit(3,"mm"),gp=grid::gpar(col=IHC_LANDMARK_COLORS)),
-  grid::textGrob(c("Day 0","Day 180"),x=c(.34,.54),y=.72,hjust=0,gp=figure_text_gpar()),
-  grid::textGrob("Crossbars: marginal 95% CIs  |  Below each map: events/patients; Cox HR/SD (95% CI), Wald P",
-    x=.5,y=.28,gp=figure_text_gpar("legend")))
+  grid::textGrob(c("Day 0","Day 180"),x=c(.34,.54),y=.5,hjust=0,gp=figure_text_gpar()))
 
 ihc_figure_scene <- function(tables) {
   d <- ihc_discrimination_data(tables)
@@ -159,8 +142,7 @@ ihc_figure_scene <- function(tables) {
   widths <- do.call(grid::unit.pmax,lapply(grobs,function(g) g$widths))
   cards <- lapply(seq_along(panels),function(i) {
     grobs[[i]]$heights <- heights; grobs[[i]]$widths <- widths
-    gridExtra::arrangeGrob(grobs[[i]],ihc_outcome_summary(panels[[i]]$data),
-      ncol=1,heights=grid::unit.c(grid::unit(1,"null"),grid::unit(1.25,"in")))
+    grobs[[i]]
   })
   gridExtra::arrangeGrob(
     gridExtra::arrangeGrob(grobs=cards,ncol=2),ihc_map_legend(),ncol=1,
@@ -209,7 +191,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
       stop("Rerun 05_LR_for_IHC.ipynb with the strict NE+/AR- outcome")
     signature <- list(inputs=manifest$files,cohort=cohort,
       code=unname(tools::md5sum(file.path(script_dir,c("ihc_validation.R","figure_typography.R")))),
-      typography=FIGURE_TYPOGRAPHY,font=FIGURE_FONT)
+      typography=FIGURE_TYPOGRAPHY,font=FIGURE_FONT,mean_auc_display=figure_mean_auc_display())
     old <- if(file.exists(snapshot)) readRDS(snapshot) else NULL
     if(prepare_overwrite || is.null(old) || !identical(old$signature,signature)) {
       names <- IHC_FIGURE_TABLES
@@ -225,6 +207,8 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
   }
   if(!file.exists(snapshot)) stop("No prepared IHC figure; run final_figure_data_prep.R first")
   prepared <- readRDS(snapshot)
+  if(!identical(prepared$signature$mean_auc_display,figure_mean_auc_display()))
+    stop("Mean AUC(t) display changed; rerun final_figure_data_prep.R with COMPASS_MEAN_AUC_DISPLAY=",figure_mean_auc_display())
   if(is.null(prepared$tables$tte_mean_auc)) stop("Stale IHC figure snapshot; rerun final_figure_data_prep.R")
   if(stage!="prepare") {
     dir.create(output_root,recursive=TRUE,showWarnings=FALSE)
@@ -263,14 +247,17 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
       writeLines(c("Figure 6. Transferred risk score and subsequent IHC findings",paste0("Population: ",prepared$lr_meta$population,"; cohort: ",prepared$signature$cohort,"."),
         "Outcomes (on a later OncoPanel-sequenced prostate specimen): (a) any IHC workup; (b) NE marker-positive IHC; (c) AR marker-negative IHC; (d) strict NE-positive, AR-negative IHC (NEPC_ihc phenotype). Landmarks: ADT initiation (day 0) and ADT +180 days.",
         "Panels a-d show one discrimination map per IHC outcome, in the order listed above. The horizontal coordinate is binary AUC of the untransformed frozen risk score (no model fitting). The vertical coordinate is survival mean AUC(t). Day 0 uses gold circles and day 180 blue triangles; all maps use the same scales and equal aspect ratio. Both axes retain zero, compress 0-0.25 using the manuscript AUC-axis transform, and are linear from 0.25 to 1. Double slashes mark the compressed segments; estimates and CI endpoints below 0.25 remain visible. Dashed reference lines mark 0.5.",
-        "Horizontal and vertical crossbars are separate marginal patient-bootstrap 95% CIs, not joint confidence regions. A thin line connects the two landmark analyses only when both coordinates are estimable; it is not a patient trajectory, a paired comparison or a test of landmark differences.",
+        paste0("Horizontal crossbars show binary AUC marginal patient-bootstrap 95% CIs. ",
+          if(figure_mean_auc_ci()) "Vertical crossbars show mean AUC(t) marginal patient-bootstrap 95% CIs; the crossbars are not joint confidence regions. " else
+            "Mean AUC(t) values are printed above points instead of vertical crossbars. ",
+          "A thin line connects the two landmark analyses only when both coordinates are estimable; it is not a patient trajectory, a paired comparison or a test of landmark differences."),
         "Binary outcomes are ever documented after the landmark through ADT +3650 days, not fixed-horizon outcomes. No observed IHC event does not establish a negative assay.",
-        "Below each map: score-only Cox models fit to the full eligible population, without train/validation splitting, at days 0 and 180. HR per population SD; model-based 95% CI and two-sided Wald P (nominal, unadjusted for multiplicity). Both binary and survival events/patients are printed separately; Cox HRs use the survival population.",
+        "Accompanying aggregate tables contain score-only Cox models fit to the full eligible population, without train/validation splitting, at days 0 and 180. HR per population SD; model-based 95% CI and two-sided Wald P (nominal, unadjusted for multiplicity). Both binary and survival events/patients are provided separately; Cox HRs use the survival population.",
         "Vertical coordinate: raw-score survival-weighted IPCW mean AUC(t) on the manuscript week grid (event-time quartiles, at most 25 points; the estimator used in Figure 5), with censoring estimated in that population. Patient-bootstrap 95% CIs. Not the arithmetic mean of fixed-horizon AUCs.",
         "Survival follow-up ends at last contact, death or ADT +3650 days, whichever is earliest. Death is censored; these are cause-specific associations, not cumulative incidence estimates.",
         "Prior any-IHC is allowed. Prior NE marker-positive specimens exclude patients from both displayed NE outcomes. AR marker-negative excludes prior AR marker-negative specimens and NE+/AR- IHC before AR marker-negative IHC.",
         "Undated qualifying events exclude patients from survival analyses. Binary and survival denominators can differ by outcome. IHC findings are not synonymous with a clinical NEPC diagnosis.",
-        "All estimates, including nonsignificant results, are retained. Missing estimates/CIs are labeled beneath the map; a point requires both AUC coordinates and missing values are never plotted as zero. Diagnostics and integration windows accompany the figure."),file.path(data_out,"caption.txt"))
+        "All estimates, including nonsignificant results, are retained in the accompanying tables. A point requires both AUC coordinates and missing values are never plotted as zero. Missing estimates/CIs, diagnostics and integration windows are recorded in the accompanying tables."),file.path(data_out,"caption.txt"))
       jsonlite::write_json(list(schema_version=2,source_checksums=prepared$signature$inputs,
         cohort=prepared$signature$cohort,landmarks=IHC_FIGURE_LANDMARKS),
         file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)

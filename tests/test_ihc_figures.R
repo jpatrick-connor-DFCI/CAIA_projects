@@ -151,19 +151,22 @@ local({
   # Both marks must survive grob styling, including intervals below 0.25.
   low <- d
   low[low$outcome=="ar_marker_neg",c("auc_raw_score_lo","mean_auc_lo")] <- .1
+  display <- figure_mean_auc_display()
+  Sys.setenv(COMPASS_MEAN_AUC_DISPLAY="ci")
   low_panel <- ihc_discrimination_panel(low,"ar_marker_neg","c")
+  Sys.setenv(COMPASS_MEAN_AUC_DISPLAY=display)
   g <- figure_plot_grob(low_panel$plot)
   stopifnot(all(c("auc-axis-break","auc-axis-break-x") %in% g$layout$name))
   built <- ggplot2::ggplot_build(low_panel$plot)
   stopifnot(all(abs(built$data[[4]]$xmin-auc_break_transform()$transform(.1))<1e-10),
     all(abs(built$data[[5]]$ymin-auc_break_transform()$transform(.1))<1e-10))
-  # Missing CIs keep valid point coordinates, while labeling the missing interval.
+  # Missing CIs keep valid point coordinates and a diagnostic for the missing interval.
   no_ci <- prepared$tables
   no_ci$lr_models[2,c("auc_raw_score_lo","auc_raw_score_hi")] <- NA
   d_no_ci <- ihc_discrimination_data(no_ci)
   stopifnot(sum(grepl("Binary AUC CI unavailable",d_no_ci$note))==1L,
     sum(d_no_ci$plottable)==sum(d$plottable))
-  # All unavailable outcomes must still render their axes and count summaries.
+  # All unavailable outcomes must still render their axes.
   unavailable <- prepared$tables
   unavailable$lr_models[,c("auc_raw_score","auc_raw_score_lo","auc_raw_score_hi")] <- NA
   stopifnot(inherits(ihc_figure_scene(unavailable),"gtable"))

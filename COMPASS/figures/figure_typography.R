@@ -50,6 +50,31 @@ figure_font_theme <- function() ggplot2::theme(
   plot.caption=ggplot2::element_text(size=FIGURE_FONT_SIZES[["caption"]],face="plain"),
   plot.tag=ggplot2::element_text(size=FIGURE_FONT_SIZES[["tag"]],face="bold"))
 
+# Shared display policy for mean AUC(t), including standalone figure writers.
+figure_mean_auc_display <- function() {
+  mode <- tolower(Sys.getenv("COMPASS_MEAN_AUC_DISPLAY", "values"))
+  if(!mode %in% c("values","ci")) stop("COMPASS_MEAN_AUC_DISPLAY must be values or ci")
+  mode
+}
+figure_mean_auc_ci <- function() identical(figure_mean_auc_display(),"ci")
+figure_mean_auc_note <- function() if(figure_mean_auc_ci())
+  "Mean AUC(t) error bars show 95% CIs where available; missing CIs are marked unavailable." else
+  "Mean AUC(t) values are printed above the bars or points to three decimal places; CIs remain in the source tables where available."
+
+# Callers supply value/lo/hi and preserve their existing grouping/dodge.
+figure_mean_auc_layer <- function(position=ggplot2::position_identity(), horizontal=FALSE, width=.22) {
+  text <- ggplot2::geom_text(
+    ggplot2::aes(label=ifelse(is.finite(value),sprintf("%.3f",value),"")),
+    position=position,vjust=-.7,size=2.5,show.legend=FALSE,na.rm=TRUE)
+  if(!figure_mean_auc_ci()) return(text)
+  interval <- if(horizontal) ggplot2::geom_errorbar(
+    ggplot2::aes(xmin=lo,xmax=hi),orientation="y",position=position,width=width,linewidth=.5,na.rm=TRUE) else
+    ggplot2::geom_errorbar(ggplot2::aes(ymin=lo,ymax=hi),position=position,width=width,linewidth=.5,na.rm=TRUE)
+  list(interval,ggplot2::geom_text(
+    ggplot2::aes(label=ifelse(is.finite(value) & (!is.finite(lo) | !is.finite(hi)),"CI unavailable","")),
+    position=position,vjust=-.7,size=2.5,show.legend=FALSE,na.rm=TRUE))
+}
+
 # Aligned horizontal estimates for aggregate validation figures. The numeric
 # column is a separate panel so labels never distort the statistical axis.
 figure_validation_panel <- function(d, outcomes, estimate, lo, hi, title,
@@ -59,8 +84,10 @@ figure_validation_panel <- function(d, outcomes, estimate, lo, hi, title,
   d$y <- (length(outcomes)-match(d$outcome,names(outcomes)))*3 +
     ifelse(d$landmark_days==0,2,1)
   d$value <- d[[estimate]]; d$lo <- d[[lo]]; d$hi <- d[[hi]]
+  mean_auc <- identical(estimate,"mean_auc")
+  show_ci <- !mean_auc || figure_mean_auc_ci()
   d$label <- vapply(seq_len(nrow(d)),function(i) {
-    value <- if(!is.finite(d$value[i])) "Not estimable" else
+    value <- if(!is.finite(d$value[i])) "Not estimable" else if(!show_ci) sprintf("%.3f",d$value[i]) else
       if(all(is.finite(c(d$lo[i],d$hi[i]))))
         sprintf("%.2f (%.2f–%.2f)",d$value[i],d$lo[i],d$hi[i]) else
         sprintf("%.2f (CI unavailable)",d$value[i])
@@ -81,18 +108,20 @@ figure_validation_panel <- function(d, outcomes, estimate, lo, hi, title,
   plot <- ggplot2::ggplot(d,ggplot2::aes(value,y,color=landmark,shape=landmark)) +
     ggplot2::geom_hline(yintercept=seq(.5,length(outcomes)*3,by=3),color="grey92",linewidth=.35) +
     ggplot2::geom_vline(xintercept=if(log_scale) 1 else .5,linetype="dashed",color="grey65") +
-    ggplot2::geom_errorbar(ggplot2::aes(xmin=lo,xmax=hi),orientation="y",width=.16,linewidth=.6,na.rm=TRUE) +
+    (if(mean_auc) figure_mean_auc_layer(horizontal=TRUE,width=.16) else
+      ggplot2::geom_errorbar(ggplot2::aes(xmin=lo,xmax=hi),orientation="y",width=.16,linewidth=.6,na.rm=TRUE)) +
     ggplot2::geom_point(size=2.5,na.rm=TRUE) +
     ggplot2::scale_color_manual(values=c(`Day 0`="#B58900",`Day 180`="#0072B2")) +
     ggplot2::scale_shape_manual(values=c(`Day 0`=16,`Day 180`=17)) + yscale() +
     ggplot2::labs(title=title,x=axis_title,y=NULL) + theme
   plot <- plot + if(log_scale) ggplot2::scale_x_log10(
     limits=range(c(.8,1.25,d$value,d$lo,d$hi),finite=TRUE)*c(.85,1.15)) else
-    ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25),expand=ggplot2::expansion(c(.02,.02)))
+    ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25),
+      expand=ggplot2::expansion(if(mean_auc) c(.08,.08) else c(.02,.02)))
   labels <- ggplot2::ggplot(d,ggplot2::aes(x=0,y=y,label=label)) +
     ggplot2::geom_text(hjust=0,size=10/ggplot2::.pt,lineheight=1.05,family=FIGURE_FONT) +
     yscale() + ggplot2::scale_x_continuous(limits=c(0,1),expand=ggplot2::expansion(0)) +
-    ggplot2::labs(title="Estimate (95% CI)",subtitle=if(is.null(p_column)) "Events/patients" else "Wald P · Events/patients",x=axis_title,y=NULL) + theme +
+    ggplot2::labs(title=if(show_ci) "Estimate (95% CI)" else "Estimate",subtitle=if(is.null(p_column)) "Events/patients" else "Wald P · Events/patients",x=axis_title,y=NULL) + theme +
     ggplot2::theme(axis.text=ggplot2::element_blank(),axis.ticks=ggplot2::element_blank(),
       axis.line=ggplot2::element_blank(),axis.title.x=ggplot2::element_text(color="white"),
       plot.title=ggplot2::element_text(size=10))
@@ -105,7 +134,8 @@ figure_validation_scene <- function(panels,title,widths) {
   for(i in seq_along(grobs)) grobs[[i]]$heights <- heights
   gridExtra::arrangeGrob(grobs=grobs,nrow=1,widths=widths,
     top=grid::textGrob(title,gp=figure_text_gpar("title")),
-    bottom=grid::textGrob("●  Day 0       ▲  Day 180     |     Landmarks after ADT initiation; bars show 95% CIs",
+    bottom=grid::textGrob(paste0("●  Day 0       ▲  Day 180     |     Landmarks after ADT initiation; ",
+      if(figure_mean_auc_ci()) "bars show 95% CIs" else "HR bars show 95% CIs; mean AUC(t) values label points"),
       gp=figure_text_gpar("legend")))
 }
 

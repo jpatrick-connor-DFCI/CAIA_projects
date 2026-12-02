@@ -317,7 +317,7 @@ LLM_SUBTYPE_LABELS_FILE <- "primary_subtype_labels.parquet"
 # criteria, so it counts as conventional (the upstream default writes prad).
 # "conventional" and an untiered "nepc" are older/untiered spellings.
 SUBTYPE_TIER_LEVELS <- c("prad", "avpc", "avpc_adjacent", "nepc_t1", "nepc_t2", "nepc_t3", "nepc")
-SUBTYPE_TIER_LABELS <- c(prad = "Conventional", avpc = "AVPC", avpc_adjacent = "AVPC-adjacent",
+SUBTYPE_TIER_LABELS <- c(prad = "PRAD", avpc = "AVPC", avpc_adjacent = "AVPC-adjacent",
                          nepc_t1 = "NEPC T1", nepc_t2 = "NEPC T2", nepc_t3 = "NEPC T3",
                          nepc = "NEPC (no tier)")
 SUBTYPE_TIER_TO_CLASS <- c(prad = "conventional", avpc = "avpc", avpc_adjacent = "conventional",
@@ -849,6 +849,13 @@ plot_model_discrimination <- function(data, metric, ylabel, colors,
       landmark = factor(sprintf("%s%d days", ifelse(landmark > 0, "+", ""), landmark),
         levels = sprintf("%s%d days", ifelse(landmarks > 0,"+",""), landmarks)),
       value = .data[[metric]])
+  # Optional exported CIs; never infer uncertainty from the point estimate.
+  ci_column <- function(suffix) {
+    candidates <- c(paste0(metric,"_",suffix), if(metric=="auc") paste0("test_mean_auc_t_",suffix))
+    column <- intersect(candidates,names(data))
+    if(length(column)) data[[column[1L]]] else rep(NA_real_,nrow(data))
+  }
+  d$lo <- ci_column("lo"); d$hi <- ci_column("hi")
   finite_max <- suppressWarnings(max(d$value, na.rm = TRUE))
   ymax <- min(1.0, (if (is.finite(finite_max)) finite_max else 0.7) * 1.12)
   base <- ggplot(d, aes(landmark, value, group = name))
@@ -864,8 +871,9 @@ plot_model_discrimination <- function(data, metric, ylabel, colors,
       position = position_dodge(width = 0.85), width = 0.8, color = "white") +
       scale_linetype_manual(values = c(`TRUE` = "dashed", `FALSE` = "solid"), guide = "none")
   }
-  p <- p + geom_text(aes(label = ifelse(is.finite(value), sprintf("%.3f", value), "")),
-      position = position_dodge(width = 0.85), vjust = -0.4, size = 2.5, show.legend = FALSE) +
+  p <- p + (if(metric=="auc") figure_mean_auc_layer(position=position_dodge(width=.85)) else
+    geom_text(aes(label = ifelse(is.finite(value), sprintf("%.3f", value), "")),
+      position = position_dodge(width = 0.85), vjust = -0.4, size = 2.5, show.legend = FALSE)) +
     geom_hline(yintercept = 0.5, color = "grey", linetype = "dotted", linewidth = 0.9) +
     scale_fill_manual(values = colors, name = NULL, drop = FALSE) +
     labs(x = NULL, y = ylabel) + theme_fig() +
@@ -2068,7 +2076,7 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
     # The w_avpc_adj variant adds AVPC-adjacent as a predicted class between
     # conventional and AVPC (subtype_class_levels()).
     CLASS_ORDER <- subtype_class_levels()
-    CLASS_LABELS <- c(conventional = "Conventional", avpc_adjacent = "AVPC-adjacent",
+    CLASS_LABELS <- c(conventional = "PRAD", avpc_adjacent = "AVPC-adjacent",
                       avpc = "AVPC", nepc = "NEPC")[CLASS_ORDER]
     TIER_TO_CLASS <- subtype_tier_to_class()
     N_CLASSES <- length(CLASS_ORDER)
@@ -2081,10 +2089,9 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
     # Annotated confusion matrix: manual truth on the y axis (first level at the
     # top), LLM prediction on the x axis. `cm` has truth/pred keys and counts n
     # (multiclass_metrics()$cm or tier_confusion()$cm); the label vectors give
-    # display names in axis order. `groups` maps each key to its 3-class group,
-    # and lines separate the groups (Conventional | AVPC | NEPC tiers).
+    # display names in axis order.
     render_confusion_panel <- function(cm, truth_labels = CLASS_LABELS[CLASS_ORDER],
-                                       pred_labels = truth_labels, groups = NULL,
+                                       pred_labels = truth_labels,
                                        title = "Panel A1 — confusion matrix") {
       cm <- cm %>%
         mutate(truth = factor(unname(truth_labels[as.character(truth)]), levels = rev(unname(truth_labels))),
@@ -2093,16 +2100,6 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       cm <- cm %>% group_by(truth) %>% mutate(row_fraction = if (sum(n) > 0) n / sum(n) else rep(0, length(n))) %>% ungroup()
       p <- ggplot(cm, aes(pred, truth, fill = row_fraction)) +
         geom_tile(color = "white", linewidth = 1)
-      if (!is.null(groups)) {
-        cuts <- function(keys) {
-          g <- groups[keys]
-          which(head(g, -1) != tail(g, -1)) + 0.5
-        }
-        p <- p +
-          geom_vline(xintercept = cuts(names(pred_labels)), color = COLOR_NEUTRAL_INK, linewidth = 0.6) +
-          geom_hline(yintercept = length(truth_labels) + 1 - cuts(names(truth_labels)),
-                     color = COLOR_NEUTRAL_INK, linewidth = 0.6)
-      }
       p +
         geom_text(aes(label = format(n, big.mark = ","),
                       color = row_fraction > .5), size = 5, fontface = "bold") +
@@ -2212,11 +2209,11 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
         paste(CLASS_LABELS[subtype_aggressive_classes()], collapse = " + "))
       if (enrichment$n_aggressive == 0 || enrichment$n_conventional == 0)
         return(ggplot() + annotate("text", x = 0, y = 0,
-                                  label = "(both aggressive and conventional patients required)") +
+                                  label = "(both aggressive and PRAD patients required)") +
                  theme_void() + labs(title = str_wrap(panel_title, 48)))
       d <- tibble(
-        group = factor(c(aggressive_label, "Conventional"),
-                       levels = c(aggressive_label, "Conventional")),
+        group = factor(c(aggressive_label, "PRAD"),
+                       levels = c(aggressive_label, "PRAD")),
         prop  = c(enrichment$p_agg, enrichment$p_conv),
         lo    = c(enrichment$lo_agg, enrichment$lo_conv),
         hi    = c(enrichment$hi_agg, enrichment$hi_conv),
@@ -2337,7 +2334,6 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
                       format(n_manual$n, big.mark = ",")), collapse = ", "),
         N_CLASSES, metrics$Accuracy, subtype_label_column()), 95)
       pA1 <- render_confusion_panel(tiers$cm, tiers$truth_labels, tiers$pred_labels,
-                                    groups = TIER_TO_CLASS,
                                     title = "Subtype classifier agreement by tier") +
         labs(caption = caption_a) +
         theme(plot.caption = element_text(size = 8, color = COLOR_NEUTRAL_INK))

@@ -23,11 +23,12 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
    COMPASS_FIGURE_GROUPS=transfer_survival,transfer_checklists Rscript COMPASS/notebooks/figures/run_figure_render.R
    ```
 
-   **Two label sets, one call.** By default each script builds both sets:
+   **Original label set by default.** AVPC-adjacent figures are disabled for now
+   in both preparation and rendering. The available sets are:
 
    - **Original set:** the `primary_label` set, with every enabled group, written to
      `ADT_figures` (data in `ADT_figure_data`).
-   - **AVPC-adjacent set:** written to `ADT_figures/w_avpc_adj` (data in
+   - **AVPC-adjacent set (opt-in):** written to `ADT_figures/w_avpc_adj` (data in
      `ADT_figure_data/w_avpc_adj`). AVPC-adjacent is a class for every subtype
      prediction:
      - Figure 2 reads `primary_label_with_avpc_adjacent`, which comes from
@@ -41,16 +42,34 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
        groups run, because every other group would duplicate the original set.
 
    Both sets reuse notebook 06's prepared data and keep separate scene caches.
-   To build only one set, set `COMPASS_SUBTYPE_LABEL_VARIANT` to `default` or
-   `w_avpc_adj`:
+   To re-enable AVPC-adjacent figures, set `COMPASS_SUBTYPE_LABEL_VARIANT` to
+   `w_avpc_adj` (only that set) or `both` for both R stages:
 
    ```sh
-   COMPASS_SUBTYPE_LABEL_VARIANT=default Rscript COMPASS/notebooks/figures/run_figure_render.R
+   COMPASS_SUBTYPE_LABEL_VARIANT=both Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+   COMPASS_SUBTYPE_LABEL_VARIANT=both Rscript COMPASS/notebooks/figures/run_figure_render.R
    ```
 
    Preparation computes the source panels and tables needed by composites, but
    saves and renders only manuscript scenes. After changing the figure code, rerun
    the preparation stage before rendering so the scene cache is current.
+
+   Mean AUC(t) panels share `MEAN_AUC_DISPLAY` in `figure_run.R`: `"values"`
+   (default) prints three-decimal estimates above bars or points; `"ci"` shows
+   the supplied 95% CIs instead. This covers model-performance bars, transfer
+   and clinical comparisons, the IHC map's vertical coordinate, NEPC-tier
+   validation, and the standalone ESMO figures. Missing CIs are marked
+   unavailable in CI mode. Other metrics' CIs retain their existing display.
+   To switch modes without editing R, use the same setting for both stages:
+
+   ```sh
+   COMPASS_MEAN_AUC_DISPLAY=ci Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+   COMPASS_MEAN_AUC_DISPLAY=ci Rscript COMPASS/notebooks/figures/run_figure_render.R
+   ```
+
+   Use `values` to switch back. The setting is included in scene cache
+   signatures; switching requires preparation before rendering. The standalone
+   `ESMO_AI_Figures.R` script also reads `COMPASS_MEAN_AUC_DISPLAY`.
 
 The R code never calls Python. Missing or changed prepared inputs stop with a
 message to rerun notebook 06 (notebook 07 for `checklist_augmentation`).
@@ -76,7 +95,7 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | Export | Source |
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
-| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): four outcome-specific maps of binary AUC versus survival mean AUC(t), with marginal CIs and Cox HR/count summaries; four IHC outcomes (any IHC, NE marker-positive, AR marker-negative, strict NE+/AR-) |
+| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): four outcome-specific maps of binary AUC versus survival mean AUC(t), with marginal CIs; four IHC outcomes (any IHC, NE marker-positive, AR marker-negative, strict NE+/AR-) |
 | `supplement/S6_full_transfer_to_dfci.pdf` | Notebook 04 subpopulation comparison with `CLINICAL_MIN_EVENTS = 1` (every cell with an event is fitted) |
 | `supplement/S7_federated_checklist_transfer_to_DFCI.pdf` | Former main Figure 6 (generalized 180-day, 5-year checklist) |
 | `supplement/S8_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
@@ -249,12 +268,15 @@ same axis transform as the manuscript AUC plots on both x and y: zero is retaine
 0-0.25 is compressed with a double-slash break, and 0.25-1 is linear. CI endpoints
 below 0.25 remain visible. Reference lines mark 0.5. Gold circles mark day 0; blue triangles
 mark day 180. A thin line joins complete landmark estimates; it is not an individual
-patient trajectory or a significance test. Horizontal and vertical crossbars show
-separate marginal patient-bootstrap 95% CIs, not a joint confidence region.
-Below each map, separate binary and survival events/patients accompany full-population
-Cox HR per SD, 95% Wald CI and nominal two-sided Wald P. Missing coordinates and CIs
-are labeled; a point requires both coordinates, and missing estimates are never zero.
-A shared legend sits below the four panels; the caption explains the map. No models or statistical estimators change.
+patient trajectory or a significance test. Horizontal crossbars show binary AUC
+marginal patient-bootstrap 95% CIs. Mean AUC(t) uses the shared display toggle:
+values above points by default, or vertical marginal 95% CIs in `ci` mode.
+The two marginal CIs are not a joint confidence region.
+The accompanying aggregate tables retain separate binary and survival events/patients,
+full-population Cox HR per SD, 95% Wald CI and nominal two-sided Wald P, plus missing
+estimate/CI diagnostics. A point requires both coordinates, and missing estimates are never zero.
+A shared Day 0/Day 180 legend sits below the four panels, with no panel summaries or
+explanatory footer; the accompanying caption explains the map. No models or statistical estimators change.
 Validate the integration using `Rscript tests/test_ihc_figures.R` (synthetic inputs).
 
 `FIGURE_GROUPS` in `figure_workflow.R` maps each toggle to its prepared jobs
@@ -288,6 +310,7 @@ stay under `COMPASS_FIGURE_DATA_ROOT`. Figures are written as PDF only; PNG/SVG 
 | `COMPASS_FIGURE_DATA_ROOT` | `<COMPASS_DATA_ROOT>/figure_data` |
 | `COMPASS_RHINO_ROOT` | `<COMPASS_DATA_ROOT>/rhino_data_v2` |
 | `COMPASS_FEDERATED_RESULTS`, `COMPASS_FEDERATED_TRANSFER_NO_DFCI`, `COMPASS_FEDERATED_FIGURE_DATA` | paths under `COMPASS_RHINO_ROOT`; set the same values for notebook 06 |
+| `COMPASS_MEAN_AUC_DISPLAY` | `values`; use `ci` for supplied 95% CIs |
 | `COMPASS_RENDER_PROFILE` | `fast` (200 dpi rasters); `publication` uses 600 dpi |
 | `COMPASS_RENDER_OVERWRITE`, `COMPASS_PREPARE_OVERWRITE` | `false` |
 | `COMPASS_RENDER_WORKERS`, `COMPASS_PREPARE_WORKERS` | `2`, `1` |

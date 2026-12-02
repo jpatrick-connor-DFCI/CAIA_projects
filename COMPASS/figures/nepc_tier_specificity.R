@@ -88,7 +88,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
       stop("NEPC tier exports changed; rerun the notebook 04 tier-specificity section")
     signature <- list(manifest=unname(tools::md5sum(path)),
       code=unname(tools::md5sum(file.path(script_dir,c("nepc_tier_specificity.R","figure_typography.R")))),
-      font=FIGURE_FONT,typography=FIGURE_TYPOGRAPHY)
+      font=FIGURE_FONT,typography=FIGURE_TYPOGRAPHY,mean_auc_display=figure_mean_auc_display())
     old <- if(file.exists(snapshot)) readRDS(snapshot) else NULL
     if(prepare_overwrite || is.null(old) || !identical(old$signature,signature)) {
       tables <- stats::setNames(lapply(paths,function(p) utils::read.csv(p,stringsAsFactors=FALSE)),
@@ -100,6 +100,8 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
   }
   if(!file.exists(snapshot)) stop("No prepared NEPC tier figure; run final_figure_data_prep.R first")
   prepared <- readRDS(snapshot)
+  if(!identical(prepared$signature$mean_auc_display,figure_mean_auc_display()))
+    stop("Mean AUC(t) display changed; rerun final_figure_data_prep.R with COMPASS_MEAN_AUC_DISPLAY=",figure_mean_auc_display())
   if(prepared$manifest$schema_version!=2L || any(!prepared$tables$summary$outcome %in% names(NEPC_TIER_SHOWN)))
     stop("Stale tier figure; rerun notebook 04 and figure preparation")
   if(stage!="prepare") {
@@ -135,6 +137,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
       "Follow-up ends at the earliest of last contact, death or ADT +3650 days. Events on the censor date count; later target events remain censored, not diagnosed negatives.",
       "a. Full-population score-only Cox HR per population SD, 95% Wald CI and nominal two-sided Wald P without multiplicity correction. HR and mean AUC(t) panels share aligned outcome/landmark rows, with numeric estimates and events/patients in separate columns.",
       "b. Raw-score survival-weighted IPCW mean AUC(t), using the existing federated week-grid estimator: event-time quartiles, at most 25 grid points, at least two supported horizons and >=50% grid coverage. This is not the arithmetic mean of four fixed-horizon AUCs.",
+      figure_mean_auc_note(),
       "Patient-bootstrap 95% CIs use a fixed full-cohort grid, with censoring and support re-estimated per resample; at least ten valid draws required. Each cohort may have a different integration window; start/end times, valid horizons and bootstrap counts are exported.",
       "The contrasts share controls and overlap in cases; they are not independent. Horizon controls include patients still event-free at that horizon, including later target cases.",
       "Missing estimates/CIs are labeled. Source tables give exclusion counts, events/patients, integration windows and fit/bootstrap diagnostics. No C-index is plotted."),file.path(data_out,"caption.txt"))

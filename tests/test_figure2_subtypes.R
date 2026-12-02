@@ -49,14 +49,14 @@ cm_plot <- pipeline$render_confusion_panel(mm$cm)
 cm <- cm_plot$data
 stopifnot(nrow(cm) == 9L, rlang::as_label(cm_plot$mapping$x) == "pred",
           rlang::as_label(cm_plot$mapping$y) == "truth",
-          cm$n[cm$truth == "AVPC" & cm$pred == "Conventional"] == 2L,
+          cm$n[cm$truth == "AVPC" & cm$pred == "PRAD"] == 2L,
           sum(cm$n[cm$truth == "NEPC"]) == 4L,
-          identical(levels(cm$pred), c("Conventional", "AVPC", "NEPC")),
-          identical(levels(cm$truth), c("NEPC", "AVPC", "Conventional")))
+          identical(levels(cm$pred), c("PRAD", "AVPC", "NEPC")),
+          identical(levels(cm$truth), c("NEPC", "AVPC", "PRAD")))
 bars <- pipeline$render_metric_bar_panel(mm)
 invisible(ggplot_build(bars))
 stopifnot(nrow(bars$data) == 12L,
-          identical(levels(bars$data$class), c("Conventional", "AVPC", "NEPC")))
+          identical(levels(bars$data$class), c("PRAD", "AVPC", "NEPC")))
 
 labels <- tibble(
   primary_label = factor(c(rep("avpc", 4), rep("nepc", 2),
@@ -92,7 +92,7 @@ invisible(ggplot_build(landscape))
 invisible(ggplot_build(contrast))
 stopifnot(nrow(contrast$data) == 2L,
           identical(as.character(contrast$data$group),
-                    c("Aggressive\n(AVPC + NEPC)", "Conventional")))
+                    c("Aggressive\n(AVPC + NEPC)", "PRAD")))
 
 # Reproduce the cached-scene path: size text on a PDF device, then render the
 # resulting grob on a raster device. Stacked legend labels must occupy different
@@ -169,14 +169,13 @@ stopifnot(tiers$N == 6L,
           nrow(tiers$cm) == 30L, sum(tiers$cm$n) == 6L,
           tiers$cm$n[tiers$cm$truth == "nepc_t2" & tiers$cm$pred == "nepc_t1"] == 1L,
           tiers$cm$n[tiers$cm$truth == "nepc_t3" & tiers$cm$pred == "avpc"] == 1L)
-tier_plot <- pipeline$render_confusion_panel(tiers$cm, tiers$truth_labels, tiers$pred_labels,
-                                             groups = pipeline$SUBTYPE_TIER_TO_CLASS)
+tier_plot <- pipeline$render_confusion_panel(tiers$cm, tiers$truth_labels, tiers$pred_labels)
 built <- ggplot_build(tier_plot)
 stopifnot(identical(levels(tier_plot$data$truth), rev(unname(tiers$truth_labels))),
           identical(levels(tier_plot$data$pred), unname(tiers$pred_labels)))
-# Separators after Conventional and AVPC on both axes (y axis is reversed).
-vlines <- built$data[[2]]$xintercept; hlines <- built$data[[3]]$yintercept
-stopifnot(identical(vlines, c(1.5, 2.5)), identical(hlines, c(5.5, 4.5)))
+# The confusion matrix has tiles and counts without crossing separator lines.
+stopifnot(!any(vapply(tier_plot$layers, function(layer)
+  inherits(layer$geom, "GeomVline") || inherits(layer$geom, "GeomHline"), logical(1))))
 
 # Optional local preview of the actual restored plotting functions.
 review_dir <- Sys.getenv("COMPASS_FIGURE2_REVIEW_DIR", "")

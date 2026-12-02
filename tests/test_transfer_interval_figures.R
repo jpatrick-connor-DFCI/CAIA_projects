@@ -25,7 +25,7 @@ for(layout in c("interval","scatter")) {
 }
 Sys.setenv(COMPASS_TRANSFER_LAYOUT="interval",COMPASS_TRANSFER_LANDMARKS="180")
 stopifnot(identical(manuscript_transfer_settings(),list(layout="interval",landmarks=180L)),
-  grepl("Horizontal intervals",manuscript_transfer_caption(),fixed=TRUE),
+  grepl("Horizontal model comparisons",manuscript_transfer_caption(),fixed=TRUE),
   grepl("day-180 patients",manuscript_transfer_caption(),fixed=TRUE))
 Sys.setenv(COMPASS_TRANSFER_LANDMARKS="bogus")
 stopifnot(inherits(tryCatch(manuscript_transfer_settings(),error=identity),"error"))
