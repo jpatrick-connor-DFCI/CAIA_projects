@@ -50,6 +50,65 @@ figure_font_theme <- function() ggplot2::theme(
   plot.caption=ggplot2::element_text(size=FIGURE_FONT_SIZES[["caption"]],face="plain"),
   plot.tag=ggplot2::element_text(size=FIGURE_FONT_SIZES[["tag"]],face="bold"))
 
+# Aligned horizontal estimates for aggregate validation figures. The numeric
+# column is a separate panel so labels never distort the statistical axis.
+figure_validation_panel <- function(d, outcomes, estimate, lo, hi, title,
+    axis_title, log_scale=FALSE, show_outcomes=TRUE, p_column=NULL) {
+  d <- d[order(match(d$outcome,names(outcomes)),d$landmark_days),,drop=FALSE]
+  d$landmark <- factor(paste("Day",d$landmark_days),levels=c("Day 0","Day 180"))
+  d$y <- (length(outcomes)-match(d$outcome,names(outcomes)))*3 +
+    ifelse(d$landmark_days==0,2,1)
+  d$value <- d[[estimate]]; d$lo <- d[[lo]]; d$hi <- d[[hi]]
+  d$label <- vapply(seq_len(nrow(d)),function(i) {
+    value <- if(!is.finite(d$value[i])) "Not estimable" else
+      if(all(is.finite(c(d$lo[i],d$hi[i]))))
+        sprintf("%.2f (%.2f–%.2f)",d$value[i],d$lo[i],d$hi[i]) else
+        sprintf("%.2f (CI unavailable)",d$value[i])
+    counts <- sprintf("%s/%s",format(d$events[i],trim=TRUE,big.mark=","),
+      format(d$n[i],trim=TRUE,big.mark=","))
+    if(!is.null(p_column)) counts <- paste0(if(is.finite(d[[p_column]][i]))
+      paste0("P = ",format.pval(d[[p_column]][i],digits=2,eps=1e-4)) else "P unavailable",
+      " · ",counts)
+    paste(value,counts,sep="\n")
+  },character(1))
+  yscale <- function() ggplot2::scale_y_continuous(limits=c(.25,length(outcomes)*3),
+    breaks=d$y,labels=if(show_outcomes) ifelse(d$landmark_days==0,
+      paste0(unname(outcomes[d$outcome]),"\nDay 0"),"Day 180") else rep("",nrow(d)),
+    expand=ggplot2::expansion(0))
+  theme <- ggplot2::theme_classic() + figure_font_theme() +
+    ggplot2::theme(legend.position="none",axis.ticks.y=ggplot2::element_blank(),
+      axis.line.y=ggplot2::element_blank(),plot.margin=ggplot2::margin(8,8,8,8))
+  plot <- ggplot2::ggplot(d,ggplot2::aes(value,y,color=landmark,shape=landmark)) +
+    ggplot2::geom_hline(yintercept=seq(.5,length(outcomes)*3,by=3),color="grey92",linewidth=.35) +
+    ggplot2::geom_vline(xintercept=if(log_scale) 1 else .5,linetype="dashed",color="grey65") +
+    ggplot2::geom_errorbar(ggplot2::aes(xmin=lo,xmax=hi),orientation="y",width=.16,linewidth=.6,na.rm=TRUE) +
+    ggplot2::geom_point(size=2.5,na.rm=TRUE) +
+    ggplot2::scale_color_manual(values=c(`Day 0`="#B58900",`Day 180`="#0072B2")) +
+    ggplot2::scale_shape_manual(values=c(`Day 0`=16,`Day 180`=17)) + yscale() +
+    ggplot2::labs(title=title,x=axis_title,y=NULL) + theme
+  plot <- plot + if(log_scale) ggplot2::scale_x_log10(
+    limits=range(c(.8,1.25,d$value,d$lo,d$hi),finite=TRUE)*c(.85,1.15)) else
+    ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25),expand=ggplot2::expansion(c(.02,.02)))
+  labels <- ggplot2::ggplot(d,ggplot2::aes(x=0,y=y,label=label)) +
+    ggplot2::geom_text(hjust=0,size=10/ggplot2::.pt,lineheight=1.05,family=FIGURE_FONT) +
+    yscale() + ggplot2::scale_x_continuous(limits=c(0,1),expand=ggplot2::expansion(0)) +
+    ggplot2::labs(title="Estimate (95% CI)",subtitle=if(is.null(p_column)) "Events/patients" else "Wald P · Events/patients",x=axis_title,y=NULL) + theme +
+    ggplot2::theme(axis.text=ggplot2::element_blank(),axis.ticks=ggplot2::element_blank(),
+      axis.line=ggplot2::element_blank(),axis.title.x=ggplot2::element_text(color="white"),
+      plot.title=ggplot2::element_text(size=10))
+  list(plot=plot,labels=labels,data=d)
+}
+
+figure_validation_scene <- function(panels,title,widths) {
+  grobs <- unlist(lapply(panels,function(p) list(figure_plot_grob(p$plot),figure_plot_grob(p$labels))),recursive=FALSE)
+  heights <- do.call(grid::unit.pmax,lapply(grobs,function(g) g$heights))
+  for(i in seq_along(grobs)) grobs[[i]]$heights <- heights
+  gridExtra::arrangeGrob(grobs=grobs,nrow=1,widths=widths,
+    top=grid::textGrob(title,gp=figure_text_gpar("title")),
+    bottom=grid::textGrob("●  Day 0       ▲  Day 180     |     Landmarks after ADT initiation; bars show 95% CIs",
+      gp=figure_text_gpar("legend")))
+}
+
 # Normalize before layout measurement, including plot-specific overrides. Keep
 # blank axes, label colors, rotations, margins and deliberate bold annotations.
 figure_style_plot <- function(p, legend_size=NULL) {

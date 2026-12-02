@@ -99,8 +99,7 @@ stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_k
   grepl("(NEPC) at three nested evidence tiers (t1; t1–t2; t1–t3), and aggressive-variant",main6,fixed=TRUE),
   grepl("(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival",main6,fixed=TRUE),
   startsWith(captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],"Supplementary Figure 9. Cox hazard ratios"),
-  all(vapply(c("(a) ADT landmark cohort:","(b) ADT landmark cohort with Gleason score:","(c) Sequencing cohort:",
-    "(d) Sequencing cohort with Gleason score:","(e) ADT landmark cohort sequenced before the landmark:"),
+  all(vapply(c("(a) ADT landmark cohort:","(b) ADT landmark cohort with Gleason score:","(c) Sequencing cohort:"),
     grepl,logical(1),captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE)),
   !grepl("somatic status was not used on the ADT clock",captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE),
   # S9: TSG count instead of per-gene effects; cells estimated from one event.
@@ -595,17 +594,17 @@ stopifnot(identical(levels(plot_federated_transfer_cox_hr(legacy)$data$predictor
   is.null(manuscript_federated_transfer_cox_hr_cohorts(legacy)))
 # Supplementary Figure 9: one stacked forest per cohort.
 hr_supp <- manuscript_federated_transfer_cox_hr_cohorts(cox_hr)
-stopifnot(inherits(hr_supp$plot,"gtable"),length(hr_supp$panels)==5L,
+stopifnot(inherits(hr_supp$plot,"gtable"),length(hr_supp$panels)==3L,
   identical(hr_supp$spec$key,"federated_05_transfer_no_dfci__cox_hr_cohorts"),
-  identical(hr_supp$spec$titles,unname(vapply(FEDERATED_TRANSFER_COX_HR_COHORTS,`[[`,character(1),"title"))),
-  identical(as.vector(hr_supp$spec$layout),1:5),
-  identical(vapply(hr_supp$panels,function(p) nlevels(p$data$predictor_label),integer(1)),unname(lengths(cohort_predictors[names(FEDERATED_TRANSFER_COX_HR_COHORTS)]))),
-  all(diff(hr_supp$spec$row_heights[c(1,2,3)])>0),abs(hr_supp$spec$height-sum(hr_supp$spec$row_heights))<1e-9,
+  identical(hr_supp$spec$titles,unname(vapply(FEDERATED_TRANSFER_COX_HR_COHORTS[c("adt","adt_gleason","sequencing")],`[[`,character(1),"title"))),
+  identical(as.vector(hr_supp$spec$layout),1:3),
+  identical(vapply(hr_supp$panels,function(p) nlevels(p$data$predictor_label),integer(1)),unname(lengths(cohort_predictors[c("adt","adt_gleason","sequencing")]))),
+  all(diff(hr_supp$spec$row_heights[c(1,2,3)])>=0),abs(hr_supp$spec$height-sum(hr_supp$spec$row_heights))<1e-9,
   all(hr_supp$data$model_family=="xgboost_cox"),
   grepl("a: ADT landmark cohort (ADT clock); Score (per SD).",hr_supp$legend,fixed=TRUE),
-  grepl("d: Sequencing cohort with Gleason score (sequencing clock); Score (per SD), Gleason (per point), TSG count (per gene).",
+  !grepl("d: Sequencing cohort with Gleason score (sequencing clock); Score (per SD), Gleason (per point), TSG count (per gene).",
     hr_supp$legend,fixed=TRUE),
-  grepl("e: ADT landmark cohort sequenced before the landmark (ADT clock); Score (per SD), TSG count (per gene).",
+  !grepl("e: ADT landmark cohort sequenced before the landmark (ADT clock); Score (per SD), TSG count (per gene).",
     hr_supp$legend,fixed=TRUE),
   !any(c("tp53","rb1","pten") %in% unlist(lapply(FEDERATED_TRANSFER_COX_HR_COHORTS,`[[`,"predictors"))),
   FEDERATED_TRANSFER_COX_HR_MIN_EVENTS==1)

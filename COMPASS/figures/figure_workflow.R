@@ -35,6 +35,33 @@ figure_arm_root <- function(fig_root, arm = "ADT") figure_arm_dir(fig_root, arm,
 figure_arm_data_root <- function(fig_root, arm = "ADT") figure_arm_dir(fig_root, arm, "_figure_data")
 figure_arm_data_path <- function(path) sub("/(ADT|ARPI)_figures/", "/\\1_figure_data/", path)
 
+# Data root for the standalone manuscript renderers (ihc_validation,
+# nepc_tier_specificity, checklist_augmentation): tables, captions and provenance
+# never sit inside the figure export folder. figure_run.R sets
+# config$manuscript_data_root; otherwise an <arm>_figures root maps to
+# <arm>_figure_data and any other root to a sibling "<root>_data".
+figure_manuscript_data_root <- function(config) {
+  if (!is.null(config$manuscript_data_root)) return(config$manuscript_data_root)
+  root <- config$manuscript_fig_root
+  if (is.null(root)) return(figure_arm_data_root(config$fig_root, "ADT"))
+  root <- sub("/+$", "", root)
+  mapped <- sub("/+$", "", figure_arm_data_path(paste0(root, "/")))
+  if (!identical(mapped, root)) mapped else paste0(root, "_data")
+}
+
+# Moves a data folder left inside the figure exports by earlier runs into the
+# renderer cache (recoverable), then drops the emptied export folder.
+figure_retire_export_data <- function(folder, cache) {
+  old <- file.path(folder, FIGURE_SIDECAR_DIR)
+  if (dir.exists(old)) {
+    archive <- file.path(cache, "previous_exports", paste0("data-", format(Sys.time(), "%Y%m%d%H%M%S")))
+    dir.create(dirname(archive), recursive = TRUE, showWarnings = FALSE)
+    if (!file.rename(old, archive)) stop("Cannot move legacy figure data out of the exports: ", old)
+  }
+  if (dir.exists(folder) && !length(list.files(folder, all.files = TRUE, no.. = TRUE))) unlink(folder, recursive = TRUE)
+  invisible(old)
+}
+
 # Paths outside an arm root (scratch directories) keep the older layout: a
 # "data" folder beside the figures.
 FIGURE_SIDECAR_DIR <- "data"
@@ -447,7 +474,7 @@ manuscript_renders_plan <- function() {
     data.frame(source=vapply(keys$supplement,manuscript,character(1)),
       target=file.path("supplement",paste0(c("S1_cohort_overview","S3_cohort_sensitivity",
         "S5_multivariable_full_features","S6_full_transfer_to_dfci"),".pdf"))),
-    # Former main Figure 6 (generalized 0-day, 5-year checklist). Main Figure 6 (IHC) and
+    # Former main Figure 6 (generalized 180-day, 5-year checklist). Main Figure 6 (IHC) and
     # Supplementary Figure S8 (NEPC tiers) are written by ihc_validation.R and nepc_tier_specificity.R.
     data.frame(source=manuscript("federated_06_checklist_no_dfci"),
       target=file.path("supplement","S7_federated_checklist_transfer_to_DFCI.pdf")),
@@ -1292,7 +1319,7 @@ render_federated_checklist_cards <- function(root,federated_path,dpi,overwrite,v
     widths <- do.call(grid::unit.pmax,lapply(grobs,function(g) g$widths))
     for(i in seq_along(grobs)) grobs[[i]]$widths <- widths
   }
-  heights <- c(2.7,panel_in+.4)
+  heights <- c(4.0,panel_in+.4)
   p <- gridExtra::arrangeGrob(grobs=grobs,ncol=1,heights=grid::unit(heights,"in"),
     top=grid::textGrob(paste0("Federated predictive checklists",version$label,": ADT, platinum endpoint"),
       x=grid::unit(10,"pt"),hjust=0,gp=figure_text_gpar("title", fontface="bold")))
@@ -2055,7 +2082,7 @@ FEDERATED_TRANSFER_COX_HR_COHORTS_KEY <- "federated_05_transfer_no_dfci__cox_hr_
 manuscript_federated_transfer_cox_hr_cohorts <- function(cox_hr, model_family=FEDERATED_TRANSFER_KM_FIGURE$model_family,
     key=FEDERATED_TRANSFER_COX_HR_COHORTS_KEY) {
   if(is.null(cox_hr) || !nrow(cox_hr) || !"cohort" %in% names(cox_hr)) return(NULL)
-  cohorts <- FEDERATED_TRANSFER_COX_HR_COHORTS
+  cohorts <- FEDERATED_TRANSFER_COX_HR_COHORTS[c("adt","adt_gleason","sequencing")]
   plots <- list(); titles <- character(); heights <- numeric(); legend <- character()
   model <- federated_transfer_model_label(model_family)
   for(cohort in names(cohorts)) {
@@ -2906,18 +2933,16 @@ manuscript_transfer_main_caption <- function() {
     collapse="\n\n")
 }
 
-# Supplementary Figure 9: the Cox hazard ratios of the five comparison cohorts.
+# Supplementary Figure 9: the Cox hazard ratios of the three displayed cohorts.
 manuscript_transfer_cox_hr_cohorts_caption <- function() paste(c(
   "Supplementary Figure 9. Cox hazard ratios of the transferred federated XGBoost score, Gleason score, and the number of altered tumor suppressor genes across Dana-Farber landmark cohorts.",
   paste("An XGBoost survival model trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data was applied unchanged to Dana-Farber patients.",
     "Points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, AVPC, and NEPC from the 0- and 180-day landmarks, one model per predictor; the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval), the two-sided Wald P value, and patients/events. Within each cohort, every predictor was fit in the same patients.",
     "(a) ADT landmark cohort: all patients at risk at each landmark after ADT initiation; transferred score.",
     "(b) ADT landmark cohort with Gleason score: patients with a Gleason score before the landmark; transferred score and Gleason score.",
-    "(c) Sequencing cohort: sequenced patients with known TP53, RB1, and PTEN status, with landmarks measured from the sequencing date; transferred score and TSG count.",
-    "(d) Sequencing cohort with Gleason score: the sequencing cohort restricted to patients with a Gleason score before the sequencing date plus the landmark; transferred score, Gleason score, and TSG count.",
-    "(e) ADT landmark cohort sequenced before the landmark: patients at risk at each landmark after ADT initiation with a tumor sequencing report before ADT initiation plus the landmark, so that the score and the genes are compared on the same ADT clock in the same patients; transferred score and TSG count."),
+    "(c) Sequencing cohort: sequenced patients with known TP53, RB1, and PTEN status, with landmarks measured from the sequencing date; transferred score and TSG count."),
   paste("The score is expressed per standard deviation, standardized among each cohort's Dana-Farber patients at risk for each endpoint at each landmark; Gleason score is a continuous covariate per 1-point increase; TSG count is the number of TP53, RB1, and PTEN genes with any mutation, deletion, amplification, or structural variant (0–3), per additional altered gene, in patients with known status for all three genes.",
-    "On the sequencing clock, the transferred model was rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, and the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation. In (e), gene status came from the sequencing report closest to the landmark among those reported before it; somatic status was not used in the other ADT-clock cohorts.",
+    "On the sequencing clock, the transferred model was rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, and the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation.",
     "Cells were estimated whenever at least one event was observed, so estimates with few events have wide confidence intervals; cells without events, without predictor variation, or whose model could not be fit are labeled not estimable, and competing risks were not modeled.",
     "ADT, androgen-deprivation therapy; AVPC, aggressive-variant prostate cancer; NEPC, neuroendocrine prostate cancer; TSG, tumor suppressor gene.")),
   collapse="\n\n")
@@ -3043,11 +3068,11 @@ manuscript_checklist_subset_caption <- function(caption, what="Checklist") {
   caption
 }
 
-# Supplementary Figure S7 (former main Figure 6): the generalized 0-day, 5-year checklist.
+# Supplementary Figure S7 (former main Figure 6): the generalized 180-day, 5-year checklist.
 manuscript_figure6_caption <- function()
   manuscript_checklist_subset_caption(
     sub("^Generalized federated checklist transfer supplement\\.","Supplementary Figure 7.",
-      manuscript_guideline_caption(federated_checklist_cell(0L,1825L))),
+      manuscript_guideline_caption(federated_checklist_cell(180L,1825L))),
     "Supplementary Figure 7")
 
 # Captions go to captions/ inside each figure's manuscript folder under the arm root.
@@ -3607,6 +3632,8 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   }
   plots <- c(plots,extra$plots); titles <- c(titles,extra$titles); legend <- c(legend,extra$legend)
   row_heights <- unname(row_heights)
+  # S6 gets 25% more vertical space; main Figure 5 retains its layout.
+  if(identical(key,"federated_05_transfer_no_dfci__no_d")) row_heights <- row_heights*1.25
   # 10 in (not the usual 7.2) keeps the one-row b-d legends unclipped; d's is ~8.5 in.
   # The e-g probability layout needs 12.5 in for its three faceted panels; heights scale with it.
   spec <- list(key=key,width=max(if(probability_endpoints) 12.5 else 10,3*length(unique(metrics$endpoint))),
@@ -3982,8 +4009,8 @@ manuscript_build <- function(items,tables,root) {
           endpoints=manuscript_transfer_endpoints(),km_endpoints=manuscript_transfer_endpoints(km=TRUE))
       } else message("Skipping federated checklist transfer landmark ",f$landmark_days,", horizon ",f$horizon_days,
         ": missing tables")
-      # Supplementary Figure S7 is the generalized (rounded-threshold) checklist at the 0-day landmark, 5-year horizon.
-      if(!identical(as.integer(c(f$landmark_days,f$horizon_days)),as.integer(c(0,1825)))) next
+      # Supplementary Figure S7 is the generalized (rounded-threshold) checklist at the 180-day landmark, 5-year horizon.
+      if(!identical(as.integer(c(f$landmark_days,f$horizon_days)),as.integer(c(180,1825)))) next
       guideline <- lapply(FEDERATED_GUIDELINE_TABLES,function(stem)
         read(paste0("^",stem,federated_checklist_cell_suffix(f),"__platinum[.]csv$")))
       if(all(!vapply(guideline,is.null,logical(1)))) {

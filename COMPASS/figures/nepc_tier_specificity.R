@@ -44,53 +44,16 @@ nepc_tier_tables <- function(tables) {
   lapply(tables,function(d) d[d$outcome %in% names(NEPC_TIER_SHOWN),,drop=FALSE])
 }
 
-nepc_tier_scene <- function(tables) {
-  theme <- ggplot2::theme_classic() + figure_font_theme() +
-    ggplot2::theme(legend.position="bottom",legend.title=ggplot2::element_blank(),
-      strip.background=ggplot2::element_blank(),plot.tag.position="topleft",plot.margin=ggplot2::margin(8,12,8,8))
-  d <- tables$summary
-  d <- d[order(match(d$outcome,names(NEPC_TIER_SHOWN)),d$landmark_days),]
-  d$y <- rev(seq_len(nrow(d)))
-  estimate <- mapply(function(x,lo,hi,p) {
-    if(!is.finite(x)) return("not estimable")
-    interval <- if(all(is.finite(c(lo,hi)))) sprintf(" [%.2f, %.2f]",lo,hi) else " [CI unavailable]"
-    p_label <- if(is.finite(p)) paste0("; p=",format.pval(p,digits=2,eps=1e-4),if(p<.05) " *" else "") else "; p unavailable"
-    paste0(sprintf("%.2f",x),interval,p_label)
-  },d$hr_per_sd,d$hr_lo,d$hr_hi,d$p_wald)
-  d$landmark <- factor(paste0("ADT +",d$landmark_days," days"))
-  colors <- c(`ADT +0 days`="#7656a5",`ADT +180 days`="#187c80")
-  shapes <- c(`ADT +0 days`=16,`ADT +180 days`=17)
-  hr <- ggplot2::ggplot(d,ggplot2::aes(x=hr_per_sd,y=y,color=landmark,shape=landmark)) +
-    ggplot2::geom_vline(xintercept=1,linetype=2,color="grey70") +
-    ggplot2::geom_errorbar(ggplot2::aes(xmin=hr_lo,xmax=hr_hi),orientation="y",width=.12,na.rm=TRUE) +
-    ggplot2::geom_point(size=2.5,na.rm=TRUE) +
-    ggplot2::scale_x_log10() + ggplot2::expand_limits(x=c(.8,1.25)) +
-    ggplot2::scale_y_continuous(breaks=d$y,labels=paste0(NEPC_TIER_SHOWN[d$outcome],"; ADT +",d$landmark_days,
-      "\n",d$events," events / ",d$n," patients; HR ",estimate),limits=c(.5,nrow(d)+.5)) +
-    ggplot2::scale_color_manual(values=colors,guide="none") +
-    ggplot2::scale_shape_manual(values=shapes,guide="none") +
-    ggplot2::labs(tag="a",x="Hazard ratio per SD (95% CI; log scale)",y=NULL) + theme
-  d <- tables$auc
-  d$landmark <- factor(paste0("ADT +",d$landmark_days," days"))
-  d$y <- length(NEPC_TIER_SHOWN)+1-match(d$outcome,names(NEPC_TIER_SHOWN))+
-    ifelse(d$landmark_days==0,.13,-.13)
-  missing <- d[!is.finite(d$mean_auc),,drop=FALSE]
-  no_ci <- d[is.finite(d$mean_auc) & !is.finite(d$mean_auc_lo),,drop=FALSE]
-  auc <- ggplot2::ggplot(d,ggplot2::aes(x=mean_auc,y=y,color=landmark,shape=landmark)) +
-    ggplot2::geom_vline(xintercept=.5,linetype=2,color="grey70") +
-    ggplot2::geom_errorbar(ggplot2::aes(xmin=mean_auc_lo,xmax=mean_auc_hi),orientation="y",width=.08,na.rm=TRUE) +
-    ggplot2::geom_point(size=2.4,na.rm=TRUE) +
-    ggplot2::geom_text(data=missing,ggplot2::aes(x=.02,label="not estimable"),hjust=0,
-      size=3,family=FIGURE_FONT,show.legend=FALSE) +
-    ggplot2::geom_text(data=no_ci,ggplot2::aes(label="CI unavailable"),vjust=-.8,size=3,family=FIGURE_FONT,show.legend=FALSE) +
-    ggplot2::scale_color_manual(values=colors) + ggplot2::scale_shape_manual(values=shapes) +
-    ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25)) +
-    ggplot2::scale_y_continuous(breaks=rev(seq_along(NEPC_TIER_SHOWN)),
-      labels=unname(NEPC_TIER_SHOWN),limits=c(.5,length(NEPC_TIER_SHOWN)+.5)) +
-    ggplot2::labs(tag="b",x="Mean AUC(t) (95% CI)",y=NULL) + theme
-  gridExtra::arrangeGrob(figure_plot_grob(hr),figure_plot_grob(auc),ncol=1,heights=c(5.4,3.4),
-    top=grid::textGrob("NEPC tier sensitivity of the transferred risk score",gp=figure_text_gpar("title")))
-}
+nepc_tier_panels <- function(tables) list(
+  figure_validation_panel(tables$summary,NEPC_TIER_SHOWN,
+    "hr_per_sd","hr_lo","hr_hi","a  Survival association",
+    "HR per SD (log scale)",log_scale=TRUE,p_column="p_wald"),
+  figure_validation_panel(tables$auc,NEPC_TIER_SHOWN,
+    "mean_auc","mean_auc_lo","mean_auc_hi","b  Survival discrimination",
+    "Mean AUC(t)",show_outcomes=FALSE))
+
+nepc_tier_scene <- function(tables) figure_validation_scene(nepc_tier_panels(tables),
+  "NEPC tier sensitivity of the transferred risk score",widths=c(4.2,2.6,2.5,2.1))
 
 run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FALSE,render_overwrite=FALSE,dpi=200) {
   stage <- match.arg(stage,c("all","prepare","render"))
@@ -99,12 +62,14 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
   cache <- file.path(config$cache_root,"nepc_tier_specificity")
   output_root <- config$manuscript_fig_root
   if(is.null(output_root)) output_root <- file.path(config$fig_root,"ADT_figures")
-  # Supplementary Figure S8; aggregate tables stay in supplement/nepc_tier_specificity/data/.
+  # Supplementary Figure S8; aggregate tables go to <data root>/supplement/nepc_tier_specificity/.
   output <- file.path(output_root,"supplement","nepc_tier_specificity")
+  data_root <- figure_manuscript_data_root(config)
   nested <- function(x,y) identical(figure_absolute_path(x),figure_absolute_path(y)) ||
     startsWith(figure_absolute_path(x),paste0(figure_absolute_path(y),"/"))
-  if(nested(input,output_root) || nested(output_root,input) || nested(cache,output_root) || nested(output_root,cache))
-    stop("NEPC tier inputs/cache and figure exports must be separate, non-nested directories")
+  if(nested(input,output_root) || nested(output_root,input) || nested(cache,output_root) || nested(output_root,cache) ||
+     nested(data_root,output_root))
+    stop("NEPC tier inputs/cache, figure exports and figure data must be separate, non-nested directories")
   dir.create(cache,recursive=TRUE,showWarnings=FALSE)
   snapshot <- file.path(cache,"prepared.rds")
   if(stage!="render") {
@@ -138,18 +103,20 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
   if(prepared$manifest$schema_version!=2L || any(!prepared$tables$summary$outcome %in% names(NEPC_TIER_SHOWN)))
     stop("Stale tier figure; rerun notebook 04 and figure preparation")
   if(stage!="prepare") {
-    dir.create(output,recursive=TRUE,showWarnings=FALSE)
+    dir.create(file.path(output_root,"supplement"),recursive=TRUE,showWarnings=FALSE)
     path <- file.path(output_root,"supplement",NEPC_TIER_FILENAME)
     receipt <- file.path(cache,"rendered.rds")
-    signature <- list(prepared=prepared$signature,output=figure_absolute_path(output),dpi=dpi)
+    signature <- list(prepared=prepared$signature,output=figure_absolute_path(output),
+      data=figure_absolute_path(data_root),dpi=dpi)
     previous <- if(file.exists(receipt)) readRDS(receipt) else NULL
     unchanged <- file.exists(path) && identical(previous$pdf,unname(tools::md5sum(path)))
     if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
       temporary <- tempfile(".nepc-tier-",tmpdir=dirname(path),fileext=".pdf")
-      ggplot2::ggsave(temporary,prepared$plot,width=11,height=9,dpi=dpi,device=figure_pdf_device,bg="white")
+      ggplot2::ggsave(temporary,prepared$plot,width=14,height=5.8,dpi=dpi,device=figure_pdf_device,bg="white")
       if(!file.rename(temporary,path)) stop("Cannot publish NEPC tier figure")
     }
-    data_out <- file.path(output,"data"); dir.create(data_out,showWarnings=FALSE)
+    data_out <- file.path(data_root,"supplement","nepc_tier_specificity")
+    dir.create(data_out,recursive=TRUE,showWarnings=FALSE)
     for(name in names(prepared$tables)) utils::write.csv(prepared$tables[[name]],file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
     jsonlite::write_json(prepared$manifest,file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)
     # The pre-S8 export is kept in the cache, not beside the numbered supplement.
@@ -158,6 +125,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
       dir.create(file.path(cache,"previous_exports"),showWarnings=FALSE)
       if(!file.rename(retired,file.path(cache,"previous_exports",basename(retired)))) stop("Cannot retire ",retired)
     }
+    figure_retire_export_data(output,cache)
     writeLines(c("Supplementary Figure S8. NEPC tier specificity of the frozen no-DFCI XGBoost NEPC tiers 1–3 risk score.",
       "Three contrasts versus non-NEPC at ADT days 0 and 180: tiers 1–3; tiers 2–3 excluding anyone ever tier 1; tier 3 excluding anyone ever tier 1 or 2. Notebook 04 also exports tier 1 only and tier 2 only (not shown).",
       "Excluded-tier status uses original individual flags, checked against Stage-2 cumulative unions, over the entire recorded history including after the target event. These are retrospective conditional analyses, not deployable risk groups.",
@@ -165,7 +133,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
       "Raw frozen union-NEPC endpoint scores are reused for patients at risk at ADT days 0/180. No score training, LR, train/validation split or cutoff optimization.",
       "Event date is the first dated pathology-tier NEPC union event after excluding unwanted tiers. Prior/undated target events are excluded.",
       "Follow-up ends at the earliest of last contact, death or ADT +3650 days. Events on the censor date count; later target events remain censored, not diagnosed negatives.",
-      "a. Full-population score-only Cox HR per population SD, 95% Wald CI and nominal two-sided Wald p; * p<0.05 without multiplicity correction.",
+      "a. Full-population score-only Cox HR per population SD, 95% Wald CI and nominal two-sided Wald P without multiplicity correction. HR and mean AUC(t) panels share aligned outcome/landmark rows, with numeric estimates and events/patients in separate columns.",
       "b. Raw-score survival-weighted IPCW mean AUC(t), using the existing federated week-grid estimator: event-time quartiles, at most 25 grid points, at least two supported horizons and >=50% grid coverage. This is not the arithmetic mean of four fixed-horizon AUCs.",
       "Patient-bootstrap 95% CIs use a fixed full-cohort grid, with censoring and support re-estimated per resample; at least ten valid draws required. Each cohort may have a different integration window; start/end times, valid horizons and bootstrap counts are exported.",
       "The contrasts share controls and overlap in cases; they are not independent. Horizon controls include patients still event-free at that horizon, including later target cases.",

@@ -111,14 +111,17 @@ run_checklist_augmentation_cell <- function(config, stage, script_dir,
   if(is.null(output_root)) output_root <- file.path(config$fig_root,"ADT_figures")
   cell <- sprintf("lm%d_h1825",landmark)
   output <- file.path(output_root,"main","alternative_06",cell)
+  data_root <- figure_manuscript_data_root(config)
+  data_out <- file.path(data_root,"main","alternative_06",cell)
   cache <- file.path(config$cache_root,"checklist_augmentation")
   if(landmark!=0L) {
     input <- file.path(input,cell); cache <- file.path(cache,cell)
   }
   absolute <- function(x) normalizePath(x,mustWork=FALSE)
   nested <- function(x,y) identical(absolute(x),absolute(y)) || startsWith(absolute(x),paste0(absolute(y),"/"))
-  if(nested(cache,output_root) || nested(output_root,cache) || nested(input,output_root) || nested(output_root,input))
-    stop("Augmentation inputs/caches and figure exports must be separate, non-nested directories")
+  if(nested(cache,output_root) || nested(output_root,cache) || nested(input,output_root) || nested(output_root,input) ||
+     nested(data_root,output_root))
+    stop("Augmentation inputs/caches, figure exports and figure data must be separate, non-nested directories")
   dir.create(cache,recursive=TRUE,showWarnings=FALSE)
   snapshot <- file.path(cache,"prepared.rds")
   if(stage!="render") {
@@ -162,7 +165,7 @@ run_checklist_augmentation_cell <- function(config, stage, script_dir,
   if(stage!="prepare") {
     dir.create(output,recursive=TRUE,showWarnings=FALSE)
     receipt <- file.path(cache,"rendered.rds")
-    signature <- list(prepared=prepared$signature,output=absolute(output),dpi=dpi)
+    signature <- list(prepared=prepared$signature,output=absolute(output),data=absolute(data_out),dpi=dpi)
     previous <- if(file.exists(receipt)) readRDS(receipt) else NULL
     for(name in names(prepared$plots)) for(format in "pdf") {
       plot <- prepared$plots[[name]]
@@ -176,7 +179,7 @@ run_checklist_augmentation_cell <- function(config, stage, script_dir,
         device=figure_pdf_device,limitsize=FALSE)
       if(!file.rename(temporary,path)) stop("Could not publish ",path)
     }
-    data_out <- file.path(output,"data")
+    figure_retire_export_data(output,cache)
     dir.create(data_out,recursive=TRUE,showWarnings=FALSE)
     for(name in names(prepared$tables)) utils::write.csv(prepared$tables[[name]],file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
     writeLines(c("Figure 6 augmentation analysis",prepared$manifest$inference,

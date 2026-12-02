@@ -130,6 +130,8 @@ variant_groups <- function(variant) {
   if (identical(variant, "w_avpc_adj") && !(length(env_groups) && length(SUBTYPE_LABEL_VARIANTS_RUN) == 1L))
     intersect(enabled_groups, SUBTYPE_VARIANT_GROUPS) else enabled_groups
 }
+# Nests a root under the current variant's subfolder (none for the original set).
+variant_path <- function(root) do.call(file.path, as.list(c(root, setdiff(subtype_variant_subdir(), ""))))
 figure_runs <- list(); figure_configs <- list()
 for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
   options(compass.subtype_label_variant = variant)
@@ -162,7 +164,15 @@ for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
       file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"nepc_tier_specificity")),
     # An explicit COMPASS_MANUSCRIPT_FIG_ROOT is the original ADT_figures root; variants nest under it.
     manuscript_fig_root = if (!nzchar(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT"))) figure_arm_root(FIG_ROOT,"ADT") else
-      do.call(file.path, as.list(c(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT"), setdiff(subtype_variant_subdir(), "")))))
+      variant_path(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT")),
+    # Tables/captions/provenance for those renderers never sit in the figure folder:
+    # COMPASS_MANUSCRIPT_DATA_ROOT, else a sibling "<COMPASS_MANUSCRIPT_FIG_ROOT>_data",
+    # else ADT_figure_data.
+    manuscript_data_root = if (nzchar(Sys.getenv("COMPASS_MANUSCRIPT_DATA_ROOT")))
+      variant_path(Sys.getenv("COMPASS_MANUSCRIPT_DATA_ROOT")) else
+      if (nzchar(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT")))
+        variant_path(paste0(sub("/+$", "", Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT")), "_data")) else
+        figure_arm_data_root(FIG_ROOT, "ADT"))
 
   message("Subtype-label variant: ", variant, " -> ", figure_arm_root(FIG_ROOT, "ADT"))
   message("Figure groups: ", paste(groups, collapse = ", "))

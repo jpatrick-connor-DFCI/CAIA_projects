@@ -61,7 +61,10 @@ local({
   before <- file.info(paths)$mtime
   entry("run_figure_render")
   stopifnot(identical(before,file.info(paths)$mtime))
-  stopifnot(!any(grepl("patient|prediction|fold",list.files(output,recursive=TRUE))))
+  stopifnot(!any(grepl("patient|prediction|fold",list.files(output,recursive=TRUE))),
+    !dir.exists(file.path(output,"data")),
+    !length(list.files(file.path(root,"figures_repo"),recursive=TRUE,pattern="[.](csv|txt|json|md)$")),
+    file.exists(file.path(root,"figures_repo_data","main","alternative_06","lm0_h1825","methods.txt")))
   # A truncated PDF is repaired even when a receipt exists.
   broken <- paths[1]
   writeLines("broken",broken)

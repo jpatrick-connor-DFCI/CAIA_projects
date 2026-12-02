@@ -75,11 +75,11 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | Export | Source |
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
-| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): raw risk-score AUC bars, day-0/180 HRs on one forest plot, mean AUC(t) bars; all five IHC outcomes (any IHC, NE marker-positive, strict NE+/AR-, NE marker-positive without NE+/AR-, AR marker-negative) |
+| `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): five outcome-specific maps of binary AUC versus survival mean AUC(t), with marginal CIs and Cox HR/count summaries; all five IHC outcomes (any IHC, NE marker-positive, strict NE+/AR-, NE marker-positive without NE+/AR-, AR marker-negative) |
 | `supplement/S6_full_transfer_to_dfci.pdf` | Notebook 04 subpopulation comparison with `CLINICAL_MIN_EVENTS = 1` (every cell with an event is fitted) |
-| `supplement/S7_federated_checklist_transfer_to_DFCI.pdf` | Former main Figure 6 (generalized 0-day, 5-year checklist) |
+| `supplement/S7_federated_checklist_transfer_to_DFCI.pdf` | Former main Figure 6 (generalized 180-day, 5-year checklist) |
 | `supplement/S8_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
-| `supplement/S9_transfer_cox_hr_cohorts.pdf` | Score, TSG count (0–3) and Gleason Cox HRs per cohort, one-event floor |
+| `supplement/S9_transfer_cox_hr_cohorts.pdf` | Score, TSG count (0–3) and Gleason Cox HRs in three cohorts (ADT, ADT with Gleason, sequencing); panels a–c only, one-event floor |
 | `supplement/federated_checklist_transfer/*.pdf` | Landmark × horizon checklists; AUC for platinum, NEPC tiers 1 / 1–2 / 1–3 and AVPC, KM for platinum, NEPC tiers 1–3 and AVPC (as Figure 5) |
 
 The former S7 (full-model checklist transfer) is no longer produced. Figure 3 gives
@@ -168,8 +168,8 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
 | `transfer_checklists` | `06_transfer_checklists/` | Supplementary Fig 7: transfer checklists, plus one panel per landmark x horizon |
 | `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,180}_h1825/` | Notebook 07: five-year analyses at days 0/180, local Gleason/TSG augmentation, four-group risk |
-| `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `main/ihc_validation/data/`) | Main Fig 6, notebook 05: raw risk-score binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
-| `nepc_tier_specificity` (enabled by default) | `supplement/S8_nepc_tier_specificity.pdf` (data in `supplement/nepc_tier_specificity/data/`) | Supplementary Fig 8, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180 |
+| `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation/`) | Main Fig 6, notebook 05: raw risk-score binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
+| `nepc_tier_specificity` (enabled by default) | `supplement/S8_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 8, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180 |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
 score export. It reuses frozen no-DFCI XGBoost scores for the union-NEPC endpoint.
@@ -211,7 +211,7 @@ COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/ru
 ```
 
 Output: `supplement/S8_nepc_tier_specificity.pdf`, with aggregate CSVs, provenance and
-caption in `supplement/nepc_tier_specificity/data/`. A previous
+caption in `supplement/nepc_tier_specificity/` under the figure data root (see below). A previous
 `nepc_tiers_excluding_higher.pdf` is moved into the cache. Validate with
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
 
@@ -235,19 +235,23 @@ analysis keys, settings and survival denominators are validated during preparati
 `COMPASS_IHC_FIGURE_COHORT` selects a cohort (default `all`). The figure requires days
 0/180 and manifest schema version 2 (which adds `tte_mean_auc.csv`); rerun notebook 05
 through its export cell if preparation reports a stale manifest. Main Figure 6 is
-`main/06_ihc_validation.pdf` (15 × 10.5 in) under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
+`main/06_ihc_validation.pdf` (15 × 11.6 in) under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
 `COMPASS_FIG_ROOT/ADT_figures`), with aggregate CSVs, caption and provenance in
-`main/ihc_validation/data/`. A previous `ihc_lm0_180.pdf` is moved into the cache.
+`main/ihc_validation/` under the figure data root (see below). A previous `ihc_lm0_180.pdf` is moved into the cache.
 No patient predictions or audits are read or copied.
 
-Figure 6 shows any IHC and NE marker-positive IHC regardless of significance. AR marker-negative,
-`ne_pos_ar_neg` and `ne_marker_pos_wo_ne_pos_ar_neg` stay in the notebook's LR and survival tables but
-not the figure. Panel a is a vertical bar chart of out-of-fold LR binary AUCs with
-patient-bootstrap CIs. Panel b puts the day-0 and day-180 Cox HRs per SD on one forest
-plot (full eligible population, 95% Wald CIs, nominal two-sided Wald p-values), as in
-Figure 5. Panel c shows one mean AUC(t) per outcome and landmark, using the same
-IPCW estimator and grid as the NEPC tier supplement, with bootstrap CIs. There are no
-panel subtitles, C-index or footer text; unavailable estimates are labeled "Not estimable".
+Figure 6 includes all five IHC outcomes at both landmarks: any IHC, NE marker-positive,
+strict NE+/AR-, NE marker-positive without NE+/AR-, and AR marker-negative.
+Each outcome has a square discrimination map: binary AUC of the untransformed frozen
+risk score on x, and survival-weighted IPCW mean AUC(t) on y. All five maps use the
+same 0-1 axes, with reference lines at 0.5. Gold circles mark day 0; blue triangles
+mark day 180. A thin line joins complete landmark estimates; it is not an individual
+patient trajectory or a significance test. Horizontal and vertical crossbars show
+separate marginal patient-bootstrap 95% CIs, not a joint confidence region.
+Below each map, separate binary and survival events/patients accompany full-population
+Cox HR per SD, 95% Wald CI and nominal two-sided Wald P. Missing coordinates and CIs
+are labeled; a point requires both coordinates, and missing estimates are never zero.
+A sixth cell contains a reading guide. No models or statistical estimators change.
 Validate the integration using `Rscript tests/test_ihc_figures.R` (synthetic inputs).
 
 `FIGURE_GROUPS` in `figure_workflow.R` maps each toggle to its prepared jobs
@@ -335,7 +339,16 @@ model. The default 1,000 patient bootstrap resamples repeat fitting and tuning;
 
 Set `COMPASS_MANUSCRIPT_FIG_ROOT` to the figures repository containing `main/`
 and `supplement/` to publish there directly. It defaults to
-`<COMPASS_FIG_ROOT>/ADT_figures`. Both R entry scripts support this group:
+`<COMPASS_FIG_ROOT>/ADT_figures`. The figure folder holds PDFs only. The data
+(tables, captions, methods and provenance) for `ihc_validation`, `nepc_tier_specificity`
+and `checklist_augmentation` goes to `COMPASS_MANUSCRIPT_DATA_ROOT`, using the same
+`main/` and `supplement/` subpaths. That root defaults to:
+
+- `<COMPASS_FIG_ROOT>/ADT_figure_data`, or
+- a sibling `<COMPASS_MANUSCRIPT_FIG_ROOT>_data` when the figure root is overridden.
+
+A `data/` folder left inside the figure exports by an earlier run is moved into
+that group's cache under `previous_exports/`. Both R entry scripts support this group:
 
 ```sh
 export COMPASS_FIGURE_GROUPS=checklist_augmentation
@@ -347,7 +360,7 @@ Rscript COMPASS/notebooks/figures/run_figure_render.R
 Both landmarks have their own output subfolder under `main/alternative_06/`:
 `lm0_h1825/` and `lm180_h1825/`. Each contains
 `06_checklist_augmentation.pdf` and separate b–d panels, with aggregate CSVs
-and methods in its own `data/` subfolder.
+and methods in the matching `main/alternative_06/lm*_h1825/` folder under the figure data root.
 `COMPASS_AUGMENTATION_LANDMARKS` defaults to `0,180` in both notebook and R;
 set it to `0` for the primary alone or `180` for the additional landmark. Each
 landmark has its own cohorts, fits, bootstrap diagnostics, and cache/receipt.
@@ -411,3 +424,5 @@ and documented Gleason. The ADT-day-0 genomic sensitivity requires a pre-ADT rep
 | `figure_typography.R` | Shared fonts and sizes (also read by the Python plots) |
 | `prepare_figure_data.py` | Python preparation called from notebook 06 |
 | `retained_exports.txt` | Legacy curated export list |
+
+Figure layout: S4 reserves 4 inches for the AUC barplot row; checklist cards retain their content-driven height. S6 is 25% taller at the same width. S7 defaults to the generalized day-180, 5-year checklist in both subtype-label sets. Figure 6 uses outcome-specific discrimination maps; S8 uses horizontal intervals with separate numeric columns. Both use day-0 circles and day-180 triangles. Re-run R preparation before rendering to rebuild cached scenes.

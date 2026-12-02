@@ -57,7 +57,9 @@ local({
   pdf <- file.path(root,"figures","supplement","S8_nepc_tier_specificity.pdf")
   stopifnot(file.info(pdf)$size>1000,!dir.exists(file.path(root,"figures","main")),
     !file.exists(file.path(output,"nepc_tiers_excluding_higher.pdf")),
-    !any(grepl("patient|person_id|raw_c",list.files(output,recursive=TRUE))))
+    !dir.exists(output),!length(list.files(file.path(root,"figures"),recursive=TRUE,pattern="[.](csv|txt|json|md)$")),
+    file.exists(file.path(root,"figures_data","supplement","nepc_tier_specificity",c("summary.csv","caption.txt","provenance.json"))),
+    !any(grepl("patient|person_id|raw_c",list.files(file.path(root,"figures_data"),recursive=TRUE))))
   before <- file.info(pdf)$mtime
   entry("run_figure_render"); stopifnot(identical(before,file.info(pdf)$mtime))
   writeLines("broken",pdf); entry("run_figure_render"); stopifnot(file.info(pdf)$size>1000)
@@ -69,6 +71,7 @@ local({
   tables$summary <- summary; tables$counts$n[1] <- 999; publish()
   entry("final_figure_data_prep",success=FALSE)
   tables$counts <- counts; publish()
-  ggplot2::ggsave(file.path(root,"synthetic_preview.pdf"),prepared$plot,width=11,height=9,bg="white")
+  source("COMPASS/figures/figure_typography.R")
+  ggplot2::ggsave(file.path(root,"synthetic_preview.pdf"),prepared$plot,width=14,height=5.8,bg="white",device=figure_pdf_device)
   message("NEPC tier supplement workflow passed")
 })

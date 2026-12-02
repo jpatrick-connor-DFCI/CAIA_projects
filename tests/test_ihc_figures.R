@@ -96,7 +96,10 @@ local({
   writeLines("broken",files[1]); entry("run_figure_render")
   stopifnot(file.info(files[1])$size>1000)
   for(part in "main") {
-    output <- file.path(root,"figures",part,"ihc_validation","data")
+    # Tables/caption/provenance live outside the figure folder (sibling <manuscript root>_data).
+    stopifnot(!dir.exists(file.path(root,"figures",part,"ihc_validation")),
+      !length(list.files(file.path(root,"figures"),recursive=TRUE,pattern="[.](csv|txt|json|md)$")))
+    output <- file.path(root,"figures_data",part,"ihc_validation")
     d <- read.csv(file.path(output,"tte_mean_auc.csv"))
     stopifnot(setequal(d$landmark_days,c(0,180)),setequal(d$outcome,unique(keys$outcome)),
       !file.exists(file.path(output,"tte_auc.csv")),
@@ -124,19 +127,36 @@ local({
   # Exports from before the mean AUC(t) column are stale.
   schema <- 1L; publish(); entry("final_figure_data_prep",success=FALSE)
   schema <- 2L; publish()
-  # Inspect layers: one facet per outcome, landmarks on x; missing estimates are labeled, never zeros.
+  # Keyed pairing keeps binary/survival denominators distinct even if rows move.
   source("COMPASS/figures/figure_typography.R")
   source("COMPASS/figures/ihc_validation.R")
-  p <- ihc_bar_panel(prepared$tables$lr_models,"auc_raw_score","a","Risk-score AUC (95% CI)")
-  stopifnot(identical(levels(p$data$outcome_label),unname(IHC_FIGURE_OUTCOMES)),length(IHC_FIGURE_OUTCOMES)==5L,
-    identical(levels(p$data$landmark),c("Day 0","Day 180")),
-    sum(is.na(p$data$value))==1,!any(p$data$value==0,na.rm=TRUE),
-    sum(startsWith(p$data$label,"Not estimable"))==1,is.null(p$labels$subtitle))
-  p <- ihc_bar_panel(prepared$tables$tte_mean_auc,"mean_auc","c","Mean AUC(t) (95% CI)")
-  stopifnot(sum(is.na(p$data$value))==1,sum(startsWith(p$data$label,"Not estimable"))==1)
-  p <- ihc_hr_panel(prepared$tables)
-  stopifnot(nrow(p$data)==10L,setequal(as.character(p$data$landmark),c("Day 0","Day 180")),
-    sum(startsWith(p$data$label,"Not estimable"))==1,any(grepl("P = 0.4",p$data$label,fixed=TRUE)),any(grepl("P = 0.7",p$data$label,fixed=TRUE)))
-  ggplot2::ggsave(file.path(root,"synthetic_main.pdf"),prepared$plots$main,width=15,height=10.5,bg="white")
+  d <- ihc_discrimination_data(prepared$tables)
+  shuffled <- lapply(prepared$tables,function(x) x[rev(seq_len(nrow(x))),,drop=FALSE])
+  stopifnot(identical(d,ihc_discrimination_data(shuffled)),nrow(d)==10L,
+    all(d$binary_n==800),all(d$survival_n==710),sum(!d$plottable)==2L,
+    sum(grepl("not estimable",d$note))==2L)
+  panels <- lapply(seq_along(IHC_FIGURE_OUTCOMES),function(i)
+    ihc_discrimination_panel(d,names(IHC_FIGURE_OUTCOMES)[i],letters[i]))
+  stopifnot(length(panels)==5L,nrow(panels[[1]]$connector)==0L,
+    nrow(panels[[2]]$connector)==0L,nrow(panels[[3]]$connector)==2L)
+  for(panel in panels) {
+    plotted <- panel$plot$data
+    stopifnot(all(is.finite(plotted$auc_raw_score)),all(is.finite(plotted$mean_auc)),
+      identical(panel$plot$coordinates$ratio,1),
+      identical(panel$plot$scales$get_scales("x")$limits,c(0,1)),
+      identical(panel$plot$scales$get_scales("y")$limits,c(0,1)))
+  }
+  # Missing CIs keep valid point coordinates, while labeling the missing interval.
+  no_ci <- prepared$tables
+  no_ci$lr_models[2,c("auc_raw_score_lo","auc_raw_score_hi")] <- NA
+  d_no_ci <- ihc_discrimination_data(no_ci)
+  stopifnot(sum(grepl("Binary AUC CI unavailable",d_no_ci$note))==1L,
+    sum(d_no_ci$plottable)==sum(d$plottable))
+  # All unavailable outcomes must still render their axes and count summaries.
+  unavailable <- prepared$tables
+  unavailable$lr_models[,c("auc_raw_score","auc_raw_score_lo","auc_raw_score_hi")] <- NA
+  stopifnot(inherits(ihc_figure_scene(unavailable),"gtable"))
+  ggplot2::ggsave(file.path(root,"synthetic_main.pdf"),prepared$plots$main,
+    width=IHC_FIGURE_SIZE[["width"]],height=IHC_FIGURE_SIZE[["height"]],bg="white",device=figure_pdf_device)
   message("IHC figure workflow passed")
 })
