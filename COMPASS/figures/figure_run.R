@@ -14,15 +14,16 @@
 #
 #   COMPASS_FIGURE_GROUPS=transfer_survival,transfer_checklists Rscript COMPASS/notebooks/figures/run_figure_render.R
 #
-# Subtype-label variant: COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj (or SUBTYPE_LABEL_VARIANT below)
+# Subtype-label variant: runs as w_avpc_adj by default (SUBTYPE_LABEL_VARIANT below), which
 # writes a separate set to <COMPASS_FIG_ROOT>/ADT_figures/w_avpc_adj (data: ADT_figure_data/w_avpc_adj)
 # in which AVPC-adjacent is a class for every subtype prediction: Fig 2 reads
 # primary_label_with_avpc_adjacent with AVPC-adjacent as its own class, and the Fig 5 / S7
 # transfer panels add the AVPC + adjacent endpoint. It reuses notebook 06's prepared data
-# and keeps its own scene cache, so the default set is untouched:
+# and keeps its own scene cache, so the original set is untouched. To regenerate the
+# original primary_label set in ADT_figures:
 #
-#   COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
-#   COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj Rscript COMPASS/notebooks/figures/run_figure_render.R
+#   COMPASS_SUBTYPE_LABEL_VARIANT=default Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+#   COMPASS_SUBTYPE_LABEL_VARIANT=default Rscript COMPASS/notebooks/figures/run_figure_render.R
 
 # ---- Figure groups ----------------------------------------------------------
 # Prepare and render only the manuscript figures.
@@ -41,8 +42,9 @@ FIGURES <- c(
   ihc_validation          = TRUE,  # notebook 05: raw-score AUC, Cox HR, time-dependent AUC
   nepc_tier_specificity    = TRUE)  # notebook 04: NEPC tiers excluding higher tiers (supplement)
 
-# "default" (primary_label) or "w_avpc_adj" (primary_label_with_avpc_adjacent + AVPC + adjacent endpoint).
-SUBTYPE_LABEL_VARIANT <- Sys.getenv("COMPASS_SUBTYPE_LABEL_VARIANT", "default")
+# "w_avpc_adj" (primary_label_with_avpc_adjacent + AVPC + adjacent endpoint; the default) or
+# "default" (original primary_label set in ADT_figures). Override with COMPASS_SUBTYPE_LABEL_VARIANT.
+SUBTYPE_LABEL_VARIANT <- Sys.getenv("COMPASS_SUBTYPE_LABEL_VARIANT", "w_avpc_adj")
 # Groups that show subtype predictions; the w_avpc_adj set renders only these by
 # default because the other groups would be identical copies of the default set.
 SUBTYPE_VARIANT_GROUPS <- c("llm", "transfer_survival", "transfer_checklists")

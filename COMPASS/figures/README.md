@@ -23,7 +23,8 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
    COMPASS_FIGURE_GROUPS=transfer_survival,transfer_checklists Rscript COMPASS/notebooks/figures/run_figure_render.R
    ```
 
-   **AVPC-adjacent label set.** `COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj` builds a
+   **AVPC-adjacent label set (current default).** The scripts above run with
+   `COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj` unless you set it, building a
    separate figure set under `ADT_figures/w_avpc_adj` (data under
    `ADT_figure_data/w_avpc_adj`) in which AVPC-adjacent is a class for every
    subtype prediction. In this set:
@@ -40,8 +41,10 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
    set. It reuses notebook 06's prepared data and keeps its own scene cache, so
    the default set is unchanged:
 
+   To regenerate the original `primary_label` set in `ADT_figures` (all groups):
+
    ```sh
-   export COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj
+   export COMPASS_SUBTYPE_LABEL_VARIANT=default
    Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
    Rscript COMPASS/notebooks/figures/run_figure_render.R
    ```

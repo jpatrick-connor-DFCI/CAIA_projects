@@ -197,7 +197,9 @@ local({
     COMPASS_DATA_ROOT = root, COMPASS_FIG_ROOT = cfg$fig_root,
     COMPASS_FIGURE_DATA_ROOT = cfg$cache_root,
     COMPASS_FIGURE_GROUPS = "federated_univariable,federated_multivariable,transfer_survival,transfer_checklists",
-    COMPASS_FEDERATED_RESULTS = fed_path)
+    COMPASS_FEDERATED_RESULTS = fed_path,
+    # figure_run.R defaults to the w_avpc_adj set; these checks cover the original layout.
+    COMPASS_SUBTYPE_LABEL_VARIANT = "default")
   previous <- Sys.getenv(names(variables), unset = NA)
   on.exit(for (name in names(previous)) {
     if (is.na(previous[[name]])) Sys.unsetenv(name)
