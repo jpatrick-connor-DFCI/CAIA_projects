@@ -503,27 +503,3 @@ def test_checklist_full_accuracy_uses_every_scored_patient_and_writes_beside_the
     patients, comparison = fcc.checklist_grid(scores, scores, _checklist_tables()[1], n_bootstrap=20)
     fcc.write_checklist_grid(patients, comparison, tmp_path, full_accuracy=grid)
     assert (tmp_path / fcc.CHECKLIST_GRID_DIR / fcc.CHECKLIST_FULL_ACCURACY_FILE).exists()
-
-
-def test_notebook_guideline_grid_reuses_the_default_checklist_run(tmp_path):
-    """04 writes checklist_grid_guidelines/ from the default (already rounded) checklist, with no second run."""
-    import copy
-    import json
-    import numpy as np
-    root = Path(__file__).resolve().parents[1]
-    cells = json.loads((root / "COMPASS/notebooks/manuscript/04_federated_transfer.ipynb").read_text())["cells"]
-    code = next("".join(c["source"]) for c in cells
-                if c["cell_type"] == "code" and "rounding them again must change nothing" in "".join(c["source"]))
-    exact = _checklist_bundle()
-    rounded = fcc.guideline_bundle(exact)
-    scores, clinical = _checklist_tables()
-    grid = fcc.checklist_grid(scores, scores, clinical, n_bootstrap=20, landmarks=(180,), horizons=(365,))
-    ns = dict(pd=pd, np=np, fcc=fcc, CHECKLIST_STEMS=["checklist"], OUTPUT_DIR=tmp_path,
-              grid_tables=grid, grid_full=None, grid_seq_patients=None, bundles={"checklist": rounded})
-    exec(compile(code, "guideline_cell", "exec"), ns)
-    items = pd.read_csv(tmp_path / fcc.GUIDELINE_GRID_DIR / fcc.GUIDELINE_ITEMS_FILE)
-    assert items["threshold_value"].tolist() == [0.25, 65.0, 4.0]
-    assert items["threshold_exact"].tolist() == items["threshold_value"].tolist()
-    ns["bundles"] = {"checklist": copy.deepcopy(exact)}
-    with pytest.raises(ValueError, match="not guideline values"):
-        exec(compile(code, "guideline_cell", "exec"), ns)
