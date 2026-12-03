@@ -3737,8 +3737,10 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   row_heights <- unname(row_heights)
   # S6 is 10% taller than its previous 1.25-scaled layout.
   if(identical(key,"federated_05_transfer_no_dfci__no_d")) row_heights <- row_heights*1.25*1.10
-  # Keep the source point sizes comparable at a common manuscript placement width.
-  spec <- list(key=key,width=FIGURE_MANUSCRIPT_WIDTH,
+  # Main Figure 05 gets 20% more horizontal space at the existing point sizes.
+  width <- FIGURE_MANUSCRIPT_WIDTH *
+    if(identical(key,"federated_05_transfer_no_dfci__top_bottom_20_all_endpoints")) 1.20 else 1
+  spec <- list(key=key,width=width,
     height=sum(row_heights),layout=do.call(rbind,rows),titles=titles,
     row_heights=row_heights,shared_legend_panels=integer())
   list(plot=manuscript_combine(plots,spec),spec=spec,data=metrics,panels=plots,legend=paste(

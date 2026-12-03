@@ -96,7 +96,7 @@ ihc_discrimination_data <- function(tables) {
 
 IHC_LANDMARK_COLORS <- c(`Day 0`="#B58900",`Day 180`="#0072B2")
 IHC_LANDMARK_SHAPES <- c(`Day 0`=16,`Day 180`=17)
-IHC_FIGURE_SIZE <- c(width=FIGURE_MANUSCRIPT_WIDTH,height=12)
+IHC_FIGURE_SIZE <- c(width=FIGURE_MANUSCRIPT_WIDTH,height=10.2)
 
 ihc_discrimination_panel <- function(d,outcome,tag) {
   d <- d[d$outcome==outcome,,drop=FALSE]
