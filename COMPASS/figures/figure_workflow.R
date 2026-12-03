@@ -2116,6 +2116,10 @@ plot_federated_transfer_cox_hr <- function(d, model_family=FEDERATED_TRANSFER_KM
   span <- diff(log(limits))
   limits <- exp(log(limits)+c(-.08,if(compact) .10 else .9)*max(span,.2))
   d$row <- as.numeric(d$landmark)
+  # Compact rows leave room below each landmark for its estimate text, so the facet strip's centre sits
+  # on the last row. Place the predictor label midway between the landmark rows instead.
+  y_limits <- c(-.25,length(landmarks)+.1)
+  strip_vjust <- if(compact) (mean(seq_along(landmarks))-y_limits[1])/diff(y_limits) else .5
   model <- federated_transfer_model_label(model_family)
   colors <- vapply(shown,function(x) if(is.null(predictors[[x]]$color))
     unname(federated_transfer_colors(model)[[model]]) else predictors[[x]]$color,character(1))
@@ -2132,12 +2136,12 @@ plot_federated_transfer_cox_hr <- function(d, model_family=FEDERATED_TRANSFER_KM
     geom_point(size=2.4,na.rm=TRUE) +
     annotation +
     (if(compact) scale_y_continuous(breaks=seq_along(levels(d$landmark)),
-      labels=levels(d$landmark),limits=c(-.25,length(landmarks)+.1),expand=expansion(0))) +
+      labels=levels(d$landmark),limits=y_limits,expand=expansion(0))) +
     scale_color_manual(values=colors,guide="none") +
     scale_x_log10(limits=limits,labels=scales::label_number(accuracy=.1),expand=expansion(0)) +
     facet_grid(predictor_label~endpoint_label,switch="y") +
     labs(x="Hazard ratio (95% CI; log scale)",y=NULL) +
-    federated_transfer_theme() + theme(legend.position="none",strip.text.y.left=element_text(angle=0))
+    federated_transfer_theme() + theme(legend.position="none",strip.text.y.left=element_text(angle=0,vjust=strip_vjust))
 }
 
 # Supplementary figure: one forest per cohort (a-c), stacked, each row as tall as its

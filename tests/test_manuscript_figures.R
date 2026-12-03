@@ -564,6 +564,11 @@ stopifnot(all(hr_plot$data$model_family=="xgboost_cox"),setequal(hr_plot$data$co
   identical(hr_plot$data$label[1],sprintf("%.2f (%.2f–%.2f)\nP = %.2g · %s/%s",hr_plot$data$hazard_ratio[1],
     hr_plot$data$ci_lower[1],hr_plot$data$ci_upper[1],hr_plot$data$p_value[1],
     scales::comma(hr_plot$data$n[1]),scales::comma(hr_plot$data$events[1]))))
+# Figure 5b (compact): predictor labels sit midway between the Day 0 and Day 180 rows, not on Day 180.
+compact_hr <- plot_federated_transfer_cox_hr(bind_rows(cox_hr,mutate(cox_hr,landmark_days=0)),compact=TRUE)
+stopifnot(isTRUE(all.equal(compact_hr$theme$strip.text.y.left$vjust,(1.5+.25)/2.35)),
+  identical(hr_plot$theme$strip.text.y.left$vjust,.5))
+invisible(ggplotGrob(compact_hr))
 # Missing gene status must not restrict score/Gleason, and missing Gleason must not
 # restrict genes. Score/Gleason use all eligible ADT rows, including unsequenced patients.
 missing_genes <- km_input
