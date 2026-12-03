@@ -43,11 +43,14 @@ local({
     if(success && status!=0) stop(paste(readLines(log),collapse="\n"))
     if(!success) stopifnot(status!=0)
   }
+  # The R toggle must override a values-mode variable inherited by fresh processes.
+  Sys.setenv(COMPASS_MEAN_AUC_DISPLAY="values")
   entry("final_figure_data_prep")
   stopifnot(!dir.exists(file.path(root,"figures")))
   prepared <- readRDS(file.path(root,"cache","nepc_tier_specificity","prepared.rds"))
   # S8 shows tiers 1-3, 2-3 excluding 1, and 3 excluding 1-2; t1_only/t2_only are validated but not drawn.
-  stopifnot(all(vapply(prepared$tables,nrow,integer(1))==6L),
+  stopifnot(identical(prepared$signature$mean_auc_display,"ci"),
+    all(vapply(prepared$tables,nrow,integer(1))==6L),
     all(vapply(prepared$tables,function(d) all(d$outcome %in% c("t1_t2_t3","t2_t3_no_t1","t3_no_t1_t2")),logical(1))),
     !"horizon_days" %in% names(prepared$tables$auc),sum(is.na(prepared$tables$auc$mean_auc))==1,
     sum(is.na(prepared$tables$summary$hr_per_sd))==1,any(prepared$tables$summary$p_wald>.05,na.rm=TRUE))

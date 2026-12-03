@@ -28,7 +28,9 @@
 # ---- Figure groups ----------------------------------------------------------
 # Mean AUC(t): "ci" (default) shows 95% CIs; "values" prints the metric above bars/points.
 # Applies to both preparation and rendering; rerun preparation after switching.
-MEAN_AUC_DISPLAY <- Sys.getenv("COMPASS_MEAN_AUC_DISPLAY", "ci")
+# This switch is authoritative, including when the shell inherits an older
+# COMPASS_MEAN_AUC_DISPLAY=values setting. Edit it here to change both stages.
+MEAN_AUC_DISPLAY <- "ci"
 Sys.setenv(COMPASS_MEAN_AUC_DISPLAY=MEAN_AUC_DISPLAY)
 # Prepare and render only the manuscript figures.
 MANUSCRIPT_ONLY <- TRUE
@@ -62,6 +64,8 @@ if (!exists("script_dir")) script_dir <- file.path(Sys.getenv("CAIA_PROJECT_ROOT
 pipeline_path <- normalizePath(file.path(script_dir, "COMPASS_generate_figures_pipeline.R"), mustWork = TRUE)
 source(pipeline_path)
 invisible(figure_mean_auc_display())
+message("Mean AUC(t) display: ",figure_mean_auc_display(),
+  if(figure_mean_auc_ci()) " (95% confidence intervals)" else " (numeric values)")
 SUBTYPE_LABEL_VARIANTS_RUN <- if (identical(SUBTYPE_LABEL_VARIANT, "both")) names(SUBTYPE_LABEL_VARIANTS) else SUBTYPE_LABEL_VARIANT
 for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {  # validates each value
   options(compass.subtype_label_variant = variant); invisible(subtype_label_variant())

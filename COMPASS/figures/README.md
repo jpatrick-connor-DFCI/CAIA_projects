@@ -61,16 +61,18 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
    validation, and the standalone ESMO figures. Missing CIs are marked
    unavailable in CI mode. Figure 06 always keeps both AUC error bars;
    other metrics' CIs retain their existing display.
-   To switch modes without editing R, use the same setting for both stages:
+   Set `MEAN_AUC_DISPLAY <- "ci"` or `MEAN_AUC_DISPLAY <- "values"` in
+   `figure_run.R`, then run both stages:
 
    ```sh
-   COMPASS_MEAN_AUC_DISPLAY=ci Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
-   COMPASS_MEAN_AUC_DISPLAY=ci Rscript COMPASS/notebooks/figures/run_figure_render.R
+   Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+   Rscript COMPASS/notebooks/figures/run_figure_render.R
    ```
 
-   Use `values` to switch to printed estimates. The setting is included in scene cache
-   signatures; switching requires preparation before rendering. The standalone
-   `ESMO_AI_Figures.R` script also reads `COMPASS_MEAN_AUC_DISPLAY`.
+   The R switch overrides inherited `COMPASS_MEAN_AUC_DISPLAY` values, and both
+   stages print the selected mode at startup. The setting is included in scene
+   cache signatures; switching requires preparation before rendering. The
+   standalone `ESMO_AI_Figures.R` script reads `COMPASS_MEAN_AUC_DISPLAY` directly.
 
 The R code never calls Python. Missing or changed prepared inputs stop with a
 message to rerun notebook 06 (notebook 07 for `checklist_augmentation`).
@@ -311,7 +313,7 @@ stay under `COMPASS_FIGURE_DATA_ROOT`. Figures are written as PDF only; PNG/SVG 
 | `COMPASS_FIGURE_DATA_ROOT` | `<COMPASS_DATA_ROOT>/figure_data` |
 | `COMPASS_RHINO_ROOT` | `<COMPASS_DATA_ROOT>/rhino_data_v2` |
 | `COMPASS_FEDERATED_RESULTS`, `COMPASS_FEDERATED_TRANSFER_NO_DFCI`, `COMPASS_FEDERATED_FIGURE_DATA` | paths under `COMPASS_RHINO_ROOT`; set the same values for notebook 06 |
-| `COMPASS_MEAN_AUC_DISPLAY` | `ci`; use `values` for printed estimates |
+| `MEAN_AUC_DISPLAY` in `figure_run.R` | `"ci"`; edit to `"values"` for printed estimates; overrides the environment for both R stages |
 | `COMPASS_RENDER_PROFILE` | `fast` (200 dpi rasters); `publication` uses 600 dpi |
 | `COMPASS_RENDER_OVERWRITE`, `COMPASS_PREPARE_OVERWRITE` | `false` |
 | `COMPASS_RENDER_WORKERS`, `COMPASS_PREPARE_WORKERS` | `2`, `1` |

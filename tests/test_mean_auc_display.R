@@ -2,6 +2,7 @@
 source("COMPASS/figures/COMPASS_generate_figures_pipeline.R")
 source("COMPASS/figures/figure_workflow.R")
 source("COMPASS/figures/ihc_validation.R")
+source("COMPASS/figures/nepc_tier_specificity.R")
 
 local({
   previous <- Sys.getenv("COMPASS_MEAN_AUC_DISPLAY",unset=NA_character_)
@@ -64,6 +65,35 @@ local({
     text <- labels(p)
     stopifnot(!any(text %in% c("NA","NaN","0.000")),
       if(mode=="ci") "CI unavailable" %in% text else "0.700" %in% text)
+  }
+
+  # A fresh Rscript inherits shell variables too. Execute the actual entry
+  # script's display configuration with the old values-mode environment.
+  Sys.setenv(COMPASS_MEAN_AUC_DISPLAY="values")
+  configuration <- new.env()
+  for(expr in parse("COMPASS/figures/figure_run.R")) {
+    if(!is.call(expr)) next
+    if(identical(expr[[1]],as.name("<-")) && identical(expr[[2]],as.name("MEAN_AUC_DISPLAY")))
+      eval(expr,configuration)
+    if(identical(expr[[1]],as.name("Sys.setenv")) && "COMPASS_MEAN_AUC_DISPLAY" %in% names(expr)) {
+      eval(expr,configuration)
+      break
+    }
+  }
+  stopifnot(figure_mean_auc_ci())
+  fig5 <- manuscript_federated_transfer_no_dfci(metrics,include=character(),model_families="xgboost_cox")
+  s6 <- manuscript_federated_transfer_no_dfci(metrics,include=character(),key="federated_05_transfer_no_dfci__no_d")
+  tier_data <- do.call(rbind,lapply(names(NEPC_TIER_SHOWN),function(outcome)
+    transform(validation,outcome=outcome,p_wald=.01)))
+  s8 <- nepc_tier_panels(list(summary=tier_data,auc=tier_data))[[2]]$plot
+  for(p in list(fig5$panels[[1]],s6$panels[[1]],s8)) {
+    ci <- which(vapply(p$layers,function(layer) inherits(layer$geom,"GeomErrorbar"),logical(1)))
+    stopifnot(length(ci)==1L,!"0.700" %in% labels(p))
+    built <- ggplot2::ggplot_build(p)$data[[ci]]
+    bounds <- if(isTRUE(built$flipped_aes[1])) c("xmin","xmax") else c("ymin","ymax")
+    stopifnot(nrow(built)>0,all(is.finite(as.matrix(built[bounds]))),
+      all(built[[bounds[2]]]>built[[bounds[1]]]))
+    invisible(figure_plot_grob(p))
   }
 })
 cat("Mean AUC(t) display modes passed.\n")
