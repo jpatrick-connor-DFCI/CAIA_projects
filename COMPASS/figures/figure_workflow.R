@@ -499,7 +499,9 @@ figure_manuscript_destination <- function(destination, fig_root) {
 figure_archive_removed_supplements <- function(config, groups) {
   retired <- c(transfer_checklists="S7_federated_checklist_transfer_to_DFCI.pdf",
     transfer_survival="S9_transfer_cox_hr_cohorts.pdf")
-  paths <- file.path(figure_arm_root(config$fig_root,"ADT"),"supplement",retired[names(retired) %in% groups])
+  root <- config$manuscript_fig_root
+  if(is.null(root)) root <- figure_arm_root(config$fig_root,"ADT")
+  paths <- file.path(root,"supplement",retired[names(retired) %in% groups])
   paths <- paths[file.exists(paths)]
   if(!length(paths)) return(invisible(NULL))
   parent <- file.path(config$cache_root,"previous_exports")
@@ -1335,7 +1337,7 @@ render_federated_checklist_cards <- function(root,federated_path,dpi,overwrite,v
   }
   heights <- c(4.0,panel_in+.4)
   p <- gridExtra::arrangeGrob(grobs=grobs,ncol=1,heights=grid::unit(heights,"in"))
-  save_federated_panel(p,federated_output_path(root,stem,".pdf"),13,sum(heights),dpi,overwrite)
+  save_federated_panel(p,federated_output_path(root,stem,".pdf"),FIGURE_MANUSCRIPT_WIDTH,sum(heights),dpi,overwrite)
   invisible(loaded)
 }
 
@@ -1564,7 +1566,7 @@ federated_transfer_strip_counts <- function(d, landmark=0) {
   d <- d[d$landmark_days==landmark,,drop=FALSE]
   if(!nrow(d)) return(NULL)
   d <- d %>% group_by(endpoint) %>% summarise(n=max(n_patients),events=max(n_events),.groups="drop")
-  setNames(sprintf("Day %d: n = %s, %s events",as.integer(landmark),scales::comma(d$n),scales::comma(d$events)),
+  setNames(sprintf("Day %d: n=%s\n%s events",as.integer(landmark),scales::comma(d$n),scales::comma(d$events)),
     d$endpoint)
 }
 
@@ -1686,7 +1688,7 @@ plot_federated_transfer_intervals <- function(d, clinical=FALSE, limits=NULL) {
     figure_mean_auc_layer(position=dodge,width=0) +
     geom_point(position=dodge,size=2,na.rm=TRUE) +
     scale_color_manual(values=colors,breaks=names(colors),name="Landmark",drop=TRUE) +
-    scale_y_continuous(expand=expansion(mult=c(.15,.15))) +
+    scale_y_continuous(breaks=scales::breaks_extended(n=3),expand=expansion(mult=c(.15,.15))) +
     facet_grid(.~endpoint_label) + coord_flip(ylim=limits) +
     labs(x=NULL,y="Mean AUC(t)") + federated_transfer_theme() +
     theme(legend.position="bottom",panel.grid.major.y=element_line(color="#eeeeee",linewidth=.3))
@@ -2062,7 +2064,7 @@ federated_transfer_cox_hr <- function(km) {
 # existed (no `cohort` column) are drawn whole; score-only ones (no `predictor`) draw
 # the score block alone.
 plot_federated_transfer_cox_hr <- function(d, model_family=FEDERATED_TRANSFER_KM_FIGURE$model_family,
-    cohort=names(FEDERATED_TRANSFER_COX_HR_MAIN_COHORTS), show_counts=TRUE) {
+    cohort=names(FEDERATED_TRANSFER_COX_HR_MAIN_COHORTS), show_counts=TRUE, compact=FALSE) {
   d <- d[d$model_family==model_family & d$endpoint %in% names(FEDERATED_TRANSFER_ENDPOINTS),,drop=FALSE]
   if("cohort" %in% names(d)) d <- d[d$cohort %in% cohort,,drop=FALSE]
   if(!nrow(d)) return(NULL)
@@ -2085,18 +2087,27 @@ plot_federated_transfer_cox_hr <- function(d, model_family=FEDERATED_TRANSFER_KM
   if(!show_counts) d$label <- ifelse(d$estimable,
     sprintf("%.2f (%.2f–%.2f)\nP = %.2g",d$hazard_ratio,d$ci_lower,d$ci_upper,d$p_value),
     "Not estimable")
+  if(compact) d$label <- gsub("\n"," · ",d$label,fixed=TRUE)
   limits <- range(c(1,d$ci_lower,d$ci_upper),finite=TRUE)
-  # Leave room on the right for the printed estimates.
-  span <- diff(log(limits)); limits <- exp(log(limits)+c(-.08,.9)*max(span,.2))
+  # In the manuscript, estimates sit below their intervals rather than
+  # extending the statistical axis to make a large annotation gutter.
+  span <- diff(log(limits))
+  limits <- exp(log(limits)+c(-.08,if(compact) .10 else .9)*max(span,.2))
+  d$row <- as.numeric(d$landmark)
   model <- federated_transfer_model_label(model_family)
   colors <- vapply(shown,function(x) if(is.null(predictors[[x]]$color))
     unname(federated_transfer_colors(model)[[model]]) else predictors[[x]]$color,character(1))
   names(colors) <- levels(d$predictor_label)
-  ggplot(d,aes(hazard_ratio,landmark,color=predictor_label)) +
+  ggplot(d,if(compact) aes(hazard_ratio,row,color=predictor_label) else
+    aes(hazard_ratio,landmark,color=predictor_label)) +
     geom_vline(xintercept=1,linetype="dashed",color="grey55",linewidth=.4) +
     geom_errorbar(aes(xmin=ci_lower,xmax=ci_upper),orientation="y",width=.2,linewidth=.6,na.rm=TRUE) +
     geom_point(size=2.4,na.rm=TRUE) +
-    geom_text(aes(x=limits[2],label=label),hjust=1,size=2.2,lineheight=.9,color="#52514e") +
+    (if(compact) geom_text(aes(x=limits[2],y=row-.22,label=label),
+      hjust=1,vjust=1,size=2.2,lineheight=.9,color="#52514e") else
+      geom_text(aes(x=limits[2],label=label),hjust=1,size=2.2,lineheight=.9,color="#52514e")) +
+    (if(compact) scale_y_continuous(breaks=seq_along(levels(d$landmark)),
+      labels=levels(d$landmark),limits=c(.1,length(landmarks)+.3),expand=expansion(0))) +
     scale_color_manual(values=colors,guide="none") +
     scale_x_log10(limits=limits,labels=scales::label_number(accuracy=.1),expand=expansion(0)) +
     facet_grid(predictor_label~endpoint_label,switch="y") +
@@ -2263,8 +2274,10 @@ plot_federated_transfer_horizon_risk <- function(tables, model_family, landmark,
       aes(group=stratifier_label),color="grey75",linewidth=.6) +
     geom_linerange(aes(ymin=probability_lo,ymax=probability_hi),linewidth=.7,na.rm=TRUE) +
     geom_point(size=2.4,na.rm=TRUE) +
-    geom_text(data=function(x) x[!is.finite(x$probability),,drop=FALSE],
-      aes(y=0,label=ifelse(is.na(n) | n==0,"No patients","Not estimable")),
+    geom_text(data=function(x) x %>% group_by(stratifier_label) %>%
+      mutate(label_hjust=if_else(as.integer(droplevels(group))==1L,.15,.85)) %>%
+      ungroup() %>% filter(!is.finite(probability)),
+      aes(y=0,hjust=label_hjust,label=ifelse(is.na(n) | n==0,"No\npatients","Not\nestimable")),
       color="grey40",vjust=-.5,size=2.5,show.legend=FALSE) +
     scale_color_manual(values=c(low="#2166ac",high="#b2182b"),guide="none") +
     expand_limits(y=0) +
@@ -2853,21 +2866,21 @@ manuscript_specs <- function() {
     # Panels a-e only: the data-availability and federated site-count panels are not part of the figure.
     spec("01_cohort_overview", MANUSCRIPT_COHORT_MEMBERS, 9,
       rbind(c(1,1,2,2),c(1,1,3,3),c(4,4,5,5)),
-      MANUSCRIPT_COHORT_TITLES, width=10)),
+      MANUSCRIPT_COHORT_TITLES, width=FIGURE_MANUSCRIPT_WIDTH)),
     # Figure 2 per cohort; cohort details remain in the sidecar legend.
     lapply(names(FIGURE2_COHORTS),function(variant) spec(paste0("02_llm_nepc_avpc__",variant),
       figure2v3_stems(variant), 8*1.05, rbind(1:2,3:4),
-      c("Subtype: chart-review agreement","Subtype classification metrics","NEPC/AVPC proxy subtypes","Platinum enrichment"), width=10)),
+      c("Subtype: chart-review agreement","Subtype classification metrics","NEPC/AVPC proxy subtypes","Platinum enrichment"), width=FIGURE_MANUSCRIPT_WIDTH)),
     list(
     # Federated Figure 3: the local Figure 3 layout drawn from pooled federated results.
     spec("federated_03_univariable", c(paste0("fed3_volcano_landmark",c(0,180)),
       "fed3_trajectory_psa",paste0("fed3_km_quintile_psa_landmark",manuscript_dfci_km_landmark),
       "fed3_trajectory_testosterone",paste0("fed3_km_quintile_testosterone_landmark",manuscript_dfci_km_landmark)), 11.03*.95,
       rbind(c(1,1,1,2,2,2),rep(7,6),c(3,3,3,4,4,4),c(5,5,5,6,6,6)),
-      c("Day 0","Day 180","PSA trajectory","PSA: extreme deciles",
-        "Testosterone trajectory","Testosterone: extreme deciles"),
+      c("Day 0","Day 180","PSA trajectory","PSA: extreme quintiles",
+        "Testosterone trajectory","Testosterone: extreme quintiles"),
       # Volcano row (a, b) 10% taller than the trajectory/KM rows, which keep their 10.7-in-figure size.
-      row_heights=c(1.65,.32,1.5,1.5), shared_legend_panels=1:2, width=10)))
+      row_heights=c(1.65,.32,1.5,1.5), shared_legend_panels=1:2, width=FIGURE_MANUSCRIPT_WIDTH)))
 }
 
 # Keys sharing the Figure 3 layout and restyling (manuscript_univariable_restyle).
@@ -3063,7 +3076,7 @@ manuscript_captions_default <- function() {
     # The federated manuscript set is numbered separately (federated_figure<N>).
     federated_03_univariable=caption(
       "Federated Figure 3. Pooled univariable laboratory associations with platinum treatment and longitudinal PSA and testosterone patterns across four sites.",
-      "Results pool the Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering (MSK) ADT cohorts. (a,b) Federated univariable Cox associations at ADT initiation (a) and 180 days (b). Only pre-landmark mean laboratory features are shown. The horizontal axis gives the hazard ratio per standard deviation on a logarithmic scale in the observed risk-associated direction; labels specify higher or lower values. The solid vertical line marks HR = 1. For negative coefficients, hazard ratios and confidence limits are reciprocated (with limits reversed), corresponding to a one-SD decrease in the modeled feature, not a reciprocal transformation of the laboratory value. The vertical axis gives -log10(q), capped at 30 with triangles for larger values. The dotted line marks q = 0.05. Benjamini-Hochberg adjustment is recalculated separately at each landmark across all available valid mean-feature tests before height, effect-size or CI display exclusions. Original two-sided P values are unchanged, and original q values are retained in the data table. Colors identify laboratory categories. Direction is chosen from the observed coefficient and does not establish causality or a clinical cutpoint. Counts of displayed significant means and the testing-family size accompany each panel in the data legend. (c,e) Pooled mean log1p-transformed PSA (c) and testosterone (e) trajectories by subsequent platinum status; points and shading denote the mean and 95% confidence interval, and only bins containing at least 10 patients per stratum are shown. The dotted vertical line denotes ADT initiation. (d,f) Pooled Kaplan-Meier platinum-free survival from the 180-day landmark comparing the bottom and top 10% of the pre-landmark mean PSA (d) or testosterone (f) distribution, with cutoffs computed across all four sites. The middle 80% is omitted, equal values remain together, shading denotes pointwise 95% confidence intervals, and P values are from log-rank tests. Because platinum treatment is rare, the vertical axis is truncated below 1 to show separation between curves.",
+      "Results pool the Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering (MSK) ADT cohorts. (a,b) Federated univariable Cox associations at ADT initiation (a) and 180 days (b). Only pre-landmark mean laboratory features are shown. The horizontal axis gives the hazard ratio per standard deviation on a logarithmic scale in the observed risk-associated direction; labels specify higher or lower values. The solid vertical line marks HR = 1. For negative coefficients, hazard ratios and confidence limits are reciprocated (with limits reversed), corresponding to a one-SD decrease in the modeled feature, not a reciprocal transformation of the laboratory value. The vertical axis gives -log10(q), capped at 30 with triangles for larger values. The dotted line marks q = 0.05. Benjamini-Hochberg adjustment is recalculated separately at each landmark across all available valid mean-feature tests before height, effect-size or CI display exclusions. Original two-sided P values are unchanged, and original q values are retained in the data table. Colors identify laboratory categories. Direction is chosen from the observed coefficient and does not establish causality or a clinical cutpoint. Counts of displayed significant means and the testing-family size accompany each panel in the data legend. (c,e) Pooled mean log1p-transformed PSA (c) and testosterone (e) trajectories by subsequent platinum status; points and shading denote the mean and 95% confidence interval, and only bins containing at least 10 patients per stratum are shown. The dotted vertical line denotes ADT initiation. (d,f) Pooled Kaplan-Meier platinum-free survival from the 180-day landmark comparing the bottom and top 20% of the pre-landmark mean PSA (d) or testosterone (f) distribution, with cutoffs computed across all four sites. The middle 60% is omitted, equal values remain together, shading denotes pointwise 95% confidence intervals, and P values are from log-rank tests. Because platinum treatment is rare, the vertical axis is truncated below 1 to show separation between curves.",
       "Panels a and b display features with finite estimates, absolute log hazard ratios of at most 4, and confidence-interval upper-to-lower ratios below 100; mean-feature q values were calculated before these display exclusions. Panels c-f were drawn from aggregate site exports (binned means and Kaplan-Meier curves) without patient-level data. Cohorts included 22,138 patients (664 platinum events) at day 0 and 21,216 (564) at day 180; by site at day 0, Dana-Farber contributed 5,853 (231 events), Fred Hutch 3,277 (90), Johns Hopkins 3,069 (35), and MSK 9,939 (308). The trajectory analyses include 22,035 patients for PSA and 17,937 for testosterone. Cutoffs, group sizes, events, and log-rank P values for d and f are reported in federated_km_quintile_summary.csv. Within-site versions are provided as supplementary figures. ADT, androgen-deprivation therapy; CBC, complete blood count; CMP, comprehensive metabolic panel; LFT, liver-function test; PSA, prostate-specific antigen; SD, standard deviation."),
     federated_04_multivariable=caption(
       "Federated Figure 4. Federated multivariable laboratory models for prediction of platinum treatment.",
@@ -3144,7 +3157,7 @@ manuscript_theme <- function() ggplot2::theme(
   legend.key.width=grid::unit(9,"pt"),legend.key.height=grid::unit(9,"pt"),
   legend.margin=ggplot2::margin(0,0,0,0),legend.box.margin=ggplot2::margin(0,0,0,0),
   panel.spacing=grid::unit(6,"pt"),plot.title.position="plot",
-  plot.margin=ggplot2::margin(5,5,5,5)) + figure_font_theme()
+  plot.margin=ggplot2::margin(5,12,5,5)) + figure_font_theme()
 
 manuscript_style <- function(p, title=NULL, tag=NULL) {
   if(!inherits(p,"ggplot")) return(p)
@@ -3172,6 +3185,11 @@ manuscript_grob <- function(p,width,height,legend_size=NULL) {
   if(inherits(p,"ggplot")) figure_plot_grob(p,legend_size=legend_size) else figure_style_grob(p)
 }
 
+manuscript_transfer_strip_label <- function(x) {
+  x <- gsub("Platinum (training endpoint)","Platinum\n(training)",x,fixed=TRUE)
+  gsub("AVPC + adjacent","AVPC +\nadjacent",x,fixed=TRUE)
+}
+
 manuscript_combine <- function(plots,spec,shared_legend=FALSE,tag_offset=0L) {
   legends <- list(); grobs <- list()
   inline_legend_panels <- if(is.null(spec$shared_legend_panels)) integer() else
@@ -3188,8 +3206,18 @@ manuscript_combine <- function(plots,spec,shared_legend=FALSE,tag_offset=0L) {
       }
     }
     if(startsWith(spec$key,"federated_05_transfer") && inherits(p,"ggplot"))
-      p <- p + ggplot2::theme(plot.margin=ggplot2::margin(2,3,2,3),
+      p <- p + ggplot2::theme(plot.margin=ggplot2::margin(2,12,2,3),
         panel.spacing=grid::unit(3,"pt"),legend.box.spacing=grid::unit(2,"pt"))
+    if(startsWith(spec$key,"federated_05_transfer") && inherits(p,"ggplot")) {
+      # Wrap long headers without altering the endpoint labels in source data.
+      facet <- p$facet
+      p$facet <- ggplot2::ggproto(NULL,facet)
+      p$facet$params$labeller <- ggplot2::labeller(endpoint_label=manuscript_transfer_strip_label)
+    }
+    if(identical(spec$key,"federated_05_transfer_no_dfci__no_d") && inherits(p,"ggplot"))
+      p <- p + ggplot2::theme(strip.text.x=ggplot2::element_text(
+        margin=ggplot2::margin(t=4,b=8)),strip.switch.pad.grid=grid::unit(4,"pt"),
+        panel.spacing.x=grid::unit(14,"pt"))
     if(spec$key %in% MANUSCRIPT_UNIVARIABLE_KEYS && i<=2) p <- p + ggplot2::theme(
       plot.subtitle=ggplot2::element_text(size=FIGURE_FONT_SIZES[["subtitle"]],face="bold",hjust=.5,
         margin=ggplot2::margin(b=2)),
@@ -3357,7 +3385,7 @@ manuscript_incidence <- function(d) {
     ggplot2::geom_text(ggplot2::aes(x=hi,label=sprintf("%.1f%%%s",rate,ifelse(n_events<25,"*",""))),
       hjust=-.18,size=2.5,color="#52514e") +
     ggplot2::scale_fill_manual(values=colors,drop=FALSE) + yscale(TRUE) +
-    ggplot2::scale_x_continuous(limits=c(0,max(good$hi)*1.22),expand=ggplot2::expansion(mult=c(0,.01))) +
+    ggplot2::scale_x_continuous(limits=c(0,max(good$hi)*1.40),expand=ggplot2::expansion(mult=c(0,.01))) +
     ggplot2::labs(x="Observed events (%)",y=NULL,fill=NULL) + ggplot2::theme_classic() +
     ggplot2::theme(panel.grid.major.x=ggplot2::element_line(color="grey92",linewidth=.3),
       axis.ticks.y=ggplot2::element_blank(),axis.line.y=ggplot2::element_blank())
@@ -3380,7 +3408,7 @@ manuscript_incidence <- function(d) {
       inherit.aes=FALSE,hjust=0,size=2.5)
     assign(which,p)
   }
-  spec <- list(key="03_cohort_sensitivity_supplement",width=7.2,height=3.6,
+  spec <- list(key="03_cohort_sensitivity_supplement",width=FIGURE_MANUSCRIPT_WIDTH,height=3.6,
     layout=matrix(1:2,1),titles=c("Endpoint incidence","Cohort size and event count"))
   list(plot=manuscript_combine(list(a,b),spec,shared_legend=TRUE),panels=list(a,b),spec=spec,data=d,
     legend=paste("Landmark day",paste(unique(d$landmark_days),collapse=", "),
@@ -3427,8 +3455,8 @@ manuscript_dfci_cohort_sensitivity <- function(incidence,association) {
   }
   association <- manuscript_log_hazard_axis(association) +
     ggplot2::scale_y_discrete(labels=function(x) unname(manuscript_cohort_labels[x]))
-  association_grob <- manuscript_grob(manuscript_style(association,NULL,"c"),7.2,5)
-  spec <- list(key="03_cohort_sensitivity_supplement",width=7.2,height=8.7,
+  association_grob <- manuscript_grob(manuscript_style(association,NULL,"c"),FIGURE_MANUSCRIPT_WIDTH,5)
+  spec <- list(key="03_cohort_sensitivity_supplement",width=FIGURE_MANUSCRIPT_WIDTH,height=8.7,
     layout=rbind(c(1,2),c(3,3)),titles=c("Endpoint incidence","Cohort size and event count",
       "PSA and testosterone associations"),row_heights=c(3.6,5.1))
   combined <- gridExtra::arrangeGrob(grobs=list(incidence$plot,association_grob),ncol=1,
@@ -3523,7 +3551,7 @@ manuscript_federated_multivariable <- function(performance,coefficients,importan
       ggplot2::scale_y_discrete(labels=manuscript_federated_feature_label)
   }
   rows <- if(full) c(2.5,pmax(3,counts_by_kind*.2)) else c(.9,1,1)
-  spec <- list(key=key,width=if(full) 12 else 10,height=if(full) min(190,sum(rows)+.8) else 10.5,
+  spec <- list(key=key,width=FIGURE_MANUSCRIPT_WIDTH,height=if(full) min(190,sum(rows)+.8) else 10.5,
     layout=matrix(1:3,3),row_heights=rows,
     titles=c("Test mean AUC(t)","Elastic-Net coefficients","XGBoost feature importance"))
   p <- manuscript_multivariable_labs(plots,spec)
@@ -3608,7 +3636,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
     paste0("Patients/events by landmark — ",federated_transfer_count_note(metrics),"."))
   hr_family <- if(length(model_families)==1L) model_families else FEDERATED_TRANSFER_KM_FIGURE$model_family
   hr_panel <- if(is.null(cox_hr)) NULL else plot_federated_transfer_cox_hr(
-    filter(cox_hr,landmark_days %in% settings$landmarks),hr_family,show_counts=FALSE)
+    filter(cox_hr,landmark_days %in% settings$landmarks),hr_family,show_counts=FALSE,compact=TRUE)
   if(!is.null(cox_hr) && is.null(hr_panel)) message("Federated Figure 5: no Cox hazard ratios for ",hr_family,"; omitting panel b")
   if(!is.null(hr_panel)) {
     plots[[2L]] <- hr_panel; titles <- c(titles,"Cox hazard ratio")
@@ -3683,9 +3711,8 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   row_heights <- unname(row_heights)
   # S6 is 10% taller than its previous 1.25-scaled layout.
   if(identical(key,"federated_05_transfer_no_dfci__no_d")) row_heights <- row_heights*1.25*1.10
-  # 10 in (not the usual 7.2) keeps the one-row b-d legends unclipped; d's is ~8.5 in.
-  # The e-g probability layout needs 12.5 in for its three faceted panels; heights scale with it.
-  spec <- list(key=key,width=max(if(probability_endpoints) 12.5 else 10,3*length(unique(metrics$endpoint))),
+  # Keep the source point sizes comparable at a common manuscript placement width.
+  spec <- list(key=key,width=FIGURE_MANUSCRIPT_WIDTH,
     height=sum(row_heights),layout=do.call(rbind,rows),titles=titles,
     row_heights=row_heights,shared_legend_panels=integer())
   list(plot=manuscript_combine(plots,spec),spec=spec,data=metrics,panels=plots,legend=paste(
@@ -3966,10 +3993,17 @@ manuscript_build <- function(items,tables,root) {
       if(all(c("ycen","ymin","ymax") %in% names(plots[[1]]$data))) {
         plots[[1]]$data$ymin <- plots[[1]]$data$ycen-.4
         plots[[1]]$data$ymax <- plots[[1]]$data$ycen+.4
+        # Give the final prediction-cohort box extra vertical padding for its
+        # multiline label; reconnect arrows to the updated box boundaries.
+        last <- which.min(plots[[1]]$data$ycen)
+        plots[[1]]$data$ymin[last] <- plots[[1]]$data$ycen[last]-.49
+        plots[[1]]$data$ymax[last] <- plots[[1]]$data$ycen[last]+.49
         plots[[1]]$layers <- lapply(plots[[1]]$layers,function(layer) {
           copy <- ggplot2::ggproto(NULL,layer)
           if(inherits(copy$geom,"GeomSegment") && is.data.frame(copy$data)) {
-            copy$data$y <- copy$data$y-.09;copy$data$yend <- copy$data$yend+.09
+            boxes <- plots[[1]]$data
+            copy$data$y <- boxes$ymin[match(copy$data$i,boxes$i)]
+            copy$data$yend <- boxes$ymax[match(copy$data$i+1,boxes$i)]
           }
           copy
         })

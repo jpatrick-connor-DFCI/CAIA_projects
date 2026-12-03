@@ -46,10 +46,10 @@ nepc_tier_tables <- function(tables) {
 
 nepc_tier_panels <- function(tables) list(
   figure_validation_panel(tables$summary,NEPC_TIER_SHOWN,
-    "hr_per_sd","hr_lo","hr_hi","a  Survival association",
+    "hr_per_sd","hr_lo","hr_hi","a  Survival\nassociation",
     "HR per SD (log scale)",log_scale=TRUE,p_column="p_wald"),
   figure_validation_panel(tables$auc,NEPC_TIER_SHOWN,
-    "mean_auc","mean_auc_lo","mean_auc_hi","b  Survival discrimination",
+    "mean_auc","mean_auc_lo","mean_auc_hi","b  Survival\ndiscrimination",
     "Mean AUC(t)",show_outcomes=FALSE))
 
 nepc_tier_scene <- function(tables) figure_validation_scene(nepc_tier_panels(tables),
@@ -114,7 +114,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
     unchanged <- file.exists(path) && identical(previous$pdf,unname(tools::md5sum(path)))
     if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
       temporary <- tempfile(".nepc-tier-",tmpdir=dirname(path),fileext=".pdf")
-      ggplot2::ggsave(temporary,prepared$plot,width=14,height=5.8,dpi=dpi,device=figure_pdf_device,bg="white")
+      ggplot2::ggsave(temporary,prepared$plot,width=FIGURE_MANUSCRIPT_WIDTH,height=5.8,dpi=dpi,device=figure_pdf_device,bg="white")
       if(!file.rename(temporary,path)) stop("Cannot publish NEPC tier figure")
     }
     data_out <- file.path(data_root,"supplement","nepc_tier_specificity")

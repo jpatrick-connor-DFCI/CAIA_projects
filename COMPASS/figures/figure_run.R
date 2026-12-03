@@ -50,8 +50,9 @@ FIGURES <- c(
 
 # "default" (original primary_label set in ADT_figures), "both" or "w_avpc_adj"
 # (primary_label_with_avpc_adjacent + AVPC + adjacent endpoint). Override with
-# COMPASS_SUBTYPE_LABEL_VARIANT.
-SUBTYPE_LABEL_VARIANT <- Sys.getenv("COMPASS_SUBTYPE_LABEL_VARIANT", "default")
+# COMPASS_SUBTYPE_LABEL_VARIANT. Render both by default so alternate PDFs and
+# retired-supplement cleanup stay in sync with the main set.
+SUBTYPE_LABEL_VARIANT <- Sys.getenv("COMPASS_SUBTYPE_LABEL_VARIANT", "both")
 # Groups that show subtype predictions; the w_avpc_adj set renders only these
 # because the other groups would be identical copies of the default set.
 SUBTYPE_VARIANT_GROUPS <- c("llm", "transfer_survival", "transfer_checklists")

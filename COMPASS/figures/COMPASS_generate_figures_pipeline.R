@@ -2155,8 +2155,10 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
         geom_col(fill = COLOR_PLATINUM_POS, width = 0.6, na.rm = TRUE) +
         geom_text(aes(label = if_else(is.na(value), "n/a", sprintf("%.2f", value)),
                       y = coalesce(value, 0)), vjust = -0.4, size = 3.2, color = "#0b0b0b") +
-        facet_wrap(~ class, nrow = 1) +
-        coord_cartesian(ylim = c(0, 1.05)) +
+        facet_wrap(~ class, nrow = if(subtype_with_adjacent()) 2 else 1,
+          labeller = labeller(class = function(x) gsub("AVPC-adjacent","AVPC-\nadjacent",x,fixed=TRUE))) +
+        scale_y_continuous(breaks=seq(0,1,.25)) +
+        coord_cartesian(ylim = c(0, if(subtype_with_adjacent()) 1.18 else 1.05)) +
         labs(x = NULL, y = "Metric value (one-vs-rest)", title = "Panel A2 — classifier metrics") +
         theme_fig() +
         theme(plot.title = element_text(face = "bold", size = 11),

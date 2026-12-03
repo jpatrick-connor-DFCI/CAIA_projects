@@ -31,7 +31,7 @@ stopifnot(identical(as.character(score$group),c("Bottom 10%","Top 10%")),
   is.na(score$probability_lo[2]),is.na(score$probability_hi[2]),score$n[2]==30L)
 built <- suppressMessages(ggplot2::ggplot_build(p))
 stopifnot(all(c("Bottom 10%","Top 10%") %in% built$layout$panel_params[[1]]$x$get_labels()),
-  "Not estimable" %in% built$data[[4]]$label)
+  "Not\nestimable" %in% built$data[[4]]$label)
 
 # An absent top group is also shown, explicitly as having no patients.
 tables$gradient <- filter(gradient,group!="Top 10%")
@@ -39,7 +39,7 @@ p <- plot_federated_transfer_horizon_risk(tables,"xgboost_cox",180L)
 score <- filter(p$data,stratifier=="score_decile")
 stopifnot(setequal(as.character(score$group),c("Bottom 10%","Top 10%")),
   is.na(score$n[score$group=="Top 10%"]),
-  "No patients" %in% suppressMessages(ggplot2::ggplot_build(p))$data[[4]]$label)
+  "No\npatients" %in% suppressMessages(ggplot2::ggplot_build(p))$data[[4]]$label)
 cat("Figure 5 vertical accuracy and visible score deciles passed.\n")
 
 # Notebook 04's six-endpoint export must survive loading and plotting intact.
@@ -53,7 +53,7 @@ loaded <- load_federated_transfer(directory)
 stopifnot(nrow(loaded)==nrow(metrics),setequal(loaded$endpoint,FEDERATED_TRANSFER_DEFAULT_ENDPOINTS))
 fig <- manuscript_federated_transfer_no_dfci(loaded,include=character(),model_families="xgboost_cox")
 stopifnot(!anyNA(fig$panels[[1]]$data$endpoint_label),
-  length(unique(fig$panels[[1]]$data$endpoint_label))==6L,fig$spec$width>=18)
+  length(unique(fig$panels[[1]]$data$endpoint_label))==6L,fig$spec$width==FIGURE_MANUSCRIPT_WIDTH)
 
 cat("Six-endpoint transfer loading and discrimination passed.\n")
 
@@ -81,7 +81,7 @@ local({
     s9 <- manuscript_federated_transfer_cox_hr_cohorts(hr)
     for(figure in list(s6,s9)) {
       stopifnot(setequal(figure$data$endpoint,expected),length(figure$panels)==3L,
-        figure$spec$width==3*length(expected))
+        figure$spec$width==if(identical(figure$spec$key,"federated_05_transfer_no_dfci__no_d")) FIGURE_MANUSCRIPT_WIDTH else 3*length(expected))
       for(panel in figure$panels) {
         stopifnot(setequal(panel$data$endpoint,expected),"avpc" %in% panel$data$endpoint)
         built <- ggplot2::ggplot_build(panel)

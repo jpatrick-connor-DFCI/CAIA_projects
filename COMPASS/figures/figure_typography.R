@@ -3,6 +3,9 @@
 FIGURE_TYPOGRAPHY <- jsonlite::fromJSON(file.path(dirname(tail(Filter(Negate(is.null), lapply(sys.frames(), function(frame) frame$ofile)), 1)[[1]]),
   "..", "..", "survival_common", "figure_typography.json"))
 FIGURE_FONT_SIZES <- unlist(FIGURE_TYPOGRAPHY$sizes)
+# Full-width manuscript figures share a canvas so identical point sizes remain
+# identical when the figures are placed at the same publication width.
+FIGURE_MANUSCRIPT_WIDTH <- 10
 figure_font_face <- function(role) if(role %in% c("axis_title","strip","title","tag")) "bold" else "plain"
 
 # Resolve before constructing plots so measurement, text and devices agree.

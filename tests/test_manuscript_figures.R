@@ -70,7 +70,7 @@ stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_k
   setequal(unique(manuscript_base_key(names(captions))),names(MANUSCRIPT_SECTIONS)),
   grepl("any dated platinum",captions[["02_llm_nepc_avpc__lm0"]],fixed=TRUE),
   !grepl("(f) DFCI patients",captions[["01_cohort_overview"]],fixed=TRUE),
-  grepl("bottom and top 10%",captions[["federated_03_univariable"]],fixed=TRUE),
+  grepl("bottom and top 20%",captions[["federated_03_univariable"]],fixed=TRUE),
   !grepl("Kaplan-Meier",captions[["federated_05_transfer_no_dfci__no_d"]],fixed=TRUE),
   !grepl("Gleason score (d)",captions[["federated_05_transfer_no_dfci__no_d"]],fixed=TRUE),
   grepl("22,138 patients (664 platinum events)",captions[["federated_03_univariable"]],fixed=TRUE),
