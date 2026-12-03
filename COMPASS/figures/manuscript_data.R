@@ -150,7 +150,7 @@ manuscript_publish_package <- function(config, figure, files, provenance=list())
     "plot_data/: aggregate source values used to draw each component, before axis transformations and label rounding.",
     "Components follow construction order; multiple components can form one lettered panel (for example, landmark facets).",
     "Histogram files contain computed bin boundaries/counts/densities, not individual observations. Distribution summaries describe plotted observations after display filtering.",
-    "statistics/: existing supporting analysis tables, including estimates, uncertainty, P/q values, denominators, cutoffs and diagnostics where available. These can include undisplayed models or sensitivity results from the same figure family.",
+    "statistics/: existing supporting analysis tables, including estimates, uncertainty, P/q values, denominators, cutoffs and diagnostics where available. These can include undisplayed models or sensitivity results from the same figure family. Step-function KM curve tables are omitted (the drawn curves are in plot_data/); KM summaries, hazard ratios and risk tables are kept.",
     "caption.txt and legend.txt describe the analyses and presentation when available. Source captions retain their original numbering.",
     "columns.csv lists each table's columns/types; manifest.csv records row counts and checksums. Missing estimates remain missing; no new fits, tests, confidence intervals or imputed statistics are produced by this export.",
     "No patient-level inputs, identifiers, raw scores or clinical text are included. Regenerate via final_figure_data_prep.R followed by run_figure_render.R."),file.path(scratch,"README.txt"))
@@ -184,6 +184,28 @@ manuscript_bundle_index <- function(config) {
   for(name in c("index.csv","README.txt")) manuscript_copy_file(file.path(scratch,name),file.path(root,name))
 }
 
+# Trimmed to keep the bundle small for transfer off the cluster (2026-12-03).
+# Step-function KM curve tables (tens of MB in total, copied into every figure of
+# the same section) are not republished: the curves actually drawn are already in
+# each figure's plot_data/. Their summaries, HRs, gradients and risk tables remain.
+MANUSCRIPT_SOURCE_EXCLUDE <- "(_km_curves|_km_quintile_[^/]*_landmark[0-9]+|_cohort_km__)"
+manuscript_cell_token <- function(x) {
+  hit <- regmatches(x,regexpr("lm[0-9]+_h[0-9]+",x))
+  if(length(hit)) hit else NA_character_
+}
+manuscript_supporting_tables <- function(supporting, stem) {
+  if(!length(supporting)) return(supporting)
+  keep <- !grepl(MANUSCRIPT_SOURCE_EXCLUDE,basename(supporting))
+  # Landmark/horizon grid cells (federated_checklist_transfer) carry only their own
+  # cell's tables plus cell-independent ones, not all four cells' copies.
+  cell <- manuscript_cell_token(stem)
+  if(!is.na(cell)) {
+    tokens <- vapply(basename(supporting),manuscript_cell_token,character(1))
+    keep <- keep & (is.na(tokens) | tokens==cell)
+  }
+  supporting[keep]
+}
+
 manuscript_publish_scenes <- function(config, prepared, tasks) {
   plan <- manuscript_renders_plan()
   data_root <- figure_arm_data_root(config$fig_root,"ADT")
@@ -200,6 +222,7 @@ manuscript_publish_scenes <- function(config, prepared, tasks) {
     prefix <- sub("/manuscript$","",dirname(relative))
     supporting <- tables[startsWith(tables,paste0(data_root,"/",prefix,"/")) &
       grepl("[.](csv|txt|md|json)$",tables)]
+    supporting <- manuscript_supporting_tables(supporting,basename(relative))
     files <- scene$manuscript_data
     if(length(supporting)) files <- c(files,stats::setNames(supporting,
       paste0("statistics/source/",substring(supporting,nchar(data_root)+2L))))

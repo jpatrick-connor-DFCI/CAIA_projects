@@ -82,6 +82,14 @@ local({
   custom <- config; custom$manuscript_fig_root <- file.path(root,"custom","w_avpc_adj")
   stopifnot(manuscript_bundle_root(custom)==file.path(root,"custom","manuscript_data","w_avpc_adj"))
   options(compass.subtype_label_variant="default")
+  # Supporting tables omit KM step curves and other grid cells' copies.
+  src <- file.path("x",c("transfer_km_curves_no_dfci__platinum.csv","federated_km_quintile_psa_landmark0_by_site__platinum.csv",
+    "federated_cohort_km__platinum.csv","federated_km_quintile_summary__platinum.csv","transfer_km_cox_hr_no_dfci__platinum.csv",
+    "transfer_checklist_items_no_dfci_lm0_h365__platinum.csv","transfer_checklist_items_no_dfci_lm180_h365__platinum.csv",
+    "transfer_checklist_items_no_dfci__platinum.csv"))
+  stopifnot(identical(basename(manuscript_supporting_tables(src,"federated_06_checklist_no_dfci__lm0_h365.pdf")),
+      basename(src[c(4,5,6,8)])),
+    identical(basename(manuscript_supporting_tables(src,"federated_04_multivariable.pdf")),basename(src[4:8])))
   # Reject identifiers/nested cells and unsafe or reserved file names before publication.
   fails <- function(expr) inherits(tryCatch(force(expr),error=identity),"error")
   stopifnot(fails(manuscript_aggregate_table(data.frame(DFCI_MRN="001",n=3),"test")),
