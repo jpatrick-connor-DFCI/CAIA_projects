@@ -83,8 +83,10 @@ figure_mean_auc_layer <- function(position=ggplot2::position_identity(), horizon
 
 # Aligned horizontal estimates for aggregate validation figures. The numeric
 # column is a separate panel so labels never distort the statistical axis.
+# `tag` places a bold panel letter at the top left; headers=FALSE drops the
+# "Estimate (95% CI)" / "Events/patients" headers above the numeric column.
 figure_validation_panel <- function(d, outcomes, estimate, lo, hi, title,
-    axis_title, log_scale=FALSE, show_outcomes=TRUE, p_column=NULL) {
+    axis_title, log_scale=FALSE, show_outcomes=TRUE, p_column=NULL, tag=NULL, headers=TRUE) {
   d <- d[order(match(d$outcome,names(outcomes)),d$landmark_days),,drop=FALSE]
   d$landmark <- factor(paste("Day",d$landmark_days),levels=c("Day 0","Day 180"))
   d$y <- (length(outcomes)-match(d$outcome,names(outcomes)))*3 +
@@ -119,7 +121,9 @@ figure_validation_panel <- function(d, outcomes, estimate, lo, hi, title,
     ggplot2::geom_point(size=2.5,na.rm=TRUE) +
     ggplot2::scale_color_manual(values=c(`Day 0`="#B58900",`Day 180`="#0072B2")) +
     ggplot2::scale_shape_manual(values=c(`Day 0`=16,`Day 180`=17)) + yscale() +
-    ggplot2::labs(title=title,x=axis_title,y=NULL) + theme
+    ggplot2::labs(title=title,tag=tag,x=axis_title,y=NULL) + theme
+  if(!is.null(tag)) plot <- plot + ggplot2::theme(plot.tag.position="topleft",
+    plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1))
   plot <- plot + if(log_scale) ggplot2::scale_x_log10(
     limits=range(c(.8,1.25,d$value,d$lo,d$hi),finite=TRUE)*c(.85,1.15)) else
     ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25),
@@ -127,7 +131,9 @@ figure_validation_panel <- function(d, outcomes, estimate, lo, hi, title,
   labels <- ggplot2::ggplot(d,ggplot2::aes(x=0,y=y,label=label)) +
     ggplot2::geom_text(hjust=0,size=10/ggplot2::.pt,lineheight=1.05,family=FIGURE_FONT) +
     yscale() + ggplot2::scale_x_continuous(limits=c(0,1),expand=ggplot2::expansion(0)) +
-    ggplot2::labs(title=if(show_ci) "Estimate (95% CI)" else "Estimate",subtitle=if(is.null(p_column)) "Events/patients" else "Wald P · Events/patients",x=axis_title,y=NULL) + theme +
+    ggplot2::labs(title=if(headers) (if(show_ci) "Estimate (95% CI)" else "Estimate"),
+      subtitle=if(headers) (if(is.null(p_column)) "Events/patients" else "Wald P · Events/patients"),
+      tag=if(!is.null(tag)) " ",x=axis_title,y=NULL) + theme +
     ggplot2::theme(axis.text=ggplot2::element_blank(),axis.ticks=ggplot2::element_blank(),
       axis.line=ggplot2::element_blank(),axis.title.x=ggplot2::element_text(color="white"),
       plot.title=ggplot2::element_text(size=10))

@@ -54,6 +54,12 @@ local({
     all(vapply(prepared$tables,function(d) all(d$outcome %in% c("t1_t2_t3","t2_t3_no_t1","t3_no_t1_t2")),logical(1))),
     !"horizon_days" %in% names(prepared$tables$auc),sum(is.na(prepared$tables$auc$mean_auc))==1,
     sum(is.na(prepared$tables$summary$hr_per_sd))==1,any(prepared$tables$summary$p_wald>.05,na.rm=TRUE))
+  # Panel letters at the top left; no panel titles or numeric-column headers.
+  source("COMPASS/figures/figure_typography.R"); source("COMPASS/figures/nepc_tier_specificity.R")
+  panels <- nepc_tier_panels(prepared$tables)
+  stopifnot(identical(vapply(panels,function(p) p$plot$labels$tag,character(1)),c("a","b")),
+    all(vapply(panels,function(p) is.null(p$plot$labels$title) && is.null(p$labels$labels$title) &&
+      is.null(p$labels$labels$subtitle),logical(1))))
   stopifnot(file.rename(input,paste0(input,".hidden")))
   # Renumbering retires the former S8 only after a successful S6 render.
   old_pdf <- file.path(root,"figures","supplement","S8_nepc_tier_specificity.pdf")

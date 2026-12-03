@@ -44,13 +44,15 @@ nepc_tier_tables <- function(tables) {
   lapply(tables,function(d) d[d$outcome %in% names(NEPC_TIER_SHOWN),,drop=FALSE])
 }
 
+# Panel letters sit at the top left of each panel; no panel titles or column headers
+# (the caption describes the estimate, Wald P and events/patients columns).
 nepc_tier_panels <- function(tables) list(
   figure_validation_panel(tables$summary,NEPC_TIER_SHOWN,
-    "hr_per_sd","hr_lo","hr_hi","a  Survival\nassociation",
-    "HR per SD (log scale)",log_scale=TRUE,p_column="p_wald"),
+    "hr_per_sd","hr_lo","hr_hi",NULL,
+    "HR per SD (log scale)",log_scale=TRUE,p_column="p_wald",tag="a",headers=FALSE),
   figure_validation_panel(tables$auc,NEPC_TIER_SHOWN,
-    "mean_auc","mean_auc_lo","mean_auc_hi","b  Survival\ndiscrimination",
-    "Mean AUC(t)",show_outcomes=FALSE))
+    "mean_auc","mean_auc_lo","mean_auc_hi",NULL,
+    "Mean AUC(t)",show_outcomes=FALSE,tag="b",headers=FALSE))
 
 nepc_tier_scene <- function(tables) figure_validation_scene(nepc_tier_panels(tables),
   widths=c(4.2,2.6,2.5,2.1))
@@ -142,7 +144,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
       "Raw frozen union-NEPC endpoint scores are reused for patients at risk at ADT days 0/180. No score training, LR, train/validation split or cutoff optimization.",
       "Event date is the first dated pathology-tier NEPC union event after excluding unwanted tiers. Prior/undated target events are excluded.",
       "Follow-up follows Figure 5b: patients are censored at death or last contact, whichever came first, and 3,650 days after the landmark; target events after the cap remain censored, not diagnosed negatives. For tiers 1–3 the only difference from Figure 5b is the control group.",
-      "a. Full-population score-only Cox HR per population SD, 95% Wald CI and nominal two-sided Wald P without multiplicity correction. HR and mean AUC(t) panels share aligned outcome/landmark rows, with numeric estimates and events/patients in separate columns.",
+      "a. Full-population score-only Cox HR per population SD, 95% Wald CI and nominal two-sided Wald P without multiplicity correction. HR and mean AUC(t) panels share aligned outcome/landmark rows. The text beside each panel gives the estimate (95% CI); in a, the second line gives the Wald P and events/patients, and in b, events/patients.",
       "b. Raw-score survival-weighted IPCW mean AUC(t), using the existing federated week-grid estimator: event-time quartiles, at most 25 grid points, at least two supported horizons and >=50% grid coverage. This is not the arithmetic mean of four fixed-horizon AUCs.",
       figure_mean_auc_note(),
       "Patient-bootstrap 95% CIs use a fixed full-cohort grid, with censoring and support re-estimated per resample; at least ten valid draws required. Each cohort may have a different integration window; start/end times, valid horizons and bootstrap counts are exported.",
