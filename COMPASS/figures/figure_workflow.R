@@ -2118,14 +2118,17 @@ plot_federated_transfer_cox_hr <- function(d, model_family=FEDERATED_TRANSFER_KM
   colors <- vapply(shown,function(x) if(is.null(predictors[[x]]$color))
     unname(federated_transfer_colors(model)[[model]]) else predictors[[x]]$color,character(1))
   names(colors) <- levels(d$predictor_label)
+  annotation <- if(compact) geom_text(aes(x=limits[2],y=row-.16,label=label),
+    hjust=1,vjust=1,size=2.2,lineheight=.9,color="#52514e") else
+    geom_text(aes(x=limits[2],label=label),hjust=1,size=2.2,lineheight=.9,color="#52514e")
+  # Preserve the 10% reduction through the shared typography normalization.
+  if(compact) annotation$figure_font_size <- FIGURE_FONT_SIZES[["body"]]*.9
   ggplot(d,if(compact) aes(hazard_ratio,row,color=predictor_label) else
     aes(hazard_ratio,landmark,color=predictor_label)) +
     geom_vline(xintercept=1,linetype="dashed",color="grey55",linewidth=.4) +
     geom_errorbar(aes(xmin=ci_lower,xmax=ci_upper),orientation="y",width=.2,linewidth=.6,na.rm=TRUE) +
     geom_point(size=2.4,na.rm=TRUE) +
-    (if(compact) geom_text(aes(x=limits[2],y=row-.16,label=label),
-      hjust=1,vjust=1,size=2.2,lineheight=.9,color="#52514e") else
-      geom_text(aes(x=limits[2],label=label),hjust=1,size=2.2,lineheight=.9,color="#52514e")) +
+    annotation +
     (if(compact) scale_y_continuous(breaks=seq_along(levels(d$landmark)),
       labels=levels(d$landmark),limits=c(-.25,length(landmarks)+.1),expand=expansion(0))) +
     scale_color_manual(values=colors,guide="none") +
@@ -3222,7 +3225,7 @@ manuscript_combine <- function(plots,spec,shared_legend=FALSE,tag_offset=0L) {
     p <- manuscript_style(plots[[i]],spec$titles[i],
       if(length(plots)>1) letters[i+tag_offset] else NULL)
     if(startsWith(spec$key,"federated_05_transfer") && inherits(p,"ggplot") &&
-       !identical(spec$key,"federated_05_transfer_no_dfci__no_d")) {
+       !identical(spec$key,"federated_05_transfer_no_dfci__no_d") && !(i %in% spec$km_panels)) {
       for(scale in p$scales$scales) if(is.character(scale$labels) && any(grepl("(n=",scale$labels,fixed=TRUE))) {
         replacement <- scale$clone()
         replacement$labels <- sub(" \\(n=.*$","",scale$labels)
