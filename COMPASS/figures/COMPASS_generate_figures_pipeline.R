@@ -284,6 +284,7 @@ prepare_figure_text <- function(plot, width) {
       plot$labels[[field]] <- paste(vapply(strsplit(value, "\n", fixed = TRUE)[[1]],
         function(line) paste(strwrap(line, width = widths[[field]]), collapse = "\n"), character(1)), collapse = "\n")
   }
+  if(isTRUE(attr(plot,"figure_compact"))) return(figure_style_plot(plot))
   figure_style_plot(plot + theme(plot.title.position = "plot", plot.caption.position = "plot",
                legend.text = element_text(margin = margin(l = 5, r = 10)),
                legend.spacing.x = grid::unit(10,"pt"),
@@ -838,7 +839,8 @@ parse_feature <- function(name) {
 # Shared local/federated Figure 4 presentation. Callers supply already fitted
 # held-out metrics and feature gains; these functions never fit or pool models.
 plot_model_discrimination <- function(data, metric, ylabel, colors,
-                                     landmarks=c(0,180), show_legend=FALSE) {
+                                     landmarks=c(0,180), show_legend=FALSE,
+                                     mean_auc_display=figure_mean_auc_display()) {
   preferred <- c("Cox baseline (age)", "Elastic-Net Cox", "XGBoost Survival")
   existing <- if (is.factor(data$name)) levels(data$name) else unique(as.character(data$name))
   existing <- unique(c(existing, as.character(data$name)))
@@ -871,7 +873,7 @@ plot_model_discrimination <- function(data, metric, ylabel, colors,
       position = position_dodge(width = 0.85), width = 0.8, color = "white") +
       scale_linetype_manual(values = c(`TRUE` = "dashed", `FALSE` = "solid"), guide = "none")
   }
-  p <- p + (if(metric=="auc") figure_mean_auc_layer(position=position_dodge(width=.85)) else
+  p <- p + (if(metric=="auc") figure_mean_auc_layer(position=position_dodge(width=.85),display=mean_auc_display) else
     geom_text(aes(label = ifelse(is.finite(value), sprintf("%.3f", value), "")),
       position = position_dodge(width = 0.85), vjust = -0.4, size = 2.5, show.legend = FALSE)) +
     geom_hline(yintercept = 0.5, color = "grey", linetype = "dotted", linewidth = 0.9) +

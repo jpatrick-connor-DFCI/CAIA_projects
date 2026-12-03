@@ -1,10 +1,10 @@
-# Notebook 04: raw-score validation of union and exclusive NEPC tiers (Supplementary Figure S8).
+# Notebook 04: raw-score validation of union and exclusive NEPC tiers (Supplementary Figure S7).
 # Notebook 04 exports all five contrasts; the figure shows the three nested ones.
 NEPC_TIER_CONTRASTS <- c(t1_t2_t3="Tiers 1–3", t2_t3_no_t1="Tiers 2+3; no tier 1",
   t1_only="Tier 1 only", t2_only="Tier 2 only", t3_no_t1_t2="Tier 3 only")
 NEPC_TIER_SHOWN <- c(t1_t2_t3="Tiers 1–3", t2_t3_no_t1="Tiers 2–3; excluding tier 1",
   t3_no_t1_t2="Tier 3; excluding tiers 1–2")
-NEPC_TIER_FILENAME <- "S8_nepc_tier_specificity.pdf"
+NEPC_TIER_FILENAME <- "S7_nepc_tier_specificity.pdf"
 
 nepc_tier_tables <- function(tables) {
   columns <- list(summary=c("n","events","hr_per_sd","hr_lo","hr_hi","p_wald","cox_note"),
@@ -53,7 +53,7 @@ nepc_tier_panels <- function(tables) list(
     "Mean AUC(t)",show_outcomes=FALSE))
 
 nepc_tier_scene <- function(tables) figure_validation_scene(nepc_tier_panels(tables),
-  "NEPC tier sensitivity of the transferred risk score",widths=c(4.2,2.6,2.5,2.1))
+  widths=c(4.2,2.6,2.5,2.1))
 
 run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FALSE,render_overwrite=FALSE,dpi=200) {
   stage <- match.arg(stage,c("all","prepare","render"))
@@ -62,7 +62,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
   cache <- file.path(config$cache_root,"nepc_tier_specificity")
   output_root <- config$manuscript_fig_root
   if(is.null(output_root)) output_root <- file.path(config$fig_root,"ADT_figures")
-  # Supplementary Figure S8; aggregate tables go to <data root>/supplement/nepc_tier_specificity/.
+  # Supplementary Figure S7; aggregate tables go to <data root>/supplement/nepc_tier_specificity/.
   output <- file.path(output_root,"supplement","nepc_tier_specificity")
   data_root <- figure_manuscript_data_root(config)
   nested <- function(x,y) identical(figure_absolute_path(x),figure_absolute_path(y)) ||
@@ -121,14 +121,17 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
     dir.create(data_out,recursive=TRUE,showWarnings=FALSE)
     for(name in names(prepared$tables)) utils::write.csv(prepared$tables[[name]],file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
     jsonlite::write_json(prepared$manifest,file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)
-    # The pre-S8 export is kept in the cache, not beside the numbered supplement.
-    retired <- file.path(output,"nepc_tiers_excluding_higher.pdf")
-    if(file.exists(retired)) {
-      dir.create(file.path(cache,"previous_exports"),showWarnings=FALSE)
-      if(!file.rename(retired,file.path(cache,"previous_exports",basename(retired)))) stop("Cannot retire ",retired)
+    # Previous filenames are archived after the renumbered figure is published.
+    for(retired in c(file.path(output,"nepc_tiers_excluding_higher.pdf"),
+                    file.path(dirname(output),"S8_nepc_tier_specificity.pdf"))) if(file.exists(retired)) {
+      parent <- file.path(cache,"previous_exports")
+      dir.create(parent,showWarnings=FALSE)
+      archive <- tempfile("renumbered-",tmpdir=parent)
+      dir.create(archive)
+      if(!file.rename(retired,file.path(archive,basename(retired)))) stop("Cannot retire ",retired)
     }
     figure_retire_export_data(output,cache)
-    writeLines(c("Supplementary Figure S8. NEPC tier specificity of the frozen no-DFCI XGBoost NEPC tiers 1–3 risk score.",
+    writeLines(c("Supplementary Figure S7. NEPC tier specificity of the frozen no-DFCI XGBoost NEPC tiers 1–3 risk score.",
       "Three contrasts versus non-NEPC at ADT days 0 and 180: tiers 1–3; tiers 2–3 excluding anyone ever tier 1; tier 3 excluding anyone ever tier 1 or 2. Notebook 04 also exports tier 1 only and tier 2 only (not shown).",
       "Excluded-tier status uses original individual flags, checked against Stage-2 cumulative unions, over the entire recorded history including after the target event. These are retrospective conditional analyses, not deployable risk groups.",
       "Controls have no recorded broad NEPC or pathology-tier NEPC. Missing labels and untiered broad NEPC are excluded; absence of a recorded diagnosis does not prove biological absence.",

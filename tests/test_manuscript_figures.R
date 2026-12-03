@@ -8,7 +8,7 @@ p <- ggplot(tibble(x=1,y=2,label="Unchanged"),aes(x,y,label=label)) +
   theme(axis.title.y=element_text(size=20),axis.text.x=element_text(size=18))
 q <- manuscript_style(p,"Copy","A")
 stopifnot(p$layers[[1]]$aes_params$size==6,q$layers[[1]]$aes_params$size==FIGURE_FONT_SIZES[["body"]]/ggplot2::.pt,
-  q$theme$axis.title.y$size==9,q$theme$axis.title.y$face=="bold",q$theme$axis.text.x$size==8,
+  q$theme$axis.title.y$size==FIGURE_FONT_SIZES[["axis_title"]],q$theme$axis.title.y$face=="bold",q$theme$axis.text.x$size==FIGURE_FONT_SIZES[["body"]],
   identical(p$data,q$data),is.null(q$labels$title),identical(q$labels$tag,"a"))
 flow <- manuscript_style(p+theme(axis.text=element_blank()),"Flow","A")
 stopifnot(inherits(flow$theme$axis.text.x,"element_blank"),inherits(flow$theme$axis.text.y,"element_blank"))
@@ -33,7 +33,7 @@ stopifnot(identical(spec_keys[startsWith(spec_keys,"02_")],paste0("02_llm_nepc_a
     "Cohort: ADT day-0 prediction cohort with LLM label (n = 1,234)"),
   identical(manuscript_figure2_header("lm0",NULL),"Cohort: ADT day-0 prediction cohort with LLM label"))
 fed3_spec <- spec_by_key("federated_03_univariable")
-stopifnot(fed3_spec$height==11.03,fed3_spec$width==10,identical(fed3_spec$row_heights,c(1.65,.32,1.5,1.5)),
+stopifnot(fed3_spec$height==11.03*.95,fed3_spec$width==10,identical(fed3_spec$row_heights,c(1.65,.32,1.5,1.5)),
   identical(fed3_spec$shared_legend_panels,1:2),all(fed3_spec$layout[2,]==7),
   identical(manuscript_dfci_volcano_ylim,c(-.2,36)),
   manuscript_dfci_km_landmark==180,
@@ -51,7 +51,7 @@ stopifnot(inherits(direction,"gTree"),identical(direction_text,c("1","Larger ass
 landmark_header <- manuscript_center_landmark_header(ggplot()+labs(subtitle="+180 days"))
 stopifnot(landmark_header$theme$plot.subtitle$face=="bold",
   landmark_header$theme$plot.subtitle$hjust==.5,
-  landmark_header$theme$plot.subtitle$size==9)
+  landmark_header$theme$plot.subtitle$size==FIGURE_FONT_SIZES[["subtitle"]])
 
 # Captions mirror the paired Markdown/text layout used by the clinical text
 # embedding project and retain figure-specific audit language.
@@ -90,8 +90,8 @@ stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_k
   grepl("(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e)",main5,fixed=TRUE),
   grepl("(f-h) Probability of platinum treatment (f), NEPC (t1–t3) (g), and AVPC (h)",main5,fixed=TRUE),
   !grepl("NEPC-free",main5,fixed=TRUE),
-  # Supplementary Figure 7 (former main Figure 6) and the checklist grid show the same endpoint subsets.
-  startsWith(main6,"Supplementary Figure 7. "),
+  # The unnumbered legacy checklist composite and the checklist grid show the same endpoint subsets.
+  startsWith(main6,"Generalized federated checklist transfer. "),
   grepl("within 5 years",main5,fixed=TRUE),!grepl("10-year|10 years",main5),
   !grepl("displayed below panels c-e",main5,fixed=TRUE),
   all(vapply(grid_keys,function(k) grepl("(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival",
@@ -124,7 +124,7 @@ stopifnot(startsWith(readLines(caption_file("03_univariate/federated","federated
   file.exists(caption_file("01_cohort","figure1")),!file.exists(caption_file("02_llm","figure2")),
   file.exists(caption_file("02_llm","figure2_lm0")),
   file.exists(caption_file("05_transfer_survival","federated_figure5_no_d")),
-  startsWith(readLines(caption_file("06_transfer_checklists","federated_figure6"),n=1,warn=FALSE),"Supplementary Figure 7. "),
+  startsWith(readLines(caption_file("06_transfer_checklists","federated_figure6"),n=1,warn=FALSE),"Generalized federated checklist transfer. "),
   file.exists(caption_file("03_univariate/cohort_sensitivity","figure3_supplement")),
   file.exists(caption_file("04_multivariate/federated","federated_figure4")),
   !dir.exists(file.path(caption_root,"03_univariate","internal")),
@@ -171,7 +171,7 @@ stopifnot(inherits(fed_km,"ggplot"),grepl("bottom vs top 10%",fed_km$labels$titl
   federated_extreme_pct(fed_km_fixture(.1))==10)
 
 # Figure 1 is panels a-e only; Figure 2
-# gets a cohort header from the captured caption.
+# keeps the cohort header in the sidecar only.
 blank <- function(caption=NULL) list(plot=ggplot(tibble(x=1,y=1),aes(x,y))+geom_point()+labs(caption=caption))
 cohort_items <- setNames(lapply(MANUSCRIPT_COHORT_MEMBERS,function(stem) blank()),MANUSCRIPT_COHORT_MEMBERS)
 figure2_items <- setNames(lapply(figure2v3_stems("lm0"),function(stem)
@@ -179,8 +179,8 @@ figure2_items <- setNames(lapply(figure2v3_stems("lm0"),function(stem)
 built <- manuscript_build(c(cohort_items,figure2_items),character(),tempdir())
 stopifnot(setequal(names(built),c("01_cohort_overview","02_llm_nepc_avpc__lm0")),
   max(built[["01_cohort_overview"]]$spec$layout)==5,
-  identical(built[["02_llm_nepc_avpc__lm0"]]$spec$header,
-    "Cohort: ADT day-0 prediction cohort with LLM label (n = 2,100)"),
+  is.null(built[["02_llm_nepc_avpc__lm0"]]$spec$header),
+  built[["02_llm_nepc_avpc__lm0"]]$spec$height==8*1.05,
   inherits(built[["02_llm_nepc_avpc__lm0"]]$plot,"gtable"))
 
 # Endpoint selection does not combine event definitions or invent missing cells.
@@ -228,10 +228,10 @@ importance <- expand_grid(landmark_days=c(0,180),feature=c("PSA__max","person_id
 federated_models <- manuscript_federated_multivariable(performance,coefficients,importance)
 stopifnot(grepl("person_id",federated_models$legend,fixed=TRUE),
   federated_models$spec$key=="federated_04_multivariable",
-  federated_models$spec$width==10,federated_models$spec$height==11,
+  federated_models$spec$width==10,federated_models$spec$height==10.5,
   length(federated_models$spec$titles)==3,
-  inherits(federated_models$plot,"gtable"),nrow(federated_models$data)==8,
-  identical(levels(federated_models$data$name),names(FEDERATED_MODEL_COLORS)),
+  inherits(federated_models$plot,"gtable"),nrow(federated_models$data)==6,
+  identical(levels(federated_models$data$name),intersect(names(FEDERATED_MODEL_COLORS),setdiff(performance$name,"XGBoost baseline (age)"))),
   grepl("Day 180, Cox baseline (age)",federated_models$legend,fixed=TRUE),
   identical(manuscript_federated_feature_label(c("Alkaline phosphatase (max)",
     "Neutrophils absolute (n_observations)","Diastolic blood pressure (min)")),
@@ -284,12 +284,11 @@ transfer_metrics <- tidyr::expand_grid(endpoint=c("nepc","avpc","platinum"),
     delta_auc_vs_baseline=if_else(config=="both",.06,NA_real_),delta_auc_lo=.02,delta_auc_hi=.1)
 transfer_clinical <- mutate(filter(clinical_fixture(),subpopulation!="other"),endpoint=tolower(endpoint))
 fig5 <- manuscript_federated_transfer_no_dfci(transfer_metrics,transfer_clinical)
-fig5_strips <- levels(prepare_federated_transfer(transfer_metrics,
-  federated_transfer_strip_counts(transfer_metrics))$endpoint_label)
+fig5_strips <- levels(fig5$panels[[1]]$data$endpoint_label)
 stopifnot(fig5$spec$key=="federated_05_transfer_no_dfci",inherits(fig5$plot,"gtable"),
   identical(fig5$spec$titles,c("Discrimination","Patients with Gleason score","Sequenced patients",
     "Sequenced patients with Gleason score")),
-  abs(fig5$spec$height-11.2)<1e-9,identical(dim(fig5$spec$layout),c(4L,6L)),
+  abs(fig5$spec$height-sum(MANUSCRIPT_TRANSFER_ROW_HEIGHTS[c("first",rep("clinical",3))]))<1e-9,identical(dim(fig5$spec$layout),c(4L,6L)),
   all(apply(fig5$spec$layout,1,function(row) length(unique(row))==1)),
   grepl("b: patients with a Gleason score",fig5$legend,fixed=TRUE),
   grepl("c: sequenced patients,",fig5$legend,fixed=TRUE),
@@ -297,9 +296,9 @@ stopifnot(fig5$spec$key=="federated_05_transfer_no_dfci",inherits(fig5$plot,"gta
   grepl("combined Cox",fig5$legend,fixed=TRUE),!grepl("burden",fig5$legend,fixed=TRUE),
   grepl("PLATINUM: 0d 400/20",fig5$legend,fixed=TRUE),!grepl("ΔAUC",fig5$legend,fixed=TRUE),
   !grepl("ΔC",fig5$legend,fixed=TRUE),
-  # Endpoints run platinum, AVPC, NEPC; strips carry the day-0 counts.
-  identical(names(FEDERATED_TRANSFER_ENDPOINTS),c("platinum","avpc","nepc")),
-  identical(fig5_strips,paste0(unname(FEDERATED_TRANSFER_ENDPOINTS),"\nDay 0: n = 1,000, 30 events")))
+  # Endpoint strips omit cohort counts; the source tables retain them.
+  all(c("platinum","avpc","nepc") %in% names(FEDERATED_TRANSFER_ENDPOINTS)),
+  identical(fig5_strips,unname(FEDERATED_TRANSFER_ENDPOINTS)))
 fig5_no_d <- manuscript_federated_transfer_no_dfci(transfer_metrics,transfer_clinical,
   include=c("gleason","trio"),key="federated_05_transfer_no_dfci__no_d")
 stopifnot(fig5_no_d$spec$key=="federated_05_transfer_no_dfci__no_d",
@@ -311,7 +310,7 @@ stopifnot(identical(fig5_trio$spec$titles,c("Discrimination","Sequenced patients
 fallback_message <- NULL
 fig5_a <- withCallingHandlers(manuscript_federated_transfer_no_dfci(transfer_metrics,NULL),
   message=function(m) {fallback_message <<- c(fallback_message,conditionMessage(m)); invokeRestart("muffleMessage")})
-stopifnot(length(fig5_a$spec$titles)==1,fig5_a$spec$height==3.4,
+stopifnot(length(fig5_a$spec$titles)==1,fig5_a$spec$height==MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["first"]],
   any(grepl("clinical comparison unavailable",fallback_message,fixed=TRUE)))
 # Federated Figure 5 e-h: patient-level transfer scores -> aggregate KM tables.
 km_patients_fixture <- function(n=900) {
@@ -425,7 +424,7 @@ stopifnot(inherits(fig5_km$plot,"gtable"),length(fig5_km$spec$titles)==8,
     "5-year event-free probability")),
   identical(dim(fig5_km$spec$layout),c(6L,6L)),
   identical(fig5_km$spec$layout[5,],rep(5:7,each=2)),all(fig5_km$spec$layout[6,]==8),
-  abs(fig5_km$spec$height-(11.2+MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["km"]]+MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["gradient"]]))<1e-9,
+  abs(fig5_km$spec$height-(sum(MANUSCRIPT_TRANSFER_ROW_HEIGHTS[c("first",rep("clinical",3))])+MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["km"]]+MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["gradient"]]))<1e-9,
   grepl("e: Kaplan-Meier platinum-free survival from the 180-day landmark",fig5_km$legend,fixed=TRUE),
   grepl("f: Kaplan-Meier AVPC-free survival",fig5_km$legend,fixed=TRUE),
   grepl("g: Kaplan-Meier NEPC-free survival",fig5_km$legend,fixed=TRUE),
@@ -750,10 +749,8 @@ expected_names <- c(
   "supplement/S3_cohort_sensitivity.pdf"="03_univariate/cohort_sensitivity/manuscript/03_cohort_sensitivity_supplement.pdf",
   "supplement/S4_checklist_supplement_platinum.pdf"="04_multivariate/federated/checklist_supplement__platinum.pdf",
   "supplement/S5_multivariable_full_features.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable__full_features.pdf",
-  "supplement/S6_full_transfer_to_dfci.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__no_d.pdf",
-  "supplement/S7_federated_checklist_transfer_to_DFCI.pdf"="06_transfer_checklists/manuscript/federated_06_checklist_no_dfci.pdf",
-  "supplement/S9_transfer_cox_hr_cohorts.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__cox_hr_cohorts.pdf")
-stopifnot(nrow(renders_plan)==4L+1L+4L+1L+1L+4L+1L,!anyDuplicated(renders_plan$target),
+  "supplement/S6_full_transfer_to_dfci.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__no_d.pdf")
+stopifnot(nrow(renders_plan)==4L+1L+4L+4L+1L,!anyDuplicated(renders_plan$target),
   identical(unname(renders_plan$source[match(names(expected_names),renders_plan$target)]),unname(expected_names)),
   setequal(dirname(renders_plan$target),c("main","supplement",file.path("supplement","federated_checklist_transfer"))),
   !any(grepl("extension|guideline|cox_hr[.]pdf$",renders_plan$source)),
@@ -763,7 +760,7 @@ stopifnot(nrow(renders_plan)==4L+1L+4L+1L+1L+4L+1L,!anyDuplicated(renders_plan$t
   !any(grepl("^main/06_",renders_plan$target)),
   sum(dirname(renders_plan$target)==file.path("supplement","federated_checklist_transfer"))==4L,
   !any(grepl("__full_transfer|S7_full_checklist",c(renders_plan$source,renders_plan$target))),
-  "supplement/S9_transfer_cox_hr_cohorts.pdf" %in% renders_plan$target,
+  !any(grepl("S7_federated_checklist|S9_transfer_cox",renders_plan$target)),
   "supplement/federated_checklist_transfer/federated_06_checklist_no_dfci__lm0_h1825.pdf" %in% renders_plan$target,
   all(renders_plan$source %in% readLines("COMPASS/figures/retained_exports.txt")))
 renders_root <- tempfile("renders-")

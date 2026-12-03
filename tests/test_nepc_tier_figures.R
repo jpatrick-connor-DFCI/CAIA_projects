@@ -55,9 +55,15 @@ local({
     !"horizon_days" %in% names(prepared$tables$auc),sum(is.na(prepared$tables$auc$mean_auc))==1,
     sum(is.na(prepared$tables$summary$hr_per_sd))==1,any(prepared$tables$summary$p_wald>.05,na.rm=TRUE))
   stopifnot(file.rename(input,paste0(input,".hidden")))
+  # Renumbering retires the former S8 only after a successful S7 render.
+  old_pdf <- file.path(root,"figures","supplement","S8_nepc_tier_specificity.pdf")
+  dir.create(dirname(old_pdf),recursive=TRUE,showWarnings=FALSE)
+  writeLines("previous S8",old_pdf)
   entry("run_figure_render")
+  stopifnot(!file.exists(old_pdf),length(list.files(file.path(root,"cache"),
+    pattern="S8_nepc_tier_specificity[.]pdf$",recursive=TRUE))==1L)
   output <- file.path(root,"figures","supplement","nepc_tier_specificity")
-  pdf <- file.path(root,"figures","supplement","S8_nepc_tier_specificity.pdf")
+  pdf <- file.path(root,"figures","supplement","S7_nepc_tier_specificity.pdf")
   stopifnot(file.info(pdf)$size>1000,!dir.exists(file.path(root,"figures","main")),
     !file.exists(file.path(output,"nepc_tiers_excluding_higher.pdf")),
     !dir.exists(output),!length(list.files(file.path(root,"figures"),recursive=TRUE,pattern="[.](csv|txt|json|md)$")),

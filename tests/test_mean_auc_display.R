@@ -30,6 +30,11 @@ local({
   intervals <- function(p) sum(vapply(p$layers,function(layer)
     inherits(layer$geom,"GeomErrorbar") || inherits(layer$geom,"GeomLinerange"),logical(1)))
   labels <- function(p) unlist(lapply(ggplot2::ggplot_build(p)$data,function(layer) layer$label))
+  # Figure 4/S5 can suppress annotations without discarding exported estimates/CIs.
+  unlabelled <- plot_model_discrimination(performance,"auc","Mean AUC(t)",
+    FEDERATED_MODEL_COLORS,mean_auc_display="unlabelled")
+  stopifnot(intervals(unlabelled)==0L,length(labels(unlabelled))==0L,
+    identical(unlabelled$data$value,performance$auc),identical(unlabelled$data$lo,performance$auc_lo))
   for(mode in c("values","ci")) {
     Sys.setenv(COMPASS_MEAN_AUC_DISPLAY=mode)
     plots <- list(

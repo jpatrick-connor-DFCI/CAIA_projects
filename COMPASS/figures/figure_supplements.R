@@ -452,7 +452,19 @@ render_metastatic_supplements <- function(config, patient_df, save_panel,
                    "Agreement is descriptive; definitions and observation windows differ.", sep = "\n")
   # The untitled ADT-vs-LLM heatmap (S2) is one fixed-aspect panel, so it gets a single-panel size.
   emit <- function(plot, name, width = 8, height = 5.5) {
-    if (identical(name, "adt_vs_llm")) { width <- 5.5; height <- 4.5 }
+    if (identical(name, "adt_vs_llm")) {
+      width <- 5.5
+      plot <- plot + theme(plot.margin=margin(2,2,2,2),panel.grid=element_blank())
+      attr(plot,"figure_compact") <- TRUE
+      # Fit the page to the square panel plus measured axes and legend. Fixed-aspect
+      # plots otherwise center themselves in surplus page height, leaving white bands.
+      measure <- tempfile(fileext=".pdf")
+      figure_pdf_device(measure,width=width,height=4.5)
+      g <- figure_plot_grob(prepare_figure_text(plot,width))
+      height <- width-grid::convertWidth(sum(g$widths),"in",valueOnly=TRUE) +
+        grid::convertHeight(sum(g$heights),"in",valueOnly=TRUE)
+      grDevices::dev.off(); unlink(measure)
+    }
     save_panel(plot, paste0("adt_labels_", name), width, height)
     if (show) print(plot)
   }
@@ -469,8 +481,8 @@ render_metastatic_supplements <- function(config, patient_df, save_panel,
     emit(ggplot(d, aes(second, first, fill = fraction)) + geom_tile(color = "white") +
            geom_text(aes(label = text), size = 4) +
            scale_fill_gradient(low = "white", high = "#56B4E9", limits = c(0, 1), na.value = "grey90") +
-           scale_x_discrete(limits = c("Local", "Metastatic")) +
-           scale_y_discrete(limits = c("Metastatic", "Local")) +
+           scale_x_discrete(limits = c("Local", "Metastatic"),expand=expansion(add=if(plain) .5 else .6)) +
+           scale_y_discrete(limits = c("Metastatic", "Local"),expand=expansion(add=if(plain) .5 else .6)) +
            coord_fixed(ratio = 1) +
            labs(x = names_pretty[[pair[2]]], y = names_pretty[[pair[1]]],
                 title = if (plain) NULL else "Local versus metastatic label agreement",

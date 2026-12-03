@@ -35,8 +35,8 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
        LLM_clinical_annotations primary_subtype.ipynb (primary-subtype-v6+), with
        AVPC-adjacent as its own class. Manual review has no adjacent class, so its
        precision and recall show as n/a. Enrichment counts it as aggressive.
-     - The Fig 5, S6, S7 and S9 transfer panels add the AVPC + adjacent endpoint
-       (`avpc_or_adjacent`) after AVPC. The default S6/S9 omit this combined endpoint
+     - The Fig 5 and S6 transfer panels add the AVPC + adjacent endpoint
+       (`avpc_or_adjacent`) after AVPC. The default S6 omits this combined endpoint
        and retain the strict AVPC endpoint.
      - Only the enabled `llm`, `transfer_survival` and `transfer_checklists`
        groups run, because every other group would duplicate the original set.
@@ -56,7 +56,8 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
 
    Mean AUC(t) panels share `MEAN_AUC_DISPLAY` in `figure_run.R`: `"ci"`
    (default) shows the supplied 95% CIs; `"values"` prints three-decimal
-   estimates above bars or points instead. This covers model-performance bars, transfer
+   estimates above bars or points instead. Figures 4 and S5 use unlabelled bars
+   by default. The shared switch covers other model-performance bars, transfer
    and clinical comparisons, NEPC-tier
    validation, and the standalone ESMO figures. Missing CIs are marked
    unavailable in CI mode. Figure 06 always keeps both AUC error bars;
@@ -89,7 +90,7 @@ restrict the score or gene sets. The continuous score includes all quintiles.
 Rows run in letter order: a, b, c/d/e, f/g/h. Panels f/g/h show 5-year event
 probabilities (`FEDERATED_TRANSFER_KM_HORIZON = 1825`); a group whose follow-up
 never reaches sequencing +5 years is labeled "Not estimable". Cox HR cells
-(panel b and S9) are fitted whenever at least one event is observed
+(panel b) are fitted whenever at least one event is observed
 (`FEDERATED_TRANSFER_COX_HR_MIN_EVENTS = 1`); KM curves still need 5 events. Rerun
 R preparation before rendering to rebuild the HR table and scene cache.
 
@@ -100,12 +101,12 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
 | `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): four outcome-specific maps of binary AUC versus survival mean AUC(t), with marginal CIs; four IHC outcomes (any IHC, NE marker-positive, AR marker-negative, strict NE+/AR-) |
 | `supplement/S6_full_transfer_to_dfci.pdf` | Notebook 04 subpopulation comparison with `CLINICAL_MIN_EVENTS = 1` (every cell with an event is fitted) |
-| `supplement/S7_federated_checklist_transfer_to_DFCI.pdf` | Former main Figure 6 (generalized 180-day, 5-year checklist) |
-| `supplement/S8_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
-| `supplement/S9_transfer_cox_hr_cohorts.pdf` | Score, TSG count (0–3) and Gleason Cox HRs in three cohorts (ADT, ADT with Gleason, sequencing); panels a–c only, one-event floor |
+| `supplement/S7_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
 | `supplement/federated_checklist_transfer/*.pdf` | Landmark × horizon checklists; AUC for platinum, NEPC tiers 1 / 1–2 / 1–3 and AVPC, KM for platinum, NEPC tiers 1–3 and AVPC (as Figure 5) |
 
-The former S7 (full-model checklist transfer) is no longer produced. Figure 3 gives
+The numbered checklist-transfer S7 and Cox-cohort S9 have been removed; the former
+NEPC-tier S8 is now S7. Removed numbered PDFs are archived after a successful render
+of their group. The unnumbered checklist alternatives remain available. Figure 3 gives
 the day-0 and day-180 univariable panels identical panel widths and heights.
 
 ## Figure groups
@@ -189,17 +190,17 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `federated_univariable` | `03_univariate/federated/` | Federated Fig 3: volcanoes (day 0/180), PSA/testosterone quintile KMs and trajectories, pooled and by site |
 | `federated_multivariable` | `04_multivariate/federated/` | Federated Fig 4: elastic-net and XGBoost performance/importance, checklist cards |
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
-| `transfer_checklists` | `06_transfer_checklists/` | Supplementary Fig 7: transfer checklists, plus one panel per landmark x horizon |
+| `transfer_checklists` | `06_transfer_checklists/` | Unnumbered transfer checklist alternatives, plus one panel per landmark x horizon |
 | `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,180}_h1825/` | Notebook 07: five-year analyses at days 0/180, local Gleason/TSG augmentation, four-group risk |
 | `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation/`) | Main Fig 6, notebook 05: raw risk-score binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
-| `nepc_tier_specificity` (enabled by default) | `supplement/S8_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 8, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180 |
+| `nepc_tier_specificity` (enabled by default) | `supplement/S7_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 7, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180 |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
 score export. It reuses frozen no-DFCI XGBoost scores for the union-NEPC endpoint.
 Notebook 04 exports five contrasts versus non-NEPC: all tiers 1–3, tiers 2+3 excluding
 tier 1, tier 1 only, tier 2 only, and tier 3 only. Each individual-tier analysis excludes
 patients ever positive for either other tier, including mixed-tier histories. All five
-are validated, but S8 draws three: tiers 1–3, tiers 2–3 excluding tier 1, and tier 3
+are validated, but S7 draws three: tiers 1–3, tiers 2–3 excluding tier 1, and tier 3
 excluding tiers 1–2. It has no caption footer.
 
 The original `nepc_t1/nepc_t2/nepc_t3` flags are required because cumulative unions
@@ -233,7 +234,7 @@ COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/fi
 COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/run_figure_render.R
 ```
 
-Output: `supplement/S8_nepc_tier_specificity.pdf`, with aggregate CSVs, provenance and
+Output: `supplement/S7_nepc_tier_specificity.pdf`, with aggregate CSVs, provenance and
 caption in `supplement/nepc_tier_specificity/` under the figure data root (see below). A previous
 `nepc_tiers_excluding_higher.pdf` is moved into the cache. Validate with
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
@@ -454,4 +455,15 @@ and documented Gleason. The ADT-day-0 genomic sensitivity requires a pre-ADT rep
 | `prepare_figure_data.py` | Python preparation called from notebook 06 |
 | `retained_exports.txt` | Legacy curated export list |
 
-Figure layout: S4 reserves 4 inches for the AUC barplot row; checklist cards retain their content-driven height. S6 is 25% taller at the same width. S7 defaults to the generalized day-180, 5-year checklist in both subtype-label sets. Figure 6 uses outcome-specific discrimination maps; S8 uses horizontal intervals with separate numeric columns. Both use day-0 circles and day-180 triangles. Re-run R preparation before rendering to rebuild cached scenes.
+Figure layout: Figure 2 is 8.4 inches tall (+5%) without a cohort header; Figure 3
+is 10.4785 inches tall (−5%). Figures 4 and S5 default to unlabelled AUC bars,
+with measured legend heights and compact panel margins. Their optional
+`mean_auc_display` argument accepts `ci`, `values`, or `unlabelled`; other figures
+retain the shared CI setting. Figure 5 uses a shorter HR panel and omits cohort
+counts from visible labels (counts remain in source tables and sidecar legends).
+S2 fits its page to the square matrix and measured axes/legend. S4 omits the
+figure-wide heading. S6 is 10% taller than the prior layout, with tighter panel
+margins. Figure 6 and the renumbered S7 omit their figure-wide headings.
+All figures use the shared Arial typography roles (10 pt body/legend, 11 pt
+axes/strips, 13 pt titles, 14 pt panel letters). Re-run R preparation before
+rendering to rebuild cached scenes.

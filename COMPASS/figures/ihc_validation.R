@@ -121,7 +121,7 @@ ihc_discrimination_panel <- function(d,outcome,tag) {
     ggplot2::scale_y_continuous(transform=auc_break_transform(),limits=c(0,1),
       breaks=seq(0,1,.25),labels=scales::label_number(accuracy=.01),expand=ggplot2::expansion(0)) +
     ggplot2::coord_fixed() +
-    ggplot2::labs(title=paste(tag,IHC_FIGURE_OUTCOMES[[outcome]]),
+    ggplot2::labs(title=IHC_FIGURE_OUTCOMES[[outcome]],tag=tag,
       x="Binary risk-score AUC",y="Survival mean AUC(t)") +
     ggplot2::theme_classic() + figure_font_theme() +
     ggplot2::theme(legend.position="none",plot.margin=ggplot2::margin(8,12,4,10))
@@ -147,8 +147,7 @@ ihc_figure_scene <- function(tables) {
   })
   gridExtra::arrangeGrob(
     gridExtra::arrangeGrob(grobs=cards,ncol=2),ihc_map_legend(),ncol=1,
-    heights=grid::unit.c(grid::unit(1,"null"),grid::unit(.55,"in")),
-    top=grid::textGrob("Transferred risk score: discrimination across IHC findings",gp=figure_text_gpar("title")))
+    heights=grid::unit.c(grid::unit(1,"null"),grid::unit(.3,"in")))
 }
 
 run_ihc_validation_workflow <- function(config,stage,script_dir,

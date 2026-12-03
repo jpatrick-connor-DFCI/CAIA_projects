@@ -62,11 +62,14 @@ figure_mean_auc_note <- function() if(figure_mean_auc_ci())
   "Mean AUC(t) values are printed above the bars or points to three decimal places; CIs remain in the source tables where available."
 
 # Callers supply value/lo/hi and preserve their existing grouping/dodge.
-figure_mean_auc_layer <- function(position=ggplot2::position_identity(), horizontal=FALSE, width=.22) {
+figure_mean_auc_layer <- function(position=ggplot2::position_identity(), horizontal=FALSE, width=.22,
+    display=figure_mean_auc_display()) {
+  display <- match.arg(display,c("ci","values","unlabelled"))
+  if(display=="unlabelled") return(NULL)
   text <- ggplot2::geom_text(
     ggplot2::aes(label=ifelse(is.finite(value),sprintf("%.3f",value),"")),
     position=position,vjust=-.7,size=2.5,show.legend=FALSE,na.rm=TRUE)
-  if(!figure_mean_auc_ci()) return(text)
+  if(display=="values") return(text)
   interval <- if(horizontal) ggplot2::geom_errorbar(
     ggplot2::aes(xmin=lo,xmax=hi),orientation="y",position=position,width=width,linewidth=.5,na.rm=TRUE) else
     ggplot2::geom_errorbar(ggplot2::aes(ymin=lo,ymax=hi),position=position,width=width,linewidth=.5,na.rm=TRUE)
@@ -128,12 +131,12 @@ figure_validation_panel <- function(d, outcomes, estimate, lo, hi, title,
   list(plot=plot,labels=labels,data=d)
 }
 
-figure_validation_scene <- function(panels,title,widths) {
+figure_validation_scene <- function(panels,title=NULL,widths) {
   grobs <- unlist(lapply(panels,function(p) list(figure_plot_grob(p$plot),figure_plot_grob(p$labels))),recursive=FALSE)
   heights <- do.call(grid::unit.pmax,lapply(grobs,function(g) g$heights))
   for(i in seq_along(grobs)) grobs[[i]]$heights <- heights
   gridExtra::arrangeGrob(grobs=grobs,nrow=1,widths=widths,
-    top=grid::textGrob(title,gp=figure_text_gpar("title")),
+    top=if(!is.null(title)) grid::textGrob(title,gp=figure_text_gpar("title")) else NULL,
     bottom=grid::textGrob(paste0("●  Day 0       ▲  Day 180     |     Landmarks after ADT initiation; ",
       if(figure_mean_auc_ci()) "bars show 95% CIs" else "HR bars show 95% CIs; mean AUC(t) values label points"),
       gp=figure_text_gpar("legend")))

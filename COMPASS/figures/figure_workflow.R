@@ -474,12 +474,7 @@ manuscript_renders_plan <- function() {
     data.frame(source=vapply(keys$supplement,manuscript,character(1)),
       target=file.path("supplement",paste0(c("S1_cohort_overview","S3_cohort_sensitivity",
         "S5_multivariable_full_features","S6_full_transfer_to_dfci"),".pdf"))),
-    # Former main Figure 6 (generalized 180-day, 5-year checklist). Main Figure 6 (IHC) and
-    # Supplementary Figure S8 (NEPC tiers) are written by ihc_validation.R and nepc_tier_specificity.R.
-    data.frame(source=manuscript("federated_06_checklist_no_dfci"),
-      target=file.path("supplement","S7_federated_checklist_transfer_to_DFCI.pdf")),
-    data.frame(source=manuscript("federated_05_transfer_no_dfci__cox_hr_cohorts"),
-      target=file.path("supplement","S9_transfer_cox_hr_cohorts.pdf")),
+    # Main Figure 6 and S7 (formerly S8) are written by the IHC and NEPC renderers.
     data.frame(source=vapply(grid,manuscript,character(1)),
       target=file.path("supplement","federated_checklist_transfer",paste0(grid,".pdf"))),
     data.frame(source=file.path(FIGURE_SECTIONS[["cohort_sensitivity"]],"adt_vs_llm__platinum__all__incl.pdf"),
@@ -500,6 +495,25 @@ figure_manuscript_destination <- function(destination, fig_root) {
   file.path(root, tools::file_path_sans_ext(target))
 }
 
+
+figure_archive_removed_supplements <- function(config, groups) {
+  retired <- c(transfer_checklists="S7_federated_checklist_transfer_to_DFCI.pdf",
+    transfer_survival="S9_transfer_cox_hr_cohorts.pdf")
+  paths <- file.path(figure_arm_root(config$fig_root,"ADT"),"supplement",retired[names(retired) %in% groups])
+  paths <- paths[file.exists(paths)]
+  if(!length(paths)) return(invisible(NULL))
+  parent <- file.path(config$cache_root,"previous_exports")
+  dir.create(parent,recursive=TRUE,showWarnings=FALSE)
+  archive <- tempfile("removed-supplements-",tmpdir=parent)
+  dir.create(archive)
+  for(path in paths) {
+    target <- file.path(archive,basename(path))
+    if(!file.copy(path,target) || !identical(unname(tools::md5sum(path)),unname(tools::md5sum(target))))
+      stop("Cannot verify retired supplement archive: ",path)
+    if(unlink(path)!=0) stop("Cannot retire archived supplement: ",path)
+  }
+  invisible(archive)
+}
 
 figure_write_catalog <- function(config, prepared) {
   scenes <- unlist(lapply(prepared,function(m) m$scenes),recursive=FALSE)
@@ -1303,7 +1317,7 @@ render_federated_checklist_cards <- function(root,federated_path,dpi,overwrite,v
     cards[[h]][[length(cards[[h]])+1L]] <- lines
   }
   # Size each horizon row for its longest card, with compact section gaps.
-  card_font <- FIGURE_FONT_SIZES[["tag"]]
+  card_font <- FIGURE_FONT_SIZES[["body"]]
   panel_in <- vapply(cards,function(row) max(vapply(row,function(lines)
     checklist_card_layout(lines,card_font)$height,numeric(1))),numeric(1))
   rows <- lapply(seq_along(cards),function(i) {
@@ -1320,10 +1334,8 @@ render_federated_checklist_cards <- function(root,federated_path,dpi,overwrite,v
     for(i in seq_along(grobs)) grobs[[i]]$widths <- widths
   }
   heights <- c(4.0,panel_in+.4)
-  p <- gridExtra::arrangeGrob(grobs=grobs,ncol=1,heights=grid::unit(heights,"in"),
-    top=grid::textGrob(paste0("Federated predictive checklists",version$label,": ADT, platinum endpoint"),
-      x=grid::unit(10,"pt"),hjust=0,gp=figure_text_gpar("title", fontface="bold")))
-  save_federated_panel(p,federated_output_path(root,stem,".pdf"),13,sum(heights)+.6,dpi,overwrite)
+  p <- gridExtra::arrangeGrob(grobs=grobs,ncol=1,heights=grid::unit(heights,"in"))
+  save_federated_panel(p,federated_output_path(root,stem,".pdf"),13,sum(heights),dpi,overwrite)
   invisible(loaded)
 }
 
@@ -2050,7 +2062,7 @@ federated_transfer_cox_hr <- function(km) {
 # existed (no `cohort` column) are drawn whole; score-only ones (no `predictor`) draw
 # the score block alone.
 plot_federated_transfer_cox_hr <- function(d, model_family=FEDERATED_TRANSFER_KM_FIGURE$model_family,
-    cohort=names(FEDERATED_TRANSFER_COX_HR_MAIN_COHORTS)) {
+    cohort=names(FEDERATED_TRANSFER_COX_HR_MAIN_COHORTS), show_counts=TRUE) {
   d <- d[d$model_family==model_family & d$endpoint %in% names(FEDERATED_TRANSFER_ENDPOINTS),,drop=FALSE]
   if("cohort" %in% names(d)) d <- d[d$cohort %in% cohort,,drop=FALSE]
   if(!nrow(d)) return(NULL)
@@ -2070,6 +2082,9 @@ plot_federated_transfer_cox_hr <- function(d, model_family=FEDERATED_TRANSFER_KM
     # Two-sided Wald P, formatted like the KM log-rank labels.
     label=ifelse(estimable,sprintf("%.2f (%.2f–%.2f)\nP = %.2g · %s/%s",hazard_ratio,ci_lower,ci_upper,
       p_value,scales::comma(n),scales::comma(events)),sprintf("Not estimable\n%s/%s",scales::comma(n),scales::comma(events))))
+  if(!show_counts) d$label <- ifelse(d$estimable,
+    sprintf("%.2f (%.2f–%.2f)\nP = %.2g",d$hazard_ratio,d$ci_lower,d$ci_upper,d$p_value),
+    "Not estimable")
   limits <- range(c(1,d$ci_lower,d$ci_upper),finite=TRUE)
   # Leave room on the right for the printed estimates.
   span <- diff(log(limits)); limits <- exp(log(limits)+c(-.08,.9)*max(span,.2))
@@ -2839,15 +2854,15 @@ manuscript_specs <- function() {
     spec("01_cohort_overview", MANUSCRIPT_COHORT_MEMBERS, 9,
       rbind(c(1,1,2,2),c(1,1,3,3),c(4,4,5,5)),
       MANUSCRIPT_COHORT_TITLES, width=10)),
-    # Figure 2 per cohort; manuscript_build adds the cohort header.
+    # Figure 2 per cohort; cohort details remain in the sidecar legend.
     lapply(names(FIGURE2_COHORTS),function(variant) spec(paste0("02_llm_nepc_avpc__",variant),
-      figure2v3_stems(variant), 8, rbind(1:2,3:4),
+      figure2v3_stems(variant), 8*1.05, rbind(1:2,3:4),
       c("Subtype: chart-review agreement","Subtype classification metrics","NEPC/AVPC proxy subtypes","Platinum enrichment"), width=10)),
     list(
     # Federated Figure 3: the local Figure 3 layout drawn from pooled federated results.
     spec("federated_03_univariable", c(paste0("fed3_volcano_landmark",c(0,180)),
       "fed3_trajectory_psa",paste0("fed3_km_quintile_psa_landmark",manuscript_dfci_km_landmark),
-      "fed3_trajectory_testosterone",paste0("fed3_km_quintile_testosterone_landmark",manuscript_dfci_km_landmark)), 11.03,
+      "fed3_trajectory_testosterone",paste0("fed3_km_quintile_testosterone_landmark",manuscript_dfci_km_landmark)), 11.03*.95,
       rbind(c(1,1,1,2,2,2),rep(7,6),c(3,3,3,4,4,4),c(5,5,5,6,6,6)),
       c("Day 0","Day 180","PSA trajectory","PSA: extreme deciles",
         "Testosterone trajectory","Testosterone: extreme deciles"),
@@ -2934,8 +2949,8 @@ manuscript_transfer_main_caption <- function() {
   paste(c(
     "Federated Figure 5. External validation at Dana-Farber of a federated XGBoost platinum model trained without Dana-Farber, with Cox hazard ratios, time-to-event risk separation and 5-year event probability by the transferred score, Gleason score, and tumor suppressor gene status.",
     paste0("An XGBoost survival model trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data was applied unchanged to the Dana-Farber ADT cohort and evaluated against local endpoints: platinum treatment (the training endpoint), neuroendocrine prostate cancer (NEPC) at three nested evidence tiers (t1; t1–t2; t1–t3), and aggressive-variant prostate cancer (AVPC). ",
-      "(a) Mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), of the full laboratory model at ",paste(settings$landmarks,collapse=" and ")," days after ADT initiation for platinum, NEPC (t1), NEPC (t1–t2), NEPC (t1–t3), and AVPC. Bars show AUC(t) at each landmark. ",figure_mean_auc_note()," Dotted lines mark 0.5, and column strips give the day-",min(settings$landmarks)," patients and events for each endpoint. ",
-      "(b) Hazard ratios from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, NEPC (t1–t3), and AVPC from the ",paste(settings$landmarks,collapse="- and "),"-day landmarks, using three analysis sets within each endpoint: the transferred XGBoost score per standard deviation in the full scored ADT cohort, with the matching landmark model and laboratory values before that ADT landmark; Gleason score per 1-point increase in the full cohort with a valid Gleason score available before that ADT landmark; and the number of altered TSGs (TP53, RB1, and PTEN; 0–3), per additional altered gene, in the sequenced cohort with known status for all three genes, with follow-up from the sequencing report date plus the landmark. Each predictor is fit in a separate univariable model; points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale, the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval), the two-sided Wald P value, and patients/events. ",
+      "(a) Mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), of the full laboratory model at ",paste(settings$landmarks,collapse=" and ")," days after ADT initiation for platinum, NEPC (t1), NEPC (t1–t2), NEPC (t1–t3), and AVPC. Bars show AUC(t) at each landmark. ",figure_mean_auc_note()," Dotted lines mark 0.5. Cohort counts are retained in the source tables and sidecar legend. ",
+      "(b) Hazard ratios from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, NEPC (t1–t3), and AVPC from the ",paste(settings$landmarks,collapse="- and "),"-day landmarks, using three analysis sets within each endpoint: the transferred XGBoost score per standard deviation in the full scored ADT cohort, with the matching landmark model and laboratory values before that ADT landmark; Gleason score per 1-point increase in the full cohort with a valid Gleason score available before that ADT landmark; and the number of altered TSGs (TP53, RB1, and PTEN; 0–3), per additional altered gene, in the sequenced cohort with known status for all three genes, with follow-up from the sequencing report date plus the landmark. Each predictor is fit in a separate univariable model; points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale, the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval) and the two-sided Wald P value; cohort counts remain in the source tables. ",
       "(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival from the 180-day landmark after ADT initiation comparing the top and bottom 20% of the transferred XGBoost score; the middle 60% is omitted, shading denotes pointwise 95% confidence intervals, P values are from log-rank tests, and the vertical axes are truncated below 1. ",
       "(f-h) Probability of platinum treatment (f), NEPC (t1–t3) (g), and AVPC (h) within 5 years (1 minus the Kaplan-Meier endpoint-free probability, with 95% confidence intervals) from 180 days after the sequencing date in sequenced patients, by the first (Q1) and fifth (Q5) quintiles of the transferred XGBoost score, Gleason score (≤7 vs. ≥8), and tumor suppressor gene (TSG) status (WT, no alteration, vs. ≥1 MT, any mutation, deletion, amplification, or structural variant in TP53, RB1, or PTEN). Groups without an estimable probability or patients are labeled accordingly."),
     paste0("No Dana-Farber patient contributed to federated model training, so every endpoint, including platinum, is out of sample. Mean AUC(t) is the inverse-probability-of-censoring-weighted cumulative/dynamic AUC averaged over 1, 2, 3, and 5 years after the landmark, with censoring estimated in the evaluated Dana-Farber patients; horizons without an observed event or later follow-up were omitted. ",
@@ -2951,7 +2966,7 @@ manuscript_transfer_main_caption <- function() {
 manuscript_transfer_cox_hr_cohorts_caption <- function() paste(c(
   "Supplementary Figure 9. Cox hazard ratios of the transferred federated XGBoost score, Gleason score, and the number of altered tumor suppressor genes across Dana-Farber landmark cohorts.",
   paste("An XGBoost survival model trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data was applied unchanged to Dana-Farber patients.",
-    "Points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, AVPC, and NEPC from the 0- and 180-day landmarks, one model per predictor; the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval), the two-sided Wald P value, and patients/events. Within each cohort, every predictor was fit in the same patients.",
+    "Points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, AVPC, and NEPC from the 0- and 180-day landmarks, one model per predictor; the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval) and the two-sided Wald P value; cohort counts remain in the source tables. Within each cohort, every predictor was fit in the same patients.",
     "(a) ADT landmark cohort: all patients at risk at each landmark after ADT initiation; transferred score.",
     "(b) ADT landmark cohort with Gleason score: patients with a Gleason score before the landmark; transferred score and Gleason score.",
     "(c) Sequencing cohort: sequenced patients with known TP53, RB1, and PTEN status, with landmarks measured from the sequencing date; transferred score and TSG count."),
@@ -3052,12 +3067,12 @@ manuscript_captions_default <- function() {
       "Panels a and b display features with finite estimates, absolute log hazard ratios of at most 4, and confidence-interval upper-to-lower ratios below 100; mean-feature q values were calculated before these display exclusions. Panels c-f were drawn from aggregate site exports (binned means and Kaplan-Meier curves) without patient-level data. Cohorts included 22,138 patients (664 platinum events) at day 0 and 21,216 (564) at day 180; by site at day 0, Dana-Farber contributed 5,853 (231 events), Fred Hutch 3,277 (90), Johns Hopkins 3,069 (35), and MSK 9,939 (308). The trajectory analyses include 22,035 patients for PSA and 17,937 for testosterone. Cutoffs, group sizes, events, and log-rank P values for d and f are reported in federated_km_quintile_summary.csv. Within-site versions are provided as supplementary figures. ADT, androgen-deprivation therapy; CBC, complete blood count; CMP, comprehensive metabolic panel; LFT, liver-function test; PSA, prostate-specific antigen; SD, standard deviation."),
     federated_04_multivariable=caption(
       "Federated Figure 4. Federated multivariable laboratory models for prediction of platinum treatment.",
-      figure_mean_auc_note(),
+      "Mean AUC(t) bars are unlabelled; estimates and any supplied CIs remain in the source tables.",
       "(a) Held-out test mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), at 0 and 180 days after ADT initiation for Elastic-Net Cox and XGBoost survival models trained on all four sites and an age-only Cox baseline (hatched). When available, the dynamic DeepHit arm is also shown in a. The dotted horizontal line marks 0.5. (b) Nonzero Elastic-Net Cox coefficients of the four-site model at each landmark, with up to 15 coefficients of largest absolute value displayed. Coefficients are plotted as hazard ratios (exponentiated coefficients) on a logarithmic axis centered at 1: ratios above 1 indicate higher platinum hazard and ratios below 1 lower hazard, conditional on the other selected features. Androgen-axis features are in bold in b and c. (c) XGBoost split-gain feature importance of the four-site model at each landmark, with up to 15 positive-gain features displayed. Colors in b and c identify laboratory categories.",
       "Models were trained on pooled Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data; test-set sample sizes/events were 4,429/133 at day 0 and 4,245/113 at day 180. Performance values are from held-out test sets rather than training or tuning cross-validation. Age, body height, identifiers, observation counts and missingness indicators are excluded before ranking features in b and c. Elastic-Net coefficients are signed log hazard-ratio coefficients. XGBoost gains are unsigned measures of split improvement and are not signed effects or SHAP values. When shown, dynamic DeepHit has no age-only baseline or feature-level coefficients; its held-out metrics use the same horizon grid. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve; SHAP, Shapley additive explanations."),
     federated_04_multivariable__full_features=caption(
       "Federated Figure 4 supplement. Federated model performance and the strongest feature values.",
-      figure_mean_auc_note(),
+      "Mean AUC(t) bars are unlabelled; estimates and any supplied CIs remain in the source tables.",
       "(a) Held-out mean AUC(t) for the full models and both age-only baselines at each landmark. (b) Up to 20 Elastic-Net coefficients per landmark, ranked by absolute value. (c) Up to 20 XGBoost split gains per landmark. Panels b and c are chosen from all supplied features, including age, body height, observation counts, missingness indicators and zero-valued features when present. Colors identify feature categories.",
       "Models pool four sites. Coefficients are signed log hazard ratios; gains measure split improvement and do not encode direction. Identifier features, if present, are retained for audit; consult the accompanying data legend."),
     federated_05_transfer_no_dfci__top_bottom_20_all_endpoints=manuscript_transfer_main_caption(),
@@ -3069,7 +3084,7 @@ manuscript_captions_default <- function() {
 }
 
 # Checklist captions for the main Figure 5 endpoint subsets (accuracy for MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,
-# KM for MANUSCRIPT_TRANSFER_KM_ENDPOINTS), used by the checklist grid and Supplementary Figure S7.
+# KM for MANUSCRIPT_TRANSFER_KM_ENDPOINTS), used by the unnumbered checklist alternatives.
 manuscript_checklist_subset_caption <- function(caption, what="Checklist") {
   relabel <- c(
     "for platinum treatment, aggressive-variant prostate cancer (AVPC), and neuroendocrine prostate cancer (NEPC) within"=
@@ -3084,12 +3099,12 @@ manuscript_checklist_subset_caption <- function(caption, what="Checklist") {
   caption
 }
 
-# Supplementary Figure S7 (former main Figure 6): the generalized 180-day, 5-year checklist.
+# Legacy checklist composite (no longer a numbered supplement): the generalized 180-day, 5-year checklist.
 manuscript_figure6_caption <- function()
   manuscript_checklist_subset_caption(
-    sub("^Generalized federated checklist transfer supplement\\.","Supplementary Figure 7.",
+    sub("^Generalized federated checklist transfer supplement\\.","Generalized federated checklist transfer.",
       manuscript_guideline_caption(federated_checklist_cell(180L,1825L))),
-    "Supplementary Figure 7")
+    "Checklist transfer")
 
 # Captions go to captions/ inside each figure's manuscript folder under the arm root.
 manuscript_write_captions <- function(root,keys=names(manuscript_captions()),capture=NULL) {
@@ -3164,6 +3179,17 @@ manuscript_combine <- function(plots,spec,shared_legend=FALSE,tag_offset=0L) {
   for(i in seq_along(plots)) {
     p <- manuscript_style(plots[[i]],spec$titles[i],
       if(length(plots)>1) letters[i+tag_offset] else NULL)
+    if(startsWith(spec$key,"federated_05_transfer") && inherits(p,"ggplot") &&
+       !identical(spec$key,"federated_05_transfer_no_dfci__no_d")) {
+      for(scale in p$scales$scales) if(is.character(scale$labels) && any(grepl("(n=",scale$labels,fixed=TRUE))) {
+        replacement <- scale$clone()
+        replacement$labels <- sub(" \\(n=.*$","",scale$labels)
+        p <- suppressMessages(p + replacement)
+      }
+    }
+    if(startsWith(spec$key,"federated_05_transfer") && inherits(p,"ggplot"))
+      p <- p + ggplot2::theme(plot.margin=ggplot2::margin(2,3,2,3),
+        panel.spacing=grid::unit(3,"pt"),legend.box.spacing=grid::unit(2,"pt"))
     if(spec$key %in% MANUSCRIPT_UNIVARIABLE_KEYS && i<=2) p <- p + ggplot2::theme(
       plot.subtitle=ggplot2::element_text(size=FIGURE_FONT_SIZES[["subtitle"]],face="bold",hjust=.5,
         margin=ggplot2::margin(b=2)),
@@ -3231,11 +3257,11 @@ manuscript_multivariable_labs <- function(plots,spec) {
   stopifnot(n_perf>=1)
   performance <- vector("list",n_perf)
   model_legend <- NULL
-  legend_size <- if (startsWith(spec$key,"federated_04_multivariable"))
-    FIGURE_FONT_SIZES[["legend"]] + 2 else NULL
-  legend_height <- if (is.null(legend_size)) manuscript_multivariable_legend_height else .20
+  legend_size <- FIGURE_FONT_SIZES[["legend"]]
+  compact <- ggplot2::theme(plot.margin=ggplot2::margin(2,4,2,4),
+    legend.box.spacing=grid::unit(2,"pt"))
   for(i in seq_len(n_perf)) {
-    p <- manuscript_style(plots[[i]] + ggplot2::labs(subtitle=NULL),spec$titles[i],letters[i]) +
+    p <- manuscript_style(plots[[i]] + ggplot2::labs(subtitle=NULL),spec$titles[i],letters[i]) + compact +
       ggplot2::guides(fill=ggplot2::guide_legend(nrow=1,byrow=TRUE))
     if(is.null(model_legend)) model_legend <- manuscript_legend(p,spec$width,spec$height,legend_size=legend_size)
     performance[[i]] <- manuscript_grob(p + ggplot2::theme(legend.position="none"),
@@ -3254,7 +3280,7 @@ manuscript_multivariable_labs <- function(plots,spec) {
           if(length(keep)>=3) keep else pretty(limits,n=4)
         },
         labels=function(x) format(signif(exp(x),2),trim=TRUE,drop0trailing=TRUE))
-    p <- manuscript_style(panel,NULL,NULL) +
+    p <- manuscript_style(panel,NULL,NULL) + compact +
       ggplot2::guides(color="none",fill=ggplot2::guide_legend(nrow=1,byrow=TRUE,
         override.aes=list(alpha=1)))
     # Androgen-axis features are bold. A vector-valued theme face is unreliable, so draw the y labels as
@@ -3279,17 +3305,17 @@ manuscript_multivariable_labs <- function(plots,spec) {
   xgboost_row <- gridExtra::arrangeGrob(grobs=importance[n_lm+seq_len(n_lm)],ncol=n_lm,top=tag(letters[n_perf+2]),
     padding=grid::unit(1,"pt"))
   grobs <- performance
-  heights <- spec$row_heights[seq_len(n_perf)]
+  heights <- grid::unit(spec$row_heights[seq_len(n_perf)],"null")
   if(!is.null(model_legend)) {
     grobs <- c(grobs,list(model_legend))
-    heights <- c(heights,legend_height)
+    heights <- grid::unit.c(heights,sum(model_legend$heights)+grid::unit(2,"pt"))
   }
   grobs <- c(grobs,list(coefficient_row,xgboost_row))
-  heights <- c(heights,spec$row_heights[n_perf+1:2])
+  heights <- grid::unit.c(heights,grid::unit(spec$row_heights[n_perf+1:2],"null"))
   # The lab-category legend sits under the XGBoost row, at the bottom of the figure.
   if(!is.null(category_legend)) {
     grobs <- c(grobs,list(category_legend))
-    heights <- c(heights,legend_height)
+    heights <- grid::unit.c(heights,sum(category_legend$heights)+grid::unit(2,"pt"))
   }
   gridExtra::arrangeGrob(grobs=grobs,ncol=1,heights=heights,
     padding=grid::unit(3,"pt"))
@@ -3478,13 +3504,14 @@ federated_manuscript_features <- function(features, kind, landmark, full=FALSE) 
 # The separately numbered federated figure has a focused main view and an
 # exhaustive supplement.
 manuscript_federated_multivariable <- function(performance,coefficients,importance,
-                                               key="federated_04_multivariable", full=FALSE) {
+                                               key="federated_04_multivariable", full=FALSE, mean_auc_display="unlabelled") {
   focused <- identical(key,"federated_04_multivariable") && !full
   if(focused) performance <- performance[as.character(performance$name)!="XGBoost baseline (age)",,drop=FALSE]
   colors <- FEDERATED_MODEL_COLORS[names(FEDERATED_MODEL_COLORS) %in% unique(as.character(performance$name))]
   d <- performance %>% mutate(name=factor(name,levels=names(colors)))
   stopifnot(!anyNA(d$name),!anyDuplicated(d[c("name","landmark")]))
-  plots <- list(plot_model_discrimination(d,"auc","Test mean AUC(t)",colors,show_legend=TRUE))
+  plots <- list(plot_model_discrimination(d,"auc","Test mean AUC(t)",colors,show_legend=TRUE,
+    mean_auc_display=mean_auc_display))
   counts_by_kind <- numeric(2)
   for(kind in c("cox","xgb")) for(lm in c(0,180)) {
     features <- if(kind=="cox") coefficients else importance
@@ -3496,7 +3523,7 @@ manuscript_federated_multivariable <- function(performance,coefficients,importan
       ggplot2::scale_y_discrete(labels=manuscript_federated_feature_label)
   }
   rows <- if(full) c(2.5,pmax(3,counts_by_kind*.2)) else c(.9,1,1)
-  spec <- list(key=key,width=if(full) 12 else 10,height=if(full) min(190,sum(rows)+1.5) else 11,
+  spec <- list(key=key,width=if(full) 12 else 10,height=if(full) min(190,sum(rows)+.8) else 10.5,
     layout=matrix(1:3,3),row_heights=rows,
     titles=c("Test mean AUC(t)","Elastic-Net coefficients","XGBoost feature importance"))
   p <- manuscript_multivariable_labs(plots,spec)
@@ -3511,7 +3538,7 @@ manuscript_federated_multivariable <- function(performance,coefficients,importan
     "Up to 15 nonzero coefficients (by absolute value) or positive-gain features per landmark, using the local display exclusions (age, body height)."
   list(plot=p,spec=spec,data=d,panels=plots,legend=paste(
     "a: test mean AUC(t). b: Elastic-Net coefficients at days 0 and 180. c: XGBoost feature importance at days 0 and 180.",
-    figure_mean_auc_note(),
+    if(mean_auc_display=="unlabelled") "Mean AUC(t) bars are unlabelled; estimates and any supplied CIs remain in the source tables." else figure_mean_auc_note(),
     "Held-out test metrics, not training or tuning CV. Local Figure 4 model colors (hatched age baselines) and lab-category colors.",
     feature_note,
     "Coefficients are signed log hazard ratios; gains are supplied split gains, not signed effects or SHAP values.",
@@ -3530,7 +3557,7 @@ manuscript_federated_multivariable <- function(performance,coefficients,importan
 # event-free gradient follow (manuscript_federated_transfer_km).
 # cox_hr (the FEDERATED_TRANSFER_COX_HR_TABLE capture) inserts the hazard-ratio
 # forest as panel b below the c-e KM row; panel letters are preserved.
-MANUSCRIPT_TRANSFER_ROW_HEIGHTS <- c(first=2.6,single=3.2,hr=3.87,clinical=2.6,km=2.7,gradient=2.6)
+MANUSCRIPT_TRANSFER_ROW_HEIGHTS <- c(first=2.6,single=3.2,hr=3.2,clinical=2.6,km=2.7,gradient=2.6)
 # At most three panels per six-column row. This also handles endpoints whose
 # KM curves are suppressed, so four or five surviving panels are not recycled.
 manuscript_transfer_panel_rows <- function(indices) {
@@ -3558,7 +3585,8 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   count_landmark <- min(metrics$landmark_days)
   # Panel a shows the full models only; the age-only rows stay on the standalone transfer page.
   metrics <- metrics[metrics$config!="baseline",,drop=FALSE]
-  d <- prepare_federated_transfer(metrics,federated_transfer_strip_counts(metrics,count_landmark))
+  show_counts <- identical(key,"federated_05_transfer_no_dfci__no_d")
+  d <- prepare_federated_transfer(metrics,if(show_counts) federated_transfer_strip_counts(metrics,count_landmark) else NULL)
   shown_clinical <- if(is.null(clinical)) NULL else filter(clinical,
     subpopulation %in% include,model %in% c("transferred_labs","clinical_cox","combined_cox"))
   limits <- range(c(.5,metrics$mean_auc,shown_clinical$mean_auc,
@@ -3571,16 +3599,16 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
       ggplot2::guides(shape="none") + ggplot2::labs(x="Landmark after ADT initiation")
   plots <- list(discrimination); titles <- "Discrimination"
   legend <- c(
-    sprintf("a: mean AUC(t) of the full %s by endpoint and landmark. %s Strips give day-%d patients/events.",
+    sprintf("a: mean AUC(t) of the full %s by endpoint and landmark. %s Cohort counts are retained in the source tables and sidecar legend.",
       if(is.null(model_families)) "models" else paste(federated_transfer_model_label(model_families),"model"),
-      figure_mean_auc_note(),count_landmark),
+      figure_mean_auc_note()),
     paste0("Display: ",if(length(model_families)==1L) "bars by landmark" else settings$layout,
       "; mean AUC(t) annotation: ",figure_mean_auc_display(),
       "; landmarks: ",paste(settings$landmarks,collapse=", ")," days."),
     paste0("Patients/events by landmark — ",federated_transfer_count_note(metrics),"."))
   hr_family <- if(length(model_families)==1L) model_families else FEDERATED_TRANSFER_KM_FIGURE$model_family
   hr_panel <- if(is.null(cox_hr)) NULL else plot_federated_transfer_cox_hr(
-    filter(cox_hr,landmark_days %in% settings$landmarks),hr_family)
+    filter(cox_hr,landmark_days %in% settings$landmarks),hr_family,show_counts=FALSE)
   if(!is.null(cox_hr) && is.null(hr_panel)) message("Federated Figure 5: no Cox hazard ratios for ",hr_family,"; omitting panel b")
   if(!is.null(hr_panel)) {
     plots[[2L]] <- hr_panel; titles <- c(titles,"Cox hazard ratio")
@@ -3593,7 +3621,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
       " per additional altered gene, with follow-up from sequencing report + landmark.",
       " Score and Gleason do not require sequencing. Missing Gleason does not exclude patients from the score",
       " or gene analyses; the continuous score uses all quintiles.",
-      " 95% Wald CIs, log scale. Labels give HR (95% CI), the two-sided Wald P and patients/events."))
+      " 95% Wald CIs, log scale. Labels give HR (95% CI) and the two-sided Wald P; cohort counts remain in the source tables."))
   }
   n_hr <- length(plots)-1L
   panel_titles <- c(gleason="Patients with Gleason score",trio="Sequenced patients",
@@ -3653,8 +3681,8 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   }
   plots <- c(plots,extra$plots); titles <- c(titles,extra$titles); legend <- c(legend,extra$legend)
   row_heights <- unname(row_heights)
-  # S6 gets 25% more vertical space; main Figure 5 retains its layout.
-  if(identical(key,"federated_05_transfer_no_dfci__no_d")) row_heights <- row_heights*1.25
+  # S6 is 10% taller than its previous 1.25-scaled layout.
+  if(identical(key,"federated_05_transfer_no_dfci__no_d")) row_heights <- row_heights*1.25*1.10
   # 10 in (not the usual 7.2) keeps the one-row b-d legends unclipped; d's is ~8.5 in.
   # The e-g probability layout needs 12.5 in for its three faceted panels; heights scale with it.
   spec <- list(key=key,width=max(if(probability_endpoints) 12.5 else 10,3*length(unique(metrics$endpoint))),
@@ -3776,7 +3804,7 @@ manuscript_federated_checklist <- function(tables,key="federated_06_checklist_no
   lines <- federated_checklist_card_lines(tables$items,tables$metrics,f)
   # Keep the larger checklist type through manuscript styling and size its
   # row from the text, rather than leaving full-height blank separator lines.
-  card_font <- FIGURE_FONT_SIZES[["tag"]]
+  card_font <- FIGURE_FONT_SIZES[["body"]]
   rule_row <- grep("^Flag when",lines$text)
   if(length(rule_row)) {
     wrapped <- lapply(seq_len(nrow(lines)),function(i) {
@@ -3925,7 +3953,6 @@ manuscript_build <- function(items,tables,root) {
     if(manuscript_base_key(spec$key)=="02_llm_nepc_avpc") {
       plots[[3]] <- plots[[3]] + ggplot2::labs(y="Fraction within\nplatinum group")
       plots[[4]] <- plots[[4]] + ggplot2::labs(y="Platinum-positive fraction")
-      spec$header <- manuscript_figure2_header(sub("^.*__","",spec$key),plots[[3]]$labels$caption)
     }
     if(spec$key %in% MANUSCRIPT_UNIVARIABLE_KEYS) {
       restyled <- manuscript_univariable_restyle(plots,federated=TRUE)
@@ -4722,6 +4749,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
   message(sprintf("Figure workflow finished in %.1fs (%s).", proc.time()[["elapsed"]] - started, stage))
   if (length(failures)) stop("Figure workflow failures:\n", paste(failures, collapse = "\n"))
   if(stage != "prepare") {
+    figure_archive_removed_supplements(config,groups)
     if (!isTRUE(manuscript_only)) figure_archive_retired_transfer_checklists(config,prepared)
     if (all_groups && !isTRUE(manuscript_only)) figure_archive_old_exports(config,prepared)
     if (!isTRUE(manuscript_only)) figure_write_catalog(config,prepared)
