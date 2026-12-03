@@ -141,7 +141,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
       "Controls have no recorded broad NEPC or pathology-tier NEPC. Missing labels and untiered broad NEPC are excluded; absence of a recorded diagnosis does not prove biological absence.",
       "Raw frozen union-NEPC endpoint scores are reused for patients at risk at ADT days 0/180. No score training, LR, train/validation split or cutoff optimization.",
       "Event date is the first dated pathology-tier NEPC union event after excluding unwanted tiers. Prior/undated target events are excluded.",
-      "Follow-up ends at the earliest of last contact, death or ADT +3650 days. Events on the censor date count; later target events remain censored, not diagnosed negatives.",
+      "Follow-up follows Figure 5b: patients are censored at death or last contact, whichever came first, and 3,650 days after the landmark; target events after the cap remain censored, not diagnosed negatives. For tiers 1–3 the only difference from Figure 5b is the control group.",
       "a. Full-population score-only Cox HR per population SD, 95% Wald CI and nominal two-sided Wald P without multiplicity correction. HR and mean AUC(t) panels share aligned outcome/landmark rows, with numeric estimates and events/patients in separate columns.",
       "b. Raw-score survival-weighted IPCW mean AUC(t), using the existing federated week-grid estimator: event-time quartiles, at most 25 grid points, at least two supported horizons and >=50% grid coverage. This is not the arithmetic mean of four fixed-horizon AUCs.",
       figure_mean_auc_note(),

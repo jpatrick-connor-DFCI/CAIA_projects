@@ -676,6 +676,21 @@ def evaluate_transfer(
                 continue
             duration = wide[fs.DURATION_COL].to_numpy(dtype=float)
             event = wide[fs.EVENT_COL].to_numpy(dtype=int)
+            # Risk-set attrition for this endpoint and landmark; the counts
+            # reconcile exactly: n_cohort - every n_excluded_* = n_patients.
+            attrition = {
+                "n_cohort": int(stats["n_patients"]),
+                "n_excluded_undated_event": int(stats["n_patients_event_undated"]),
+                "n_excluded_cohort_exclusion": int(excl["n_patients_excluded"]),
+                "n_excluded_no_anchor_or_age": int(excl["n_patients_after"])
+                - int(lm_stats["n_patients_before"]),
+                "n_excluded_event_or_censor_by_landmark": int(
+                    lm_stats["n_dropped_non_positive_duration"]),
+            }
+            if attrition["n_cohort"] - sum(v for k, v in attrition.items()
+                                           if k.startswith("n_excluded_")) != len(wide):
+                raise RuntimeError(f"Risk-set attrition does not reconcile for {endpoint} "
+                                   f"at landmark {lm}: {attrition}, n_patients={len(wide)}")
             if verbose:
                 print(
                     f"[transfer]   landmark {lm}d: {len(wide):,} at risk, "
@@ -811,6 +826,7 @@ def evaluate_transfer(
                     "training_arm": arm, "model_horizon_days": model_horizon,
                     "evaluation_horizon_days": evaluation_horizon,
                     "n_patients": int(len(wide)), "n_events": int(event.sum()),
+                    **attrition,
                     "n_admin_censored": int(lm_stats["n_admin_censored"]),
                     "median_followup_days": float(np.median(duration)),
                     "c_index": harrell_c(duration, event, risk),

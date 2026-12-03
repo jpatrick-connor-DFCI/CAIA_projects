@@ -29,9 +29,9 @@ stopifnot(identical(spec_keys[startsWith(spec_keys,"02_")],paste0("02_llm_nepc_a
     "figure2v3_xyz_enrichment")),c(NA,"lm0",NA,NA)),
   identical(figure2v3_panel("figure2v3_lm0_subtype_landscape"),"subtype_landscape"),
   manuscript_base_key("02_llm_nepc_avpc__lm0")=="02_llm_nepc_avpc",
-  identical(manuscript_figure2_header("lm0","ADT day-0 (N=4,000; 1,234 with an LLM label)"),
-    "Cohort: ADT day-0 prediction cohort with LLM label (n = 1,234)"),
-  identical(manuscript_figure2_header("lm0",NULL),"Cohort: ADT day-0 prediction cohort with LLM label"))
+  identical(manuscript_figure2_header("lm0","DFCI analysis cohort (N=4,000; 1,234 with an LLM label)"),
+    "Cohort: DFCI analysis cohort with LLM label (n = 1,234)"),
+  identical(manuscript_figure2_header("lm0",NULL),"Cohort: DFCI analysis cohort with LLM label"))
 fed3_spec <- spec_by_key("federated_03_univariable")
 stopifnot(fed3_spec$height==11.03*.95,fed3_spec$width==10,identical(fed3_spec$row_heights,c(1.65,.32,1.5,1.5)),
   identical(fed3_spec$shared_legend_panels,1:2),all(fed3_spec$layout[2,]==7),
@@ -66,7 +66,7 @@ main5 <- captions[["federated_05_transfer_no_dfci__top_bottom_20_all_endpoints"]
 main6 <- captions[["federated_06_checklist_no_dfci"]]
 stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_keys)),
   all(startsWith(unname(captions[local_keys]),paste0("Figure ",c(1,2,3),". "))),
-  all(grepl("^Federated Figure ([3-6])[. ]",unname(captions[federated_keys[c(1,2,4,5)]]))),
+  all(grepl("^Federated Figure ([3-6])[. ]",unname(captions[federated_keys[c(1,2,5)]]))),
   setequal(unique(manuscript_base_key(names(captions))),names(MANUSCRIPT_SECTIONS)),
   grepl("any dated platinum",captions[["02_llm_nepc_avpc__lm0"]],fixed=TRUE),
   !grepl("(f) DFCI patients",captions[["01_cohort_overview"]],fixed=TRUE),
@@ -79,20 +79,16 @@ stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_k
   grepl("same sequenced patients with a Gleason score",captions[["federated_06_checklist_no_dfci"]],fixed=TRUE),
   !any(grepl("C-index",unname(captions),fixed=TRUE)),
   grepl("4,429/133",captions[["federated_04_multivariable"]],fixed=TRUE),
-  # Main Figure 5: AUC for five endpoints (a), Cox HR forest (b), KM c-e and probabilities f-h
-  # for platinum, NEPC (t1–t3) and AVPC.
-  startsWith(main5,"Federated Figure 5. "),
-  grepl("for platinum, NEPC (t1), NEPC (t1–t2), NEPC (t1–t3), and AVPC",main5,fixed=TRUE),
-  grepl("(b) Hazard ratios from unpenalized univariable Cox",main5,fixed=TRUE),
-  grepl("time to platinum treatment, NEPC (t1–t3), and AVPC",main5,fixed=TRUE),
-  grepl("Gleason score per 1-point increase",main5,fixed=TRUE),
-  grepl("Panels c-e use the ADT-initiation clock",main5,fixed=TRUE),
-  grepl("(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e)",main5,fixed=TRUE),
-  grepl("(f-h) Probability of platinum treatment (f), NEPC (t1–t3) (g), and AVPC (h)",main5,fixed=TRUE),
-  !grepl("NEPC-free",main5,fixed=TRUE),
+  # Main Figure 5 is the manuscript caption verbatim (AUC a, Cox HRs b, KM c–e, probabilities f–h).
+  startsWith(main5,"Figure 5. Transfer of a platinum-trained federated XGBoost model to DFCI. "),
+  grepl("for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC",main5,fixed=TRUE),
+  grepl("(b) Separate univariable Cox HRs",main5,fixed=TRUE),
+  grepl("(c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves",main5,fixed=TRUE),
+  grepl("(f–h) Corresponding five-year event probabilities",main5,fixed=TRUE),
+  !grepl("averaged over 1, 2, 3, and 5 years",main5,fixed=TRUE),
   # The unnumbered legacy checklist composite and the checklist grid show the same endpoint subsets.
   startsWith(main6,"Generalized federated checklist transfer. "),
-  grepl("within 5 years",main5,fixed=TRUE),!grepl("10-year|10 years",main5),
+  grepl("five-year",main5,fixed=TRUE),!grepl("10-year|10 years",main5),
   !grepl("displayed below panels c-e",main5,fixed=TRUE),
   all(vapply(grid_keys,function(k) grepl("(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival",
     captions[[k]],fixed=TRUE),logical(1))),
@@ -175,7 +171,7 @@ stopifnot(inherits(fed_km,"ggplot"),grepl("bottom vs top 10%",fed_km$labels$titl
 blank <- function(caption=NULL) list(plot=ggplot(tibble(x=1,y=1),aes(x,y))+geom_point()+labs(caption=caption))
 cohort_items <- setNames(lapply(MANUSCRIPT_COHORT_MEMBERS,function(stem) blank()),MANUSCRIPT_COHORT_MEMBERS)
 figure2_items <- setNames(lapply(figure2v3_stems("lm0"),function(stem)
-  blank("ADT day-0 prediction cohort (N=2,239; 2,100 with an LLM label)")),figure2v3_stems("lm0"))
+  blank("DFCI analysis cohort (N=2,287; 2,100 with an LLM label)")),figure2v3_stems("lm0"))
 built <- manuscript_build(c(cohort_items,figure2_items),character(),tempdir())
 stopifnot(setequal(names(built),c("01_cohort_overview","02_llm_nepc_avpc__lm0")),
   max(built[["01_cohort_overview"]]$spec$layout)==5,
@@ -487,8 +483,8 @@ stopifnot(length(fig5_endpoints$panels)==7L,
     names(FEDERATED_TRANSFER_ENDPOINTS)),
   all(vapply(fig5_endpoints$panels[5:7],function(p)
     setequal(unique(p$data$stratifier),c("score_extreme","gleason_group","trio_group")),logical(1))),
-  grepl("(f-h)",manuscript_captions()$federated_05_transfer_no_dfci__top_bottom_20_all_endpoints,fixed=TRUE),
-  !grepl("(e-g)",manuscript_captions()$federated_05_transfer_no_dfci__top_bottom_20_all_endpoints,fixed=TRUE))
+  grepl("(f–h)",manuscript_captions()$federated_05_transfer_no_dfci__top_bottom_20_all_endpoints,fixed=TRUE),
+  !grepl("(e–g)",manuscript_captions()$federated_05_transfer_no_dfci__top_bottom_20_all_endpoints,fixed=TRUE))
 wrong_clock <- km_tables; wrong_clock$gradient$clock <- "adt"
 clock_error <- tryCatch(plot_federated_transfer_horizon_risk(wrong_clock,"xgboost_cox",180L),error=conditionMessage)
 stopifnot(grepl("sequencing-landmark",clock_error,fixed=TRUE))

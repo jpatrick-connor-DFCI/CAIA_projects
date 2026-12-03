@@ -126,6 +126,24 @@ def test_prevalent_events_are_dropped_at_the_landmark():
     assert 1000 not in set(wide90[fs.ID_COL])
 
 
+def test_metrics_export_reconciled_risk_set_attrition():
+    local = _local()
+    ids = local["DFCI_MRN"]
+    local.loc[ids == 1000, "NEPC_DATE"] = pd.NaT                               # undated event
+    local.loc[ids == 1002, "NEPC_DATE"] = ANCHOR                              # event on day 0
+    local.loc[ids == 1001, "LAST_CONTACT_DATE"] = ANCHOR - pd.Timedelta(days=1)  # censored before day 0
+    local.loc[ids == 1003, "AGE_AT_TREATMENTSTART"] = np.nan                   # no age
+    res = fet.evaluate_transfer(local, {"enet": _bundle()}, endpoints=("nepc",),
+                                lab_mapping=MAPPING, n_bootstrap=0, verbose=False)
+    row = res["metrics"].query("config == 'both'").iloc[0]
+    assert row.n_cohort == 60
+    assert row.n_excluded_undated_event == 1
+    assert row.n_excluded_cohort_exclusion == 0
+    assert row.n_excluded_no_anchor_or_age == 1
+    assert row.n_excluded_event_or_censor_by_landmark == 2
+    assert row.n_patients == 60 - 1 - 1 - 2
+
+
 def test_transported_score_is_concordant_and_beats_age_only():
     res = fet.evaluate_transfer(
         _local(), {"enet": _bundle()}, endpoints=("nepc", "avpc"),

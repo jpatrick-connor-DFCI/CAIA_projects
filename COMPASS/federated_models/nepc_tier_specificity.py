@@ -87,6 +87,14 @@ def build_audit(scores, local, followup, landmarks=(0, 180), max_days=3650, tier
 
     Non-NEPC means broad NEPC=0 AND pathology-tier union=0. Untiered broad
     NEPC and missing labels are excluded, never assigned to the controls.
+
+    Follow-up uses the Figure 5b transfer rules (federated_scoring
+    derive_analysis_columns/make_outcome): an event is timed at its date, a
+    non-event is censored at LAST_CONTACT_DATE (the OncDRS last-alive date, so
+    death and loss to follow-up are one censoring event), anything at or
+    before the landmark leaves the risk set, and follow-up is censored
+    ``max_days`` after the landmark. With the tiers 1-3 contrast the only
+    difference from Figure 5b is therefore the control definition.
     """
     required = {"person_id", "landmark_days", "risk_score", "endpoint", "model_family", "config"}
     if required - set(scores):
@@ -105,11 +113,7 @@ def build_audit(scores, local, followup, landmarks=(0, 180), max_days=3650, tier
     d = d.merge(patient_labels(local, tier_labels), on="person_id", how="left", validate="many_to_one")
     d = d.merge(followup, on="person_id", how="left", validate="many_to_one")
     d["landmark_date"] = d.anchor_date + pd.to_timedelta(d.landmark_days, unit="D")
-    d["admin_end_date"] = d.anchor_date + pd.Timedelta(days=max_days)
-    d["censor_date"] = d[["last_contact_date", "death_date", "admin_end_date"]].min(axis=1)
-    d["censor_reason"] = "last_contact"
-    d.loc[d.censor_date.eq(d.admin_end_date), "censor_reason"] = "administrative"
-    d.loc[d.censor_date.eq(d.death_date), "censor_reason"] = "death"
+    d["admin_end_date"] = d.landmark_date + pd.Timedelta(days=max_days)
     d["target_date"] = d.NEPC_T1_T2_T3_DATE.where(d.NEPC_T1_T2_T3.eq(1))
     rows = []
     for outcome, (included, _) in CONTRASTS.items():
@@ -120,18 +124,25 @@ def build_audit(scores, local, followup, landmarks=(0, 180), max_days=3650, tier
         other_tier = a[excluded].eq(1).any(axis=1)
         a["case_history"] = a[selected].eq(1).any(axis=1) & ~other_tier
         a["non_nepc_control"] = a.NEPC.eq(0) & a.NEPC_T1_T2_T3.eq(0)
+        # A case's time is its event date, a control's its last contact.
+        a["end_date"] = a.target_date.where(a.case_history, a.last_contact_date)
         a["exclusion_reason"] = np.select([
             a[FLAGS+TIER_FLAGS].isna().any(axis=1), other_tier,
             ~(a.case_history | a.non_nepc_control), ~np.isfinite(a.risk_score),
-            a.anchor_date.isna() | a.last_contact_date.isna(),
-            a.censor_date.le(a.landmark_date), a.case_history & a.target_date.isna(),
+            a.anchor_date.isna() | (a.non_nepc_control & a.last_contact_date.isna()),
+            a.case_history & a.target_date.isna(),
             a.case_history & a.target_date.le(a.landmark_date),
+            a.end_date.le(a.landmark_date),
         ], ["missing_labels", "other_tier", "untiered_nepc", "missing_score", "missing_followup",
-            "no_followup_after_landmark", "undated_event", "prior_event"], default="")
+            "undated_event", "prior_event", "no_followup_after_landmark"], default="")
         a["eligible"] = a.exclusion_reason.eq("")
-        a["event_after_censor"] = a.case_history & a.target_date.gt(a.censor_date)
-        a["event"] = (a.eligible & a.case_history & a.target_date.le(a.censor_date)).astype(int)
-        a["stop_date"] = a.censor_date.where(a.event.eq(0), a.target_date)
+        a["admin_censored"] = a.eligible & a.end_date.gt(a.admin_end_date)
+        # Only the follow-up cap can censor a case before its event date.
+        a["event_after_censor"] = a.case_history & a.admin_censored
+        a["event"] = (a.eligible & a.case_history & ~a.admin_censored).astype(int)
+        a["stop_date"] = a.end_date.where(~a.admin_censored, a.admin_end_date)
+        a["censor_reason"] = np.select([a.event.eq(1), a.admin_censored], ["", "administrative"],
+                                       default="last_contact")
         a["duration_days"] = ((a.stop_date - a.landmark_date).dt.total_seconds()/86400).where(a.eligible)
         rows.append(a)
     return pd.concat(rows, ignore_index=True)
@@ -189,7 +200,7 @@ def export(result, directory, *, n_bootstrap, seed, sources=()):
         "event_date": "NEPC_T1_T2_T3_DATE after excluding all unwanted tiers",
         "tier_membership": "original individual flags; mixed-tier patients excluded from each single-tier comparison",
         "population": "union-NEPC endpoint scored patients at risk at each ADT landmark",
-        "censoring": "min(last contact, death, ADT +3650 days); event wins same-day ties",
+        "censoring": "Figure 5b transfer rules: events at their date; non-events at last contact (OncDRS last-alive date: death and loss to follow-up censor alike); event or censoring at/before the landmark excluded; censored at landmark +3650 days",
         "auc_method": "KM-weighted IPCW mean AUC(t), manuscript federated week grid (event-time quartiles, at most 25 points); cohort-specific windows",
         "auc_bootstrap": "fixed full-sample grid; censoring/support gates re-estimated per patient resample; >=10 valid draws for CI",
         "n_bootstrap": int(n_bootstrap), "seed": int(seed),

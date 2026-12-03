@@ -50,17 +50,42 @@ def test_exact_contrasts_and_full_history_exclusions():
         assert frame.loc[5, "exclusion_reason"] == "untiered_nepc"
         assert frame.loc[6, "exclusion_reason"] == "missing_labels"
         assert frame.loc[7, "exclusion_reason"] == "undated_event"
-        assert frame.loc[10, "duration_days"] == 120 and frame.loc[10, "event"] == 0
-        assert frame.loc[10, "event_after_censor"] and not frame.loc[10, "non_nepc_control"]
+        # Figure 5b rules: follow-up ends at the last-alive date, so a separate
+        # death date never censors a dated event.
+        assert frame.loc[10, "duration_days"] == 200 and frame.loc[10, "event"] == 1
+        assert not frame.loc[10, "event_after_censor"] and not frame.loc[10, "non_nepc_control"]
         assert frame.loc[11, "duration_days"] == 3650 and frame.loc[11, "event"] == 0
+        assert frame.loc[11, "event_after_censor"]
         assert frame.loc[12, "exclusion_reason"] == "missing_followup"
     later = audit.query("landmark_days == 180 and person_id == 8")
     assert later.loc[later.case_history, "exclusion_reason"].eq("prior_event").all()
     assert later.loc[~later.case_history, "exclusion_reason"].eq("other_tier").all()
-    local.loc[local.DFCI_MRN.eq(10), "t_death"] = 200
-    tied = nts.build_audit(scores, local, load_followup(local)).query("person_id == 10")
-    assert tied.loc[tied.eligible, "event"].eq(1).all()  # event wins the same-day death/censor tie
+    # The 3,650-day cap runs from the landmark, as in make_outcome.
+    capped = audit.query("landmark_days == 180 and person_id == 11 and outcome == 't1_t2_t3'").iloc[0]
+    assert capped.event == 1 and capped.duration_days == 3651 - 180
+    control = audit.query("landmark_days == 180 and person_id == 4 and outcome == 't1_t2_t3'").iloc[0]
+    assert control.event == 0 and control.duration_days == 3650
     assert audit.loc[~audit.eligible, "duration_days"].isna().all()
+
+
+def test_tiers_1_3_population_matches_transfer_except_controls():
+    """With the controls restricted the same way, S6 and Figure 5b agree exactly."""
+    from survival_common import federated_scoring as fs
+    scores, local = simulated()
+    for col in ("NEPC_T1_T2_T3_DATE", "LAST_CONTACT_DATE"):  # real dates carry no time
+        local[col] = local[col].dt.floor("D")
+    audit = nts.build_audit(scores, local, load_followup(local))
+    for lm in (0, 180):
+        a = audit.query("eligible and outcome == 't1_t2_t3' and landmark_days == @lm").set_index("person_id")
+        long = local.rename(columns=nts.fet.LOCAL_COLUMNS)
+        event = local.NEPC_T1_T2_T3.eq(1)
+        long[fs.PLATINUM_DATE_COL] = local.NEPC_T1_T2_T3_DATE.where(event)
+        static = fs.derive_analysis_columns(long[[fs.ID_COL, fs.ANCHOR_DATE_COL, fs.PLATINUM_DATE_COL,
+                                                  fs.LAST_FOLLOWUP_DATE_COL]])
+        ref, _ = fs.make_outcome(static, lm)
+        ref = ref.set_index(fs.ID_COL).loc[a.index]
+        np.testing.assert_allclose(a.duration_days, ref[fs.DURATION_COL])
+        np.testing.assert_array_equal(a.event, ref[fs.EVENT_COL])
 
 
 def test_rejects_conflicts_duplicates_and_non_nested_tiers():

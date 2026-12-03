@@ -1727,7 +1727,7 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
     flags
   }
 
-  render_consort_panel <- function(mrn_flags, landmark_n = NULL, landmark_day = 0L) {
+  render_consort_panel <- function(mrn_flags, landmark_n = NULL, final_label = NULL) {
     keep <- rep(TRUE, nrow(mrn_flags))
     steps <- list(
       c("ICD-defined prostate cancer", sum(keep))
@@ -1755,17 +1755,16 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       keep <- keep & mrn_flags$ARPI_DOCETAXEL_EXPOSED == 1
       steps[[length(steps) + 1]] <- c("ARPI/docetaxel exposure", sum(keep))
     }
-    # Final box: the landmark risk set the models actually use. It drops eligible
-    # patients with platinum, death, or last contact at/before the landmark, or
-    # missing age (survival_common.cohort.make_outcome_df/build_landmark_merged).
+    # Final box: the figure cohort. Canonical ADT: the Stage-2 analysis cohort
+    # (omitted when it equals the ELIGIBLE count, so the flow ends there).
+    # Sensitivity cohorts: the day-0 prediction risk set
+    # (survival_common.cohort.make_outcome_df/build_landmark_merged).
     if (!is.null(landmark_n)) {
       landmark_n <- as.integer(landmark_n)
       if (length(landmark_n) != 1L || is.na(landmark_n) || landmark_n > sum(keep))
-        stop("Landmark cohort size must be a count no larger than the CONSORT cohort")
-      steps[[length(steps) + 1]] <- c(
-        sprintf("Event-free with follow-up past day %d,\nage recorded (prediction cohort)", landmark_day),
-        landmark_n
-      )
+        stop("Figure cohort size must be a count no larger than the CONSORT cohort")
+      if (landmark_n < sum(keep))
+        steps[[length(steps) + 1]] <- c(final_label, landmark_n)
     }
     n_steps <- length(steps)
     df <- tibble(i = seq_len(n_steps) - 1,
@@ -1789,10 +1788,10 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
   }
 
   # Patient counts for the DFCI data-availability panel. Every bar is a subset
-  # of the ADT day-0 prediction cohort (the exact MRNs in patient_df): the
+  # of the figure cohort (the exact MRNs in patient_df): the
   # Gleason and sequencing bars are counted by MRN from the cohort files that
   # build_somatic_gleason_inputs.py derives from aggregated_landmark0.csv, and
-  # any MRN outside the day-0 cohort is an error rather than a silent overcount.
+  # any MRN outside the figure cohort is an error rather than a silent overcount.
   # Pre-cohort counts (ICD-10, ADT-exposed) live in the CONSORT panel instead.
   dfci_data_availability <- function(patient_df, attrition, inputs_dir) {
     somatic_dir <- file.path(inputs_dir, "somatic_gleason")
@@ -1811,15 +1810,13 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       unique(x[is.finite(x)])
     }
     cohort_ids <- as_ids(patient_df[[ID_COL]])
-    n_cohort <- as.integer(attrition[["eligible_by_landmark"]][["0"]])
-    if (length(n_cohort) != 1L || is.na(n_cohort) || length(cohort_ids) != n_cohort ||
-        length(cohort_ids) != nrow(patient_df))
-      stop("Data-availability panel: patient_df does not match the ADT day-0 cohort size")
+    if (length(cohort_ids) != nrow(patient_df))
+      stop("Data-availability panel: patient_df has missing or duplicate MRNs")
     subset_count <- function(path, what, expected) {
       ids <- as_ids(read_csv(path, col_select = all_of(ID_COL), show_col_types = FALSE)[[ID_COL]])
       outside <- setdiff(ids, cohort_ids)
       if (length(outside))
-        stop(sprintf("Data-availability panel: %d %s MRN(s) are not in the ADT day-0 cohort (%s)",
+        stop(sprintf("Data-availability panel: %d %s MRN(s) are not in the figure cohort (%s)",
                      length(outside), what, path))
       expected <- suppressWarnings(as.numeric(expected))
       if (length(expected) != 1L || !is.finite(expected) || expected != length(ids))
@@ -1828,7 +1825,7 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       length(ids)
     }
     tibble(
-      label = c("ADT day-0 prediction cohort", "Gleason before ADT day 0", "Tumor sequencing"),
+      label = c("DFCI analysis cohort", "Gleason before ADT day 0", "Tumor sequencing"),
       n = c(length(cohort_ids),
             subset_count(subset_paths[["gleason"]], "Gleason",
                          manifest$available_case_sensitivities$gleason$n_patients_by_landmark[["0"]]),
@@ -1847,24 +1844,37 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       scale_x_continuous(limits = c(0, max(counts$n) * 1.18), labels = scales::comma,
                          expand = expansion(mult = c(0, 0.01))) +
       labs(title = "DFCI data availability", x = "Patients", y = NULL,
-           subtitle = "All counts are patients in the ADT day-0 prediction cohort") +
+           subtitle = "All counts are patients in the DFCI analysis cohort") +
       theme_classic(base_size = 11) +
       theme(panel.grid.major.x = element_line(color = "grey92", linewidth = 0.3),
             axis.ticks.y = element_blank(), axis.line.y = element_blank(),
             plot.title = element_text(face = "bold", size = 12.5))
   }
 
+  # Day-0 platinum risk set under the transfer rules (Figure 5b;
+  # survival_common.federated_scoring.derive_analysis_columns/make_outcome):
+  # time runs from the ADT anchor to the platinum date, or to LAST_CONTACT_DATE
+  # (OncDRS last-alive date, so death and loss to follow-up are the same
+  # censoring event); undated positives are excluded; event or censoring at or
+  # before day 0 leaves the risk set; follow-up is censored at 3,650 days.
+  KM_MAX_FOLLOWUP_DAYS <- 3650
   platinum_km_inputs <- function(df) {
-    t_platinum <- suppressWarnings(as.numeric(df$t_platinum))
+    required <- c("PLATINUM", "PLATINUM_DATE", "LAST_CONTACT_DATE", "TREATMENT_ANCHOR_DATE")
+    missing <- setdiff(required, names(df))
+    if (length(missing))
+      stop("Platinum KM inputs missing column(s): ", paste(missing, collapse = ", "))
+    days_from_anchor <- function(x)
+      as.numeric(difftime(figure_dates(x), figure_dates(df$TREATMENT_ANCHOR_DATE), units = "days"))
     platinum <- coalesce(suppressWarnings(as.numeric(df$PLATINUM)), 0) == 1
-    t_death <- if ("t_death" %in% names(df)) suppressWarnings(as.numeric(df$t_death)) else t_platinum
-    death <- if ("DEATH" %in% names(df))
-      coalesce(suppressWarnings(as.numeric(df$DEATH)), 0) == 1 else rep(FALSE, nrow(df))
-    death_time <- ifelse(death, t_death, Inf)
-    duration <- pmin(t_platinum, death_time, na.rm = TRUE)
-    duration[is.infinite(duration)] <- NA_real_
-    event <- platinum & !is.na(t_platinum) & (t_platinum <= death_time)
-    valid <- !is.na(duration) & is.finite(duration) & duration >= 0
+    t_event <- days_from_anchor(df$PLATINUM_DATE)
+    t_censor <- days_from_anchor(df$LAST_CONTACT_DATE)
+    undated <- platinum & is.na(t_event)
+    duration <- ifelse(platinum, t_event, t_censor)
+    event <- platinum
+    past <- event & !is.na(duration) & duration > KM_MAX_FOLLOWUP_DAYS
+    event[past] <- FALSE
+    duration <- pmin(duration, KM_MAX_FOLLOWUP_DAYS)
+    valid <- !undated & !is.na(duration) & is.finite(duration) & duration > 0
     tibble(row_id = which(valid), time = duration[valid], event = as.integer(event[valid]))
   }
 
@@ -1986,16 +1996,35 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
   if (IS_ADT && base_landmark != 0L)
     stop("Figure 2/2v2 require the ADT time-0 cohort, but the earliest available landmark is ",
          base_landmark)
-  patient_df <- restrict_to_base_landmark_cohort(split$patient_df, INPUTS_DIR,
-                                                ID_COL, base_landmark)
-  expected_n <- as.integer(attrition[["eligible_by_landmark"]][[as.character(base_landmark)]])
-  stopifnot(nrow(patient_df) == expected_n)
-  message(sprintf("  selected base-landmark cohort: patients=%s  labs=%s",
+  # The canonical ADT cohort is every patient in the Stage-2 longitudinal CSV:
+  # the same patients the federated transfer evaluates (Figure 5), each
+  # endpoint then taking its own risk set. Restricted sensitivity cohorts
+  # (no-precastrate, metastatic) have no Stage-2 file of their own, so they
+  # keep their day-0 prediction cohort.
+  if (IS_CANONICAL_ADT) {
+    patient_df <- split$patient_df
+    eligible_mrns <- suppressWarnings(as.numeric(
+      icd_prostate_mrn_flags[[ID_COL]][icd_prostate_mrn_flags$ELIGIBLE == 1]))
+    outside <- setdiff(suppressWarnings(as.numeric(patient_df[[ID_COL]])), eligible_mrns)
+    if (length(outside))
+      stop(sprintf("%d Stage-2 patient(s) are not ELIGIBLE in %s", length(outside),
+                   ICD_PROSTATE_MRN_FLAGS_CSV))
+    expected_n <- nrow(patient_df)
+    consort_final_label <- "In longitudinal analysis dataset\n(DFCI analysis cohort)"
+  } else {
+    patient_df <- restrict_to_base_landmark_cohort(split$patient_df, INPUTS_DIR,
+                                                  ID_COL, base_landmark)
+    expected_n <- as.integer(attrition[["eligible_by_landmark"]][[as.character(base_landmark)]])
+    consort_final_label <- sprintf(
+      "Event-free with follow-up past day %d,\nage recorded (prediction cohort)", base_landmark)
+  }
+  stopifnot(nrow(patient_df) == expected_n, !anyDuplicated(patient_df[[ID_COL]]))
+  message(sprintf("  selected figure cohort: patients=%s  labs=%s",
                   format(nrow(patient_df), big.mark = ","),
                   format(sum(patient_df$lab_rows, na.rm = TRUE), big.mark = ",")))
 
   pA <- render_consort_panel(icd_prostate_mrn_flags, landmark_n = expected_n,
-                             landmark_day = base_landmark)
+                             final_label = consort_final_label)
   save_fig(pA, OUT_DIR, "figure1a_consort", 7.5, 8.0)
   if (show) print(pA)
   pB <- render_km_panel(patient_df)
@@ -2065,7 +2094,7 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
 
   if (IS_CANONICAL_ADT && EMIT_ENDPOINT_INDEPENDENT) {
   notify_progress("stage", "Figure 2: validation, subtype landscape, and platinum enrichment")
-  ## ---- Figure 2 v3 -- classifier labels on the ADT day-0 prediction cohort ----
+  ## ---- Figure 2 v3 -- classifier labels on the DFCI analysis cohort ----
   # v3 uses primary_subtype_labels.parquet (stems figure2v3_lm0_*). The ICD-10
   # and ADT-exposed MRN sets below are still reported against that cohort.
   if (is.null(llm_classifier_labels)) {
@@ -2270,14 +2299,21 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
            p_conv = w_conv[1], lo_conv = w_conv[2], hi_conv = w_conv[3])
     }
 
-    # Figure 2 is drawn on the ADT day-0 prediction cohort, intersected with the
-    # classifier labels. Platinum status is that cohort's own modelled outcome
-    # (PLATINUM == 1 after ADT day 0), so platinum+/- counts match Figure 1's KM
-    # and Table 1 rather than an any-time platinum list from the wider EHR.
+    # Figure 2 is drawn on the full DFCI analysis cohort (every Stage-2 patient;
+    # the federated transfer's population), intersected with the classifier
+    # labels. Platinum status is the cohort's PLATINUM flag (any dated platinum
+    # in the record), not restricted to the day-0 platinum risk set.
     cohort_platinum_set <- unique(as.character(patient_df[[ID_COL]][
       coalesce(suppressWarnings(as.numeric(patient_df$PLATINUM)), 0) == 1]))
     cohort_mrns <- unique(as.character(patient_df[[ID_COL]]))
     stopifnot(base_landmark == 0L, length(cohort_mrns) == nrow(patient_df))
+    t_platinum_days <- as.numeric(difftime(figure_dates(patient_df$PLATINUM_DATE),
+      figure_dates(patient_df$TREATMENT_ANCHOR_DATE), units = "days"))
+    message(sprintf(paste0("Figure 2 v3: %s of %s cohort patients platinum+ ",
+                           "(%s on/before ADT day 0, %s undated)"),
+      format(length(cohort_platinum_set), big.mark = ","), format(length(cohort_mrns), big.mark = ","),
+      sum(as.character(patient_df[[ID_COL]]) %in% cohort_platinum_set & t_platinum_days <= 0, na.rm = TRUE),
+      sum(as.character(patient_df[[ID_COL]]) %in% cohort_platinum_set & is.na(t_platinum_days))))
     adt_exposed_mrns <- unique(as.character(
       icd_prostate_mrn_flags[[ID_COL]][icd_prostate_mrn_flags$ADT_EXPOSED == 1]))
     n_pred_outside_adt <- sum(!cohort_mrns %in% adt_exposed_mrns)
@@ -2303,7 +2339,7 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       ## Panel A: 3-class validation of primary_label against manual chart review.
       ## Panels B/C below use the same primary_label for the subtype landscape and
       ## aggressive-variant group.
-      # Where the chart-reviewed patients go: outside the day-0 cohort, no
+      # Where the chart-reviewed patients go: outside the analysis cohort, no
       # usable LLM label, or evaluated. Logged by manual tier for auditing.
       reviewed <- manual_annotations %>% filter(!is.na(manual_tier)) %>%
         left_join(llm_classifier_labels %>% select(DFCI_MRN, primary_tier), by = "DFCI_MRN") %>%
@@ -2401,7 +2437,7 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       if (show) print(pC)
     }
 
-    render_figure2v3("lm0", cohort_mrns, "ADT day-0 prediction cohort")
+    render_figure2v3("lm0", cohort_mrns, "DFCI analysis cohort")
   }
   }
 

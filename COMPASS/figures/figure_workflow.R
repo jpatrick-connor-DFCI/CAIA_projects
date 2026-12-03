@@ -213,7 +213,7 @@ figure_dfci_supplement_labs_spec <- function(landmark=figure_overview_km_landmar
 }
 
 # Figure 2 is drawn once per cohort; stems are figure2v3_<variant>_<panel>.
-FIGURE2_COHORTS <- c(lm0="ADT day-0 prediction cohort")
+FIGURE2_COHORTS <- c(lm0="DFCI analysis cohort")
 FIGURE2_PANELS <- c("confusion_matrix", "metric_bar", "subtype_landscape", "enrichment")
 figure2v3_variant <- function(stem) {
   pattern <- sprintf("^figure2v3_(%s)_(%s)$", paste(names(FIGURE2_COHORTS), collapse="|"),
@@ -2982,25 +2982,10 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
   caption
 }
 
-# Main Figure 5: mean AUC(t) for MANUSCRIPT_TRANSFER_AUC_ENDPOINTS (a); Cox HRs (b), KM curves (c-e)
-# and 5-year probabilities (f-h) for MANUSCRIPT_TRANSFER_KM_ENDPOINTS, in letter order top to bottom.
-manuscript_transfer_main_caption <- function() {
-  settings <- manuscript_transfer_settings()
-  paste(c(
-    "Federated Figure 5. External validation at Dana-Farber of a federated XGBoost platinum model trained without Dana-Farber, with Cox hazard ratios, time-to-event risk separation and 5-year event probability by the transferred score, Gleason score, and tumor suppressor gene status.",
-    paste0("An XGBoost survival model trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data was applied unchanged to the Dana-Farber ADT cohort and evaluated against local endpoints: platinum treatment (the training endpoint), neuroendocrine prostate cancer (NEPC) at three nested evidence tiers (t1; t1–t2; t1–t3), and aggressive-variant prostate cancer (AVPC). ",
-      "(a) Mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), of the full laboratory model at ",paste(settings$landmarks,collapse=" and ")," days after ADT initiation for platinum, NEPC (t1), NEPC (t1–t2), NEPC (t1–t3), and AVPC. Bars show AUC(t) at each landmark. ",figure_mean_auc_note()," Dotted lines mark 0.5. Cohort counts are retained in the source tables and sidecar legend. ",
-      "(b) Hazard ratios from unpenalized univariable Cox proportional-hazards models of time to platinum treatment, NEPC (t1–t3), and AVPC from the ",paste(settings$landmarks,collapse="- and "),"-day landmarks, using three analysis sets within each endpoint: the transferred XGBoost score per standard deviation in the full scored ADT cohort, with the matching landmark model and laboratory values before that ADT landmark; Gleason score per 1-point increase in the full cohort with a valid Gleason score available before that ADT landmark; and the number of altered TSGs (TP53, RB1, and PTEN; 0–3), per additional altered gene, in the sequenced cohort with known status for all three genes, with follow-up from the sequencing report date plus the landmark. Each predictor is fit in a separate univariable model; points and bars denote hazard ratios and 95% Wald confidence intervals on a logarithmic scale, the dashed line marks a hazard ratio of 1, and labels give the hazard ratio (95% confidence interval) and the two-sided Wald P value; cohort counts remain in the source tables. ",
-      "(c-e) Kaplan-Meier platinum-free (c), NEPC (t1–t3)-free (d), and AVPC-free (e) survival from the 180-day landmark after ADT initiation comparing the top and bottom 20% of the transferred XGBoost score; the middle 60% is omitted, shading denotes pointwise 95% confidence intervals, P values are from log-rank tests, and the vertical axes are truncated below 1. ",
-      "(f-h) Probability of platinum treatment (f), NEPC (t1–t3) (g), and AVPC (h) within 5 years (1 minus the Kaplan-Meier endpoint-free probability, with 95% confidence intervals) from 180 days after the sequencing date in sequenced patients, by the first (Q1) and fifth (Q5) quintiles of the transferred XGBoost score, Gleason score (≤7 vs. ≥8), and tumor suppressor gene (TSG) status (WT, no alteration, vs. ≥1 MT, any mutation, deletion, amplification, or structural variant in TP53, RB1, or PTEN). Groups without an estimable probability or patients are labeled accordingly."),
-    paste0("No Dana-Farber patient contributed to federated model training, so every endpoint, including platinum, is out of sample. Mean AUC(t) is the inverse-probability-of-censoring-weighted cumulative/dynamic AUC averaged over 1, 2, 3, and 5 years after the landmark, with censoring estimated in the evaluated Dana-Farber patients; horizons without an observed event or later follow-up were omitted. ",
-      "Score groups use cutpoints computed among the Dana-Farber patients at risk for each endpoint at the landmark, and among sequenced patients in f-h; they are not federated training cutoffs. ",
-      "For b, the continuous score was standardized among the full scored ADT cohort at risk for each endpoint at each landmark; the score analysis includes the middle three quintiles. Neither the score nor Gleason analysis requires sequencing, and missing Gleason does not exclude patients from the score or gene analyses. ",
-      "Panels c-e use the ADT-initiation clock; in panel b, score and Gleason use ADT landmarks and TSG count uses sequencing landmarks, and all groups in f-h use the sequencing-date clock from day 180. ",
-      "For f-h, the transferred model was rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation, Gleason scores were used only if available before the landmark, and competing risks were not modeled. ",
-      "ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve.")),
-    collapse="\n\n")
-}
+# Main Figure 5: the manuscript caption (v3 manuscript, 12-02-2026, tracked
+# changes accepted), copied verbatim; the manuscript is the source of truth.
+manuscript_transfer_main_caption <- function() paste0(
+  "Figure 5. Transfer of a platinum-trained federated XGBoost model to DFCI. (a) Mean AUC(t) with 95% CIs at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by score quintiles Q1/Q5, Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark.")
 
 # Supplementary Figure 9: the Cox hazard ratios of the three displayed cohorts.
 manuscript_transfer_cox_hr_cohorts_caption <- function() paste(c(
@@ -3053,7 +3038,7 @@ manuscript_checklist_caption_text <- function() paste(c(
   collapse="\n\n")
 
 manuscript_figure2_caption <- function(variant) {
-  cohort <- c(lm0="the ADT day-0 prediction cohort")[[variant]]
+  cohort <- c(lm0="the DFCI analysis cohort (every patient in the longitudinal analysis dataset, the same patients evaluated in the federated transfer)")[[variant]]
   paste(c(
     paste0("Figure 2. Large language model classification of neuroendocrine and aggressive-variant prostate cancer proxies: ",
       FIGURE2_COHORTS[[variant]]," cohort."),
@@ -3093,8 +3078,8 @@ manuscript_captions_default <- function() {
   c(
     `01_cohort_overview`=caption(
       "Figure 1. Cohort assembly, follow-up, and platinum treatment after androgen-deprivation therapy.",
-      "(a) Cumulative selection of the PROFILE prostate cancer cohort, from patients identified by International Classification of Diseases codes through the final laboratory-analysis cohort. (b) Kaplan-Meier estimate of platinum-free survival from androgen-deprivation therapy (ADT) initiation; shading denotes the pointwise 95% confidence interval. (c) Distribution of each patient's laboratory-record span. (d) Distribution of time from prostate cancer diagnosis to ADT initiation, displayed through the 99th percentile. (e) Distribution of time from ADT initiation to platinum treatment among patients who received platinum.",
-      "Panels b and c include 2,239 patients. Panel d displays 2,216 of 2,239 patients, and panel e displays 162 of 198 platinum-treated patients. ADT, androgen-deprivation therapy; PARPi, poly(ADP-ribose) polymerase inhibitor; PSA, prostate-specific antigen."),
+      "(a) Cumulative selection of the PROFILE prostate cancer cohort, from patients identified by International Classification of Diseases codes through the final DFCI analysis cohort. (b) Kaplan-Meier estimate of platinum-free survival from androgen-deprivation therapy (ADT) initiation among patients at risk at ADT initiation (follow-up beyond day 0; censored at death or last contact, whichever came first, and at 10 years); shading denotes the pointwise 95% confidence interval. (c) Distribution of each patient's laboratory-record span. (d) Distribution of time from prostate cancer diagnosis to ADT initiation, displayed through the 99th percentile. (e) Distribution of time from ADT initiation to platinum treatment among patients who received platinum.",
+      "Each panel header gives the number of patients it displays: panel b shows the platinum risk set at ADT initiation, panels c and d the DFCI analysis cohort, and panel e the platinum-treated patients in panel b. ADT, androgen-deprivation therapy; PARPi, poly(ADP-ribose) polymerase inhibitor; PSA, prostate-specific antigen."),
     `02_llm_nepc_avpc__lm0`=manuscript_figure2_caption("lm0"),
     `03_cohort_sensitivity_supplement`=caption(
       "Figure 3. Supplementary cohort-size, endpoint-incidence, and laboratory-association sensitivity analyses within Dana-Farber.",
