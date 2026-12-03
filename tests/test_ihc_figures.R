@@ -151,10 +151,7 @@ local({
   # Both marks must survive grob styling, including intervals below 0.25.
   low <- d
   low[low$outcome=="ar_marker_neg",c("auc_raw_score_lo","mean_auc_lo")] <- .1
-  display <- figure_mean_auc_display()
-  Sys.setenv(COMPASS_MEAN_AUC_DISPLAY="ci")
   low_panel <- ihc_discrimination_panel(low,"ar_marker_neg","c")
-  Sys.setenv(COMPASS_MEAN_AUC_DISPLAY=display)
   g <- figure_plot_grob(low_panel$plot)
   stopifnot(all(c("auc-axis-break","auc-axis-break-x") %in% g$layout$name))
   built <- ggplot2::ggplot_build(low_panel$plot)

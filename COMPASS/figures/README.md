@@ -54,12 +54,13 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
    saves and renders only manuscript scenes. After changing the figure code, rerun
    the preparation stage before rendering so the scene cache is current.
 
-   Mean AUC(t) panels share `MEAN_AUC_DISPLAY` in `figure_run.R`: `"values"`
-   (default) prints three-decimal estimates above bars or points; `"ci"` shows
-   the supplied 95% CIs instead. This covers model-performance bars, transfer
-   and clinical comparisons, the IHC map's vertical coordinate, NEPC-tier
+   Mean AUC(t) panels share `MEAN_AUC_DISPLAY` in `figure_run.R`: `"ci"`
+   (default) shows the supplied 95% CIs; `"values"` prints three-decimal
+   estimates above bars or points instead. This covers model-performance bars, transfer
+   and clinical comparisons, NEPC-tier
    validation, and the standalone ESMO figures. Missing CIs are marked
-   unavailable in CI mode. Other metrics' CIs retain their existing display.
+   unavailable in CI mode. Figure 06 always keeps both AUC error bars;
+   other metrics' CIs retain their existing display.
    To switch modes without editing R, use the same setting for both stages:
 
    ```sh
@@ -67,7 +68,7 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
    COMPASS_MEAN_AUC_DISPLAY=ci Rscript COMPASS/notebooks/figures/run_figure_render.R
    ```
 
-   Use `values` to switch back. The setting is included in scene cache
+   Use `values` to switch to printed estimates. The setting is included in scene cache
    signatures; switching requires preparation before rendering. The standalone
    `ESMO_AI_Figures.R` script also reads `COMPASS_MEAN_AUC_DISPLAY`.
 
@@ -269,8 +270,8 @@ same axis transform as the manuscript AUC plots on both x and y: zero is retaine
 below 0.25 remain visible. Reference lines mark 0.5. Gold circles mark day 0; blue triangles
 mark day 180. A thin line joins complete landmark estimates; it is not an individual
 patient trajectory or a significance test. Horizontal crossbars show binary AUC
-marginal patient-bootstrap 95% CIs. Mean AUC(t) uses the shared display toggle:
-values above points by default, or vertical marginal 95% CIs in `ci` mode.
+marginal patient-bootstrap 95% CIs. Vertical crossbars show mean AUC(t) marginal
+95% CIs. Figure 06 always retains both error bars regardless of the shared toggle.
 The two marginal CIs are not a joint confidence region.
 The accompanying aggregate tables retain separate binary and survival events/patients,
 full-population Cox HR per SD, 95% Wald CI and nominal two-sided Wald P, plus missing
@@ -310,7 +311,7 @@ stay under `COMPASS_FIGURE_DATA_ROOT`. Figures are written as PDF only; PNG/SVG 
 | `COMPASS_FIGURE_DATA_ROOT` | `<COMPASS_DATA_ROOT>/figure_data` |
 | `COMPASS_RHINO_ROOT` | `<COMPASS_DATA_ROOT>/rhino_data_v2` |
 | `COMPASS_FEDERATED_RESULTS`, `COMPASS_FEDERATED_TRANSFER_NO_DFCI`, `COMPASS_FEDERATED_FIGURE_DATA` | paths under `COMPASS_RHINO_ROOT`; set the same values for notebook 06 |
-| `COMPASS_MEAN_AUC_DISPLAY` | `values`; use `ci` for supplied 95% CIs |
+| `COMPASS_MEAN_AUC_DISPLAY` | `ci`; use `values` for printed estimates |
 | `COMPASS_RENDER_PROFILE` | `fast` (200 dpi rasters); `publication` uses 600 dpi |
 | `COMPASS_RENDER_OVERWRITE`, `COMPASS_PREPARE_OVERWRITE` | `false` |
 | `COMPASS_RENDER_WORKERS`, `COMPASS_PREPARE_WORKERS` | `2`, `1` |

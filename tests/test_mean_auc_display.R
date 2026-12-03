@@ -8,7 +8,7 @@ local({
   on.exit(if(is.na(previous)) Sys.unsetenv("COMPASS_MEAN_AUC_DISPLAY") else
     Sys.setenv(COMPASS_MEAN_AUC_DISPLAY=previous))
   Sys.unsetenv("COMPASS_MEAN_AUC_DISPLAY")
-  stopifnot(figure_mean_auc_display()=="values")
+  stopifnot(figure_mean_auc_display()=="ci")
   Sys.setenv(COMPASS_MEAN_AUC_DISPLAY="invalid")
   stopifnot(inherits(tryCatch(figure_mean_auc_display(),error=identity),"error"))
 
@@ -49,9 +49,9 @@ local({
     # The global mode reaches manuscript panel a and leaves the source CIs intact.
     figure <- manuscript_federated_transfer_no_dfci(metrics,include=character(),model_families="xgboost_cox")
     stopifnot(intervals(figure$panels[[1]])==as.integer(mode=="ci"),all(figure$data$mean_auc_lo==.6))
-    # Binary AUC and hazard-ratio CIs are unaffected by the mean AUC(t) switch.
+    # Figure 6's two AUC CIs and hazard-ratio CIs are unaffected by the switch.
     map <- ihc_discrimination_panel(ihc,"ihc_any","a")$plot
-    stopifnot(intervals(map)==1L+as.integer(mode=="ci"))
+    stopifnot(intervals(map)==2L,!"0.700" %in% labels(map))
     invisible(figure_plot_grob(map))
     hr <- figure_validation_panel(validation,c(test="Test"),"hr_per_sd","hr_lo","hr_hi",
       "HR","HR",log_scale=TRUE)$plot

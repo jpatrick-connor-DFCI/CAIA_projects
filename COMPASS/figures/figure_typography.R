@@ -52,7 +52,7 @@ figure_font_theme <- function() ggplot2::theme(
 
 # Shared display policy for mean AUC(t), including standalone figure writers.
 figure_mean_auc_display <- function() {
-  mode <- tolower(Sys.getenv("COMPASS_MEAN_AUC_DISPLAY", "values"))
+  mode <- tolower(Sys.getenv("COMPASS_MEAN_AUC_DISPLAY", "ci"))
   if(!mode %in% c("values","ci")) stop("COMPASS_MEAN_AUC_DISPLAY must be values or ci")
   mode
 }

@@ -26,9 +26,9 @@
 #   COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj Rscript COMPASS/notebooks/figures/run_figure_render.R
 
 # ---- Figure groups ----------------------------------------------------------
-# Mean AUC(t): "values" prints the metric above bars/points; "ci" shows 95% CIs.
+# Mean AUC(t): "ci" (default) shows 95% CIs; "values" prints the metric above bars/points.
 # Applies to both preparation and rendering; rerun preparation after switching.
-MEAN_AUC_DISPLAY <- Sys.getenv("COMPASS_MEAN_AUC_DISPLAY", "values")
+MEAN_AUC_DISPLAY <- Sys.getenv("COMPASS_MEAN_AUC_DISPLAY", "ci")
 Sys.setenv(COMPASS_MEAN_AUC_DISPLAY=MEAN_AUC_DISPLAY)
 # Prepare and render only the manuscript figures.
 MANUSCRIPT_ONLY <- TRUE
