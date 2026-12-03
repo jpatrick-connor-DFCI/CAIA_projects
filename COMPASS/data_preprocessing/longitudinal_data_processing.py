@@ -669,8 +669,8 @@ def build_longitudinal_prediction_data(
         )
 
     # AVPC endpoint, built the same way: days from the treatment anchor to
-    # first meeting AVPC (is_avpc from the AVPC runner, independent of any
-    # NEPC feature) for AVPC-positive patients, otherwise days from the anchor to
+    # qualifying AVPC evidence for patients with Figure 2 primary_label == avpc
+    # (NEPC tiers take precedence), otherwise days from the anchor to
     # last contact (censored). Absent when the survival cohort was built
     # without the LLM annotations mounted, in which case the avpc endpoint
     # simply isn't runnable and the platinum/nepc paths are unaffected.

@@ -55,7 +55,7 @@ local({
     !"horizon_days" %in% names(prepared$tables$auc),sum(is.na(prepared$tables$auc$mean_auc))==1,
     sum(is.na(prepared$tables$summary$hr_per_sd))==1,any(prepared$tables$summary$p_wald>.05,na.rm=TRUE))
   stopifnot(file.rename(input,paste0(input,".hidden")))
-  # Renumbering retires the former S8 only after a successful S7 render.
+  # Renumbering retires the former S8 only after a successful S6 render.
   old_pdf <- file.path(root,"figures","supplement","S8_nepc_tier_specificity.pdf")
   dir.create(dirname(old_pdf),recursive=TRUE,showWarnings=FALSE)
   writeLines("previous S8",old_pdf)
@@ -63,13 +63,13 @@ local({
   stopifnot(!file.exists(old_pdf),length(list.files(file.path(root,"cache"),
     pattern="S8_nepc_tier_specificity[.]pdf$",recursive=TRUE))==1L)
   output <- file.path(root,"figures","supplement","nepc_tier_specificity")
-  pdf <- file.path(root,"figures","supplement","S7_nepc_tier_specificity.pdf")
+  pdf <- file.path(root,"figures","supplement","S6_nepc_tier_specificity.pdf")
   stopifnot(file.info(pdf)$size>1000,!dir.exists(file.path(root,"figures","main")),
     !file.exists(file.path(output,"nepc_tiers_excluding_higher.pdf")),
     !dir.exists(output),!length(list.files(file.path(root,"figures","supplement"),recursive=TRUE,pattern="[.](csv|txt|json|md)$")),
     file.exists(file.path(root,"figures_data","supplement","nepc_tier_specificity",c("summary.csv","caption.txt","provenance.json"))),
     !any(grepl("patient|person_id|raw_c",list.files(file.path(root,"figures_data"),recursive=TRUE))))
-  bundle <- file.path(root,"figures","manuscript_data","supplement","S7_nepc_tier_specificity")
+  bundle <- file.path(root,"figures","manuscript_data","supplement","S6_nepc_tier_specificity")
   stopifnot(nrow(read.csv(file.path(bundle,"statistics","source_summary.csv")))==10L,
     nrow(read.csv(file.path(bundle,"statistics","shown_summary.csv")))==6L,
     file.exists(file.path(bundle,"plot_data","component_01_values.csv")))

@@ -468,7 +468,7 @@ manuscript_renders_plan <- function() {
     main=c("02_llm_nepc_avpc__lm0","federated_03_univariable","federated_04_multivariable",
       "federated_05_transfer_no_dfci__top_bottom_20_all_endpoints"),
     supplement=c("01_cohort_overview","03_cohort_sensitivity_supplement",
-      "federated_04_multivariable__full_features","federated_05_transfer_no_dfci__no_d"))
+      "federated_04_multivariable__full_features"))
   grid <- vapply(seq_len(nrow(FEDERATED_CHECKLIST_GRID)),function(i) federated_checklist_grid_key(
     federated_checklist_cell(FEDERATED_CHECKLIST_GRID$landmark_days[i],FEDERATED_CHECKLIST_GRID$horizon_days[i])),character(1))
   plan <- rbind(
@@ -479,8 +479,8 @@ manuscript_renders_plan <- function() {
       target=file.path("supplement","S4_checklist_supplement_platinum.pdf")),
     data.frame(source=vapply(keys$supplement,manuscript,character(1)),
       target=file.path("supplement",paste0(c("S1_cohort_overview","S3_cohort_sensitivity",
-        "S5_multivariable_full_features","S6_full_transfer_to_dfci"),".pdf"))),
-    # Main Figure 6 and S7 (formerly S8) are written by the IHC and NEPC renderers.
+        "S5_multivariable_full_features"),".pdf"))),
+    # Main Figure 6 and S6 (formerly S7/S8) are written by the IHC and NEPC renderers.
     data.frame(source=vapply(grid,manuscript,character(1)),
       target=file.path("supplement","federated_checklist_transfer",paste0(grid,".pdf"))),
     data.frame(source=file.path(FIGURE_SECTIONS[["cohort_sensitivity"]],"adt_vs_llm__platinum__all__incl.pdf"),
@@ -504,7 +504,8 @@ figure_manuscript_destination <- function(destination, fig_root) {
 
 figure_archive_removed_supplements <- function(config, groups) {
   retired <- c(transfer_checklists="S7_federated_checklist_transfer_to_DFCI.pdf",
-    transfer_survival="S9_transfer_cox_hr_cohorts.pdf")
+    transfer_survival="S9_transfer_cox_hr_cohorts.pdf",
+    transfer_survival="S6_full_transfer_to_dfci.pdf")
   root <- config$manuscript_fig_root
   if(is.null(root)) root <- figure_arm_root(config$fig_root,"ADT")
   paths <- file.path(root,"supplement",retired[names(retired) %in% groups])
@@ -4094,9 +4095,8 @@ manuscript_build <- function(items,tables,root) {
     if (!is.null(hr_cohorts)) result[["federated_05__cox_hr_cohorts"]] <- hr_cohorts
     else if (!is.null(cox_hr)) message("Skipping Cox hazard-ratio cohort supplement: captured ",
       FEDERATED_TRANSFER_COX_HR_TABLE," has no cohort column (rerun the transfer KM render)")
-    # Supplement: panels a-c only (discrimination and clinical comparisons), no KM or probability panels.
-    result[["federated_05__no_d"]] <- manuscript_federated_transfer_no_dfci(transfer,clinical,NULL,
-      include=c("gleason","trio"),key="federated_05_transfer_no_dfci__no_d")
+    # Former S6 clinical-comparator figure retired from the manuscript.
+    # Underlying aggregate tables and comparison functions remain available.
     checklist <- lapply(FEDERATED_CHECKLIST_TABLES,function(stem) read(paste0("^",stem,"__platinum[.]csv$")))
     if(all(!vapply(checklist,is.null,logical(1)))) {
       # Optional full-cohort accuracy table (absent in older exports: three-panel layout).

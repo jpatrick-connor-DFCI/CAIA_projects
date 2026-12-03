@@ -216,7 +216,7 @@ local({
   stopifnot(identical(names(env$figure_run$prepared), "federated"),
             identical(env$figure_config$scope, "federated"))
   federated_stems <- vapply(env$figure_run$prepared$federated$scenes, `[[`, character(1), "stem")
-  stopifnot("federated_05_transfer_no_dfci__no_d" %in% federated_stems,
+  stopifnot(!"federated_05_transfer_no_dfci__no_d" %in% federated_stems,
             !any(c("elasticnet_performance", "psa_forest", "testosterone_forest") %in% federated_stems))
   coefficient_export <- read_csv(file.path(cfg$fig_root, "ADT_figure_data", "04_multivariate", "federated",
     "elasticnet_coefficients__platinum.csv"), show_col_types = FALSE)

@@ -123,8 +123,8 @@ ONCDRS_PATH = os.path.join(PROFILE_PATH, 'OncDRS/ALL_2025_03/')
 #   nepc_t1                           -> "nepc_t1"       (pure NEPC)
 #   nepc_t1 | nepc_t2                 -> "nepc_t1_t2"
 #   nepc_t1 | nepc_t2 | nepc_t3       -> "nepc_t1_t2_t3"
-#   is_avpc / avpc_date               -> "avpc" endpoint (taken as-is from the
-#                                        AVPC runner; no criteria-count gate here)
+#   primary_label == "avpc"          -> "avpc" (Figure 2 membership; NEPC priority)
+#   earliest strict / explicit A4 date -> AVPC_DATE (never a NEPC fallback)
 #   is_avpc | is_avpc_adjacent        -> "avpc_or_adjacent"
 #   NEPC | AVPC                       -> AVPC_NEPC joint audit fields
 # Union endpoints are dated at their earliest dated positive component.
@@ -750,15 +750,49 @@ def union_endpoint(components, name: str) -> list[pl.Expr]:
     ]
 
 
+def primary_avpc_endpoint(labels: pl.DataFrame) -> pl.DataFrame:
+    """Match Figure 2's default primary_label, including NEPC precedence.
+
+    The strict runner and explicit A4 statement can date an AVPC primary
+    label. Other adjacent criteria and NEPC dates cannot date this endpoint.
+    An undated positive keeps AVPC=1/AVPC_DATE=null and is excluded from
+    time-to-event analysis downstream, never silently treated as a control.
+    Existing is_avpc and AVPC_OR_ADJACENT semantics are otherwise unchanged.
+    """
+    label = pl.col("primary_label").cast(pl.Utf8).str.strip_chars().str.to_lowercase()
+    labels = labels.with_columns(label.alias("primary_label"))
+    known = {"prad", "conventional", "avpc", "avpc_adjacent",
+             "nepc", "nepc_t1", "nepc_t2", "nepc_t3"}
+    if labels.filter(label.is_not_null() & ~label.is_in(sorted(known))).height:
+        raise ValueError("Unknown primary_label; rebuild the Figure 2 primary-subtype export")
+    primary_positive = label.eq("avpc").fill_null(False)
+    strict = pl.col("is_avpc").cast(pl.Boolean, strict=False).fill_null(False)
+    explicit = pl.col("avpc_adj_a4_statement_met").cast(pl.Boolean, strict=False).fill_null(False)
+    if labels.filter(primary_positive & ~(strict | explicit)).height:
+        raise ValueError("AVPC primary_label lacks strict AVPC or explicit A4 evidence; rebuild labels")
+    strict_date = pl.when(strict).then(parse_mixed_datetime_expr("avpc_date"))
+    explicit_date = pl.when(explicit).then(parse_mixed_datetime_expr("avpc_adj_a4_statement_date"))
+    date = pl.min_horizontal(strict_date, explicit_date)
+    source = (pl.when(strict_date.is_not_null() & (strict_date == date))
+              .then(pl.lit("avpc_runner"))
+              .when(explicit_date.is_not_null() & (explicit_date == date))
+              .then(pl.lit("avpc_adj_a4_statement")))
+    return labels.with_columns(
+        primary_positive.cast(pl.Int64).alias("AVPC"),
+        pl.when(primary_positive).then(date).otherwise(pl.lit(None, dtype=pl.Datetime)).alias("AVPC_DATE"),
+        pl.when(primary_positive).then(source).otherwise(pl.lit(None, dtype=pl.Utf8)).alias("avpc_date_source"),
+    )
+
+
 def load_subtype_labels(path) -> pl.DataFrame:
     """Load the LLM NEPC / AVPC / primary-subtype labels keyed by patient.
 
     Written by LLM_clinical_annotations notebooks/primary_subtype.ipynb, which
     full-joins the per-note pipelines' ``nepc_labels.parquet`` (tasks/nepc),
     ``avpc_labels.parquet`` (tasks/avpc) and ``avpc_adjacent_labels.parquet``
-    into one row per patient and adds ``primary_label``. Every endpoint takes
-    its diagnosis and date directly from those runners; no criteria-count
-    threshold or other re-gating is applied here:
+    into one row per patient and adds ``primary_label``. The AVPC endpoint matches Figure 2's default primary label, with NEPC
+    tiers taking precedence. Dates use the earliest available strict-AVPC or
+    validated explicit A4 statement date, not a generic adjacent or NEPC date:
 
       nepc_status == "nepc" -> NEPC                 (any gated NE finding)
       nepc_date             -> NEPC_DATE
@@ -767,13 +801,13 @@ def load_subtype_labels(path) -> pl.DataFrame:
       nepc_review_status    -> NEPC_LABEL_SOURCE
       has_stated_nepc_dx    -> NEPC_STATED_DX       (strict tier, audit only)
       stated_nepc_dx_date   -> NEPC_STATED_DX_DATE  (also the date fallback)
-      is_avpc               -> AVPC                 (the AVPC runner's diagnosis)
-      avpc_date             -> AVPC_DATE
-      (derived)             -> AVPC_DATE_SOURCE     ("avpc_runner" / fallback)
+      primary_label == avpc -> AVPC                 (same membership as Figure 2)
+      earliest strict/A4   -> AVPC_DATE
+      (derived)             -> AVPC_DATE_SOURCE     ("avpc_runner" / "avpc_adj_a4_statement")
       avpc_review_status    -> AVPC_LABEL_SOURCE
       n_avpc_criteria       -> AVPC_N_CRITERIA      (audit only)
       avpc_criteria         -> AVPC_CRITERIA        (comma-joined, audit only)
-      primary_label         -> PRIMARY_LABEL        (audit only)
+      primary_label         -> PRIMARY_LABEL        (AVPC endpoint definition and audit)
 
     Union endpoints over the NEPC pathology tiers (t1 definitive small-cell /
     large-cell / high-grade NE carcinoma; t2 poorly differentiated carcinoma
@@ -801,11 +835,12 @@ def load_subtype_labels(path) -> pl.DataFrame:
     it is censored as 0 rather than dropped; the review status is kept in
     ``*_LABEL_SOURCE`` so a sensitivity analysis can exclude them.
 
-    A positive whose own date is missing or unparseable (for a union: none of
+    For NEPC and the unchanged union endpoints, a positive whose own date is
+    missing or unparseable (for a union: none of
     its positive components is dated) falls back to
     ``stated_nepc_dx_date`` (the only stated-diagnosis date upstream; the AVPC
     runner records none of its own), with ``*_DATE_SOURCE`` set to
-    ``STATED_DX_FALLBACK_SOURCE``. A positive still undated after the fallback
+    ``STATED_DX_FALLBACK_SOURCE``. AVPC never uses that NEPC fallback. A positive still undated after any applicable fallback
     keeps its label (event = 1) and a null date, so its TT_* is null and it is
     excluded from that endpoint's analysis -- not censored as event-free, and
     still present for every other endpoint.
@@ -857,7 +892,8 @@ def load_subtype_labels(path) -> pl.DataFrame:
         return empty
 
     labels = pl.read_parquet(path)
-    required = {ID_COL, "nepc_status", "nepc_date", "is_avpc", "avpc_date"}
+    required = {ID_COL, "nepc_status", "nepc_date", "is_avpc", "avpc_date",
+                "primary_label", "avpc_adj_a4_statement_met", "avpc_adj_a4_statement_date"}
     required |= {
         col
         for components in UNION_ENDPOINTS.values()
@@ -869,7 +905,8 @@ def load_subtype_labels(path) -> pl.DataFrame:
         raise ValueError(
             f"{path} is missing expected columns: {sorted(missing)}. Expected the "
             "primary_subtype_labels.parquet schema from LLM_clinical_annotations "
-            "notebooks/primary_subtype.ipynb. The NEPC tier (nepc_t1..t3) and "
+            "notebooks/prostate_subtype/primary_subtype.ipynb, including primary_label "
+            "and explicit A4 statement flag/date fields. The NEPC tier (nepc_t1..t3) and "
             "AVPC-adjacent columns require labels built at or after "
             "LLM_clinical_annotations commit 1ee501e; re-run primary_subtype.ipynb."
         )
@@ -898,7 +935,6 @@ def load_subtype_labels(path) -> pl.DataFrame:
         ("avpc_review_status", pl.Utf8),
         ("n_avpc_criteria", pl.Int64),
         ("avpc_criteria", pl.Utf8),
-        ("primary_label", pl.Utf8),
         ("avpc_adj_review_status", pl.Utf8),
         ("nepc_t1_date_precision", pl.Utf8),
         ("nepc_t2_date_precision", pl.Utf8),
@@ -939,29 +975,20 @@ def load_subtype_labels(path) -> pl.DataFrame:
         parse_mixed_datetime_expr("stated_nepc_dx_date").alias("NEPC_STATED_DX_DATE"),
         pl.col("has_stated_nepc_dx").cast(pl.Boolean, strict=False)
         .cast(pl.Int64).alias("NEPC_STATED_DX"),
-        parse_mixed_datetime_expr("avpc_date").alias("AVPC_DATE"),
-        pl.col("is_avpc").cast(pl.Boolean, strict=False)
-        .fill_null(False).cast(pl.Int64).alias("AVPC"),
         pl.col("n_avpc_criteria").cast(pl.Int64, strict=False).alias("AVPC_N_CRITERIA"),
     )
+    labels = primary_avpc_endpoint(labels)
     for name, components in UNION_ENDPOINTS.items():
         labels = labels.with_columns(union_endpoint(components, name))
 
     # Positives whose own date is missing/unparseable fall back to the stated
     # NEPC diagnosis date (the only stated-diagnosis date upstream, used for
-    # both arms). Anything still undated keeps event = 1 with a null date: the
+    # NEPC/union endpoints only; never AVPC). Anything still undated keeps event = 1 with a null date: the
     # null TT_* then excludes the patient from that endpoint's analysis rather
     # than counting them as event-free through follow-up.
     stated_dx_date = pl.col("NEPC_STATED_DX_DATE")
-    labels = labels.with_columns(
-        pl.when(pl.col("AVPC").eq(1) & pl.col("AVPC_DATE").is_not_null())
-        .then(pl.lit("avpc_runner"))
-        .otherwise(pl.lit(None, dtype=pl.Utf8))
-        .alias("avpc_date_source"),
-    )
     for event, date_col, source_col, precision_col, name in (
         ("NEPC", "NEPC_DATE", "nepc_date_source", "nepc_date_precision", "nepc"),
-        ("AVPC", "AVPC_DATE", "avpc_date_source", None, "avpc"),
         *(
             (name, f"{name}_DATE", f"{name}_DATE_SOURCE",
              f"{name}_DATE_PRECISION", name.lower())
@@ -1227,7 +1254,7 @@ def build_survival_cohort(
         (avpc_nepc_end - pl.col('TREATMENT_ANCHOR_DATE')).dt.total_days().alias('TT_AVPC_NEPC')
     )
 
-    # AVPC (is_avpc from the AVPC runner, independent of any NEPC feature)
+    # AVPC (Figure 2 primary_label == avpc; NEPC tiers take precedence)
     # mirrors AVPC_NEPC/NEPC/platinum exactly: event date when the event
     # occurred, else censored at end of follow-up.
     has_avpc = pl.col('AVPC').eq(1)
@@ -1405,7 +1432,7 @@ def summarize_survival_cohort(cohort: pl.DataFrame, label="cohort"):
 
     if 'AVPC' in cohort.columns:
         n_avpc = int(cohort['AVPC'].sum())
-        print(f"AVPC (avpc runner is_avpc): {n_avpc}")
+        print(f"AVPC (Figure 2 primary_label == avpc): {n_avpc}")
         if n_avpc:
             avpc_times = cohort.filter(
                 pl.col('AVPC').eq(1) & pl.col('TT_AVPC').is_not_null()
@@ -1487,7 +1514,7 @@ def main():
              "notebooks/primary_subtype.ipynb, merging the tasks/nepc and "
              "tasks/avpc pipelines). Supplies NEPC/NEPC_DATE "
              "(nepc_status == 'nepc') for the 'nepc' endpoint, AVPC/AVPC_DATE "
-             "(the AVPC runner's is_avpc/avpc_date, used as-is) for the "
+             "(Figure 2 primary_label == avpc, dated from strict AVPC or explicit A4) for the "
              "'avpc' endpoint, and their union as AVPC_NEPC audit fields. "
              "Patients the pipelines failed on or never scored are censored "
              "(0). A missing file is not fatal: every label endpoint comes "

@@ -8,8 +8,7 @@ sometimes with a trailing ".0" from a float round-trip), unresolved labels
 being censored rather than dropped, undated positives falling back to the
 stated NEPC diagnosis date and otherwise being excluded from that endpoint
 (null TT_*) rather than censored, the NEPC-tier and AVPC + adjacent union
-endpoints (earliest dated positive component), AVPC taken as-is from
-the runner (no criteria-count gate), and the non-fatal missing-file path that
+endpoints (earliest dated positive component), AVPC matching Figure 2 primary-label membership (NEPC precedence and explicit A4 statements), and the non-fatal missing-file path that
 keeps the platinum pipeline working when the LLM annotations are not mounted.
 """
 
@@ -62,6 +61,8 @@ _TIER_ADJ_NEGATIVE = {
     "nepc_t3_date": [None],
     "nepc_t3_date_precision": [None],
     "avpc_date_precision": [None],
+    "avpc_adj_a4_statement_met": [False],
+    "avpc_adj_a4_statement_date": [None],
     "avpc_adj_review_status": ["ok"],
     "is_avpc_adjacent": [False],
     "avpc_adjacent_date": [None],
@@ -111,7 +112,7 @@ def _write_labels(tmp_path, rows: dict):
         "n_avpc_criteria": pl.Int64,
         "avpc_criteria": pl.List(pl.Utf8),
         **{
-            k: (pl.Boolean if k.startswith(("nepc_t", "is_")) and "date" not in k else pl.Utf8)
+            k: (pl.Boolean if (k.startswith(("nepc_t", "is_")) and "date" not in k) or k.endswith("_met") else pl.Utf8)
             for k in _TIER_ADJ_NEGATIVE
         },
     }
@@ -195,8 +196,8 @@ class TestLoadSubtypeLabels:
         assert row["AVPC_LABEL_SOURCE"] == "not_run"
         assert row["PRIMARY_LABEL"] is None
 
-    def test_avpc_taken_from_runner_without_criteria_threshold(self, tmp_path):
-        """is_avpc is the diagnosis; a single criterion is not re-gated here."""
+    def test_avpc_primary_label_uses_strict_evidence_without_criteria_threshold(self, tmp_path):
+        """Primary AVPC uses its strict date without another criteria-count gate."""
         path = _write_labels(
             tmp_path,
             _label_rows(
@@ -220,9 +221,8 @@ class TestLoadSubtypeLabels:
         row = load_subtype_labels(path).row(0, named=True)
         assert row["AVPC_CRITERIA"] == "C1,C3,C5"
 
-    def test_undated_positives_fall_back_to_stated_dx_date(self, tmp_path):
-        """A positive with no usable date of its own is dated from
-        stated_nepc_dx_date (both arms), with the fallback recorded."""
+    def test_nepc_fallback_never_dates_primary_avpc(self, tmp_path):
+        """Only NEPC may fall back to stated_nepc_dx_date; AVPC stays undated."""
         rows = {k: v * 2 for k, v in _label_rows().items()}
         rows.update(
             DFCI_MRN=["1001", "1002"],
@@ -232,6 +232,7 @@ class TestLoadSubtypeLabels:
             nepc_date_precision=["day", "month"],
             has_stated_nepc_dx=[True, True],
             stated_nepc_dx_date=["2021-07-01", "2021-08-01"],
+            primary_label=["avpc", "avpc"],
             is_avpc=[True, True],
             avpc_date=[None, "2020-01-01"],
         )
@@ -248,8 +249,8 @@ class TestLoadSubtypeLabels:
         assert by_mrn[1002]["NEPC_DATE_SOURCE"] == "stated_dx_fallback"
         assert by_mrn[1002]["NEPC_DATE_PRECISION"] is None
         assert by_mrn[1001]["AVPC"] == 1
-        assert by_mrn[1001]["AVPC_DATE"] == dt.datetime(2021, 7, 1)
-        assert by_mrn[1001]["AVPC_DATE_SOURCE"] == "stated_dx_fallback"
+        assert by_mrn[1001]["AVPC_DATE"] is None
+        assert by_mrn[1001]["AVPC_DATE_SOURCE"] is None
 
     def test_still_undated_positives_keep_label_with_null_date(self, tmp_path):
         """No own date and no stated dx date: the label stays positive with a
@@ -257,6 +258,7 @@ class TestLoadSubtypeLabels:
         path = _write_labels(
             tmp_path,
             _label_rows(
+                primary_label=["avpc"],
                 nepc_status=["nepc"],
                 nepc_date=[None],
                 is_avpc=[True],
@@ -282,6 +284,9 @@ class TestLoadSubtypeLabels:
         pl.DataFrame(
             {
                 "DFCI_MRN": ["1001"],
+                "primary_label": ["nepc_t1"],
+                "avpc_adj_a4_statement_met": [False],
+                "avpc_adj_a4_statement_date": pl.Series([None], dtype=pl.Utf8),
                 "nepc_status": ["nepc"],
                 "nepc_date": ["2021-06-15"],
                 "is_avpc": [False],
@@ -315,6 +320,58 @@ class TestLoadSubtypeLabels:
         del rows[col]
         with pytest.raises(ValueError, match="1ee501e"):
             load_subtype_labels(_write_labels(tmp_path, rows))
+
+    @pytest.mark.parametrize("primary", ["nepc_t1", "nepc_t2", "nepc_t3", "prad"])
+    def test_primary_label_controls_membership_even_with_strict_avpc(self, tmp_path, primary):
+        row = load_subtype_labels(_write_labels(tmp_path, _label_rows(
+            primary_label=[primary], is_avpc=[True], avpc_date=["2020-01-01"],
+        ))).row(0, named=True)
+        assert row["AVPC"] == 0
+        assert row["AVPC_DATE"] is None and row["AVPC_DATE_SOURCE"] is None
+
+    def test_explicit_statement_only_primary_avpc_has_own_onset(self, tmp_path):
+        row = load_subtype_labels(_write_labels(tmp_path, _label_rows(
+            primary_label=[" AVPC "], avpc_adj_a4_statement_met=[True],
+            avpc_adj_a4_statement_date=["2021-03-01"],
+            is_avpc_adjacent=[True], avpc_adjacent_date=["2019-01-01"],
+            stated_nepc_dx_date=["2018-01-01"],
+        ))).row(0, named=True)
+        assert row["AVPC"] == 1 and row["PRIMARY_LABEL"] == "avpc"
+        assert row["AVPC_DATE"] == dt.datetime(2021, 3, 1)
+        assert row["AVPC_DATE_SOURCE"] == "avpc_adj_a4_statement"
+        assert row["AVPC_OR_ADJACENT_DATE"] == dt.datetime(2019, 1, 1)
+
+    @pytest.mark.parametrize("strict_date, statement_date, expected, source", [
+        ("2021-01-01", "2020-02-01", dt.datetime(2020, 2, 1), "avpc_adj_a4_statement"),
+        ("2020-01-01", "2021-02-01", dt.datetime(2020, 1, 1), "avpc_runner"),
+        (None, "2021-02-01", dt.datetime(2021, 2, 1), "avpc_adj_a4_statement"),
+        (None, None, None, None),
+    ])
+    def test_earliest_qualifying_avpc_date(self, tmp_path, strict_date, statement_date, expected, source):
+        row = load_subtype_labels(_write_labels(tmp_path, _label_rows(
+            primary_label=["avpc"], is_avpc=[True], avpc_date=[strict_date],
+            avpc_adj_a4_statement_met=[True], avpc_adj_a4_statement_date=[statement_date],
+            stated_nepc_dx_date=["2018-01-01"],
+        ))).row(0, named=True)
+        assert row["AVPC"] == 1
+        assert row["AVPC_DATE"] == expected and row["AVPC_DATE_SOURCE"] == source
+
+    def test_negative_statement_does_not_supply_a_date(self, tmp_path):
+        row = load_subtype_labels(_write_labels(tmp_path, _label_rows(
+            primary_label=["avpc"], is_avpc=[True], avpc_date=["2021-01-01"],
+            avpc_adj_a4_statement_met=[False], avpc_adj_a4_statement_date=["2018-01-01"],
+        ))).row(0, named=True)
+        assert row["AVPC_DATE"] == dt.datetime(2021, 1, 1)
+
+    @pytest.mark.parametrize("col", ["primary_label", "avpc_adj_a4_statement_met", "avpc_adj_a4_statement_date"])
+    def test_stale_primary_export_fails_loudly(self, tmp_path, col):
+        rows = _label_rows(); del rows[col]
+        with pytest.raises(ValueError, match="missing expected columns"):
+            load_subtype_labels(_write_labels(tmp_path, rows))
+
+    def test_primary_avpc_without_qualifying_evidence_is_rejected(self, tmp_path):
+        with pytest.raises(ValueError, match="lacks strict AVPC or explicit A4"):
+            load_subtype_labels(_write_labels(tmp_path, _label_rows(primary_label=["avpc"])))
 
 
 class TestUnionEndpoints:
@@ -409,13 +466,14 @@ class TestUnionEndpoints:
     def test_avpc_or_adjacent_union_independent_of_nepc(self, tmp_path):
         row = self._load(
             tmp_path,
+            primary_label=["nepc_t1"],
             nepc_status=["nepc"], nepc_date=["2019-01-01"],
             nepc_t1=[True], nepc_t1_date=["2019-01-01"],
             is_avpc=[True], avpc_date=["2021-06-01"], avpc_date_precision=["day"],
             is_avpc_adjacent=[True], avpc_adjacent_date=["2020-06-01"],
             avpc_adjacent_date_precision=["month"],
         )
-        assert row["AVPC"] == 1 and row["AVPC_DATE"] == dt.datetime(2021, 6, 1)
+        assert row["AVPC"] == 0 and row["AVPC_DATE"] is None
         assert row["AVPC_OR_ADJACENT"] == 1
         assert row["AVPC_OR_ADJACENT_DATE"] == dt.datetime(2020, 6, 1)
         assert row["AVPC_OR_ADJACENT_DATE_SOURCE"] == "avpc_adjacent"
@@ -479,6 +537,7 @@ class TestBuildSurvivalCohortLabels:
         rows = {k: v * 2 for k, v in _label_rows().items()}
         rows.update(
             DFCI_MRN=["2001", "2002"],
+            primary_label=["nepc_t1", "avpc"],
             nepc_status=["nepc", "non_nepc"],
             nepc_date=["2020-04-10", None],
             is_avpc=[False, True],
@@ -496,12 +555,13 @@ class TestBuildSurvivalCohortLabels:
 
     def test_nepc_takes_union_timing_precedence_over_earlier_avpc(self, tmp_path):
         """When both arms fire, the union is dated at NEPC_DATE even though
-        AVPC was met earlier; AVPC stays independent for its own endpoint."""
+        AVPC was met earlier; the NEPC primary label is not an AVPC event."""
         by_mrn = self._cohort(
             tmp_path,
             [2201],
             _label_rows(
                 DFCI_MRN=["2201"],
+                primary_label=["nepc_t1"],
                 nepc_status=["nepc"],
                 nepc_date=["2020-07-19"],  # 200 days, later
                 is_avpc=[True],
@@ -512,8 +572,8 @@ class TestBuildSurvivalCohortLabels:
         assert row["AVPC_NEPC"] == 1
         assert row["TT_AVPC_NEPC"] == 200
         assert row["AVPC_NEPC_LABEL_SOURCE"] == "nepc"
-        assert row["AVPC"] == 1
-        assert row["TT_AVPC"] == 100
+        assert row["AVPC"] == 0
+        assert row["TT_AVPC"] == 731
 
     def test_undated_positive_is_excluded_from_its_endpoint_only(self, tmp_path):
         """Still undated after the fallback -> null TT for that endpoint (and the
@@ -521,6 +581,7 @@ class TestBuildSurvivalCohortLabels:
         rows = {k: v * 2 for k, v in _label_rows().items()}
         rows.update(
             DFCI_MRN=["2301", "2302"],
+            primary_label=["avpc", "avpc"],
             nepc_status=["nepc", "non_nepc"],
             nepc_date=[None, None],
             is_avpc=[True, True],
@@ -591,7 +652,7 @@ class TestBuildSurvivalCohortLabels:
         assert not any("TIMELINE" in c for c in by_mrn[4001])
 
 
-def test_union_endpoints_propagate_through_stage2(tmp_path):
+def test_union_and_primary_avpc_endpoints_propagate_through_stage2(tmp_path):
     """Stage 1 cohort CSV -> Stage 2 long frame keeps the union indicators
     (as int) and dates (as datetimes); no t_* is derived for them."""
     import numpy as np
@@ -602,6 +663,10 @@ def test_union_endpoints_propagate_through_stage2(tmp_path):
     rows = {k: v * 2 for k, v in _label_rows().items()}
     rows.update(
         DFCI_MRN=["5001", "5002"],
+        primary_label=["nepc_t2", "avpc"],
+        is_avpc=[True, False], avpc_date=["2020-04-01", None],
+        avpc_adj_a4_statement_met=[False, True],
+        avpc_adj_a4_statement_date=[None, "2020-08-01"],
         nepc_t2=[True, False], nepc_t2_date=["2020-05-01", None],
         is_avpc_adjacent=[False, True], avpc_adjacent_date=[None, "2020-07-01"],
     )
@@ -631,7 +696,12 @@ def test_union_endpoints_propagate_through_stage2(tmp_path):
     assert pt.loc[5001, "NEPC_T1_T2"] == 1 and pt.loc[5001, "NEPC_T1"] == 0
     assert pt.loc[5001, "NEPC_T1_T2_DATE"] == pd.Timestamp("2020-05-01")
     assert pt.loc[5001, "NEPC_T1_T2_DATE_SOURCE"] == "nepc_t2"
-    assert pt.loc[5002, "AVPC_OR_ADJACENT"] == 1 and pt.loc[5002, "AVPC"] == 0
+    assert pt.loc[5002, "AVPC_OR_ADJACENT"] == 1 and pt.loc[5002, "AVPC"] == 1
     assert pt.loc[5002, "AVPC_OR_ADJACENT_DATE"] == pd.Timestamp("2020-07-01")
     assert pred["NEPC_T1_T2_T3"].dtype.kind == "i"
     assert not any(c.lower().startswith(("t_nepc_t", "t_avpc_or")) for c in pred.columns)
+
+    assert pt.loc[5001, "AVPC"] == 0 and pd.isna(pt.loc[5001, "AVPC_DATE"])
+    assert pt.loc[5002, "AVPC_DATE"] == pd.Timestamp("2020-08-01")
+    assert cohort.filter(pl.col("DFCI_MRN") == 5002)["AVPC_DATE_SOURCE"][0] == "avpc_adj_a4_statement"
+    assert pt.loc[5002, "t_avpc"] == 213

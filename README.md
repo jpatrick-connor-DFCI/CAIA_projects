@@ -34,6 +34,29 @@ modelled. All three are selected independently, and the triple is what defines a
 
 ---
 
+## AVPC endpoint update (2026-12-02)
+
+The `avpc` time-to-event endpoint now uses `primary_label == "avpc"` from the same
+`primary_subtype_labels.parquet` as Figure 2. This includes validated explicit AVPC
+statements as well as strict AVPC criteria and respects the primary label's NEPC tier
+precedence. Onset is the earliest available qualifying strict AVPC or explicit A4
+statement date. Generic AVPC-adjacent dates and stated NEPC dates cannot date AVPC.
+An undated positive remains positive with a missing date and is excluded from survival
+risk sets, rather than becoming an event-free control. Broad NEPC and the broader
+AVPC-or-adjacent audit union retain their previous definitions.
+
+Regeneration requires a current primary-subtype export with `primary_label`,
+`avpc_adj_a4_statement_met`, and `avpc_adj_a4_statement_date`; stale exports now fail
+explicitly. Rerun both preprocessing stages and rebuild dependent landmark inputs,
+transfer evaluations, and figure-data exports before rendering figures. Replotting old
+CSV/Parquet metrics will retain the old AVPC definition. Recompute AVPC counts, AUCs,
+hazard ratios, Kaplan–Meier curves, and clinical/sequencing subgroup results. Frozen
+platinum-trained model weights need not be retrained for this endpoint change.
+
+The former S6 full-transfer clinical-model comparison is removed from the manuscript
+render plan; the NEPC tier-specificity figure is now S6 (formerly S7). Existing retired
+PDFs are archived by the figure workflow. Underlying comparison analyses remain available.
+
 ## Repository structure
 
 Only `COMPASS/`, `IPIO/`, `survival_common/`, and `data_preprocessing_common/` are tracked — see
@@ -196,14 +219,14 @@ eligible base cohort feeds the ARPI/chemo-anchored and ADT-anchored survival dat
   row per patient, written by the sibling `LLM_clinical_annotations` repo's
   `notebooks/primary_subtype.ipynb`, which full-joins the `tasks/nepc` and `tasks/avpc` runner
   outputs). `load_subtype_labels()` emits `NEPC`/`NEPC_DATE` (`nepc_status == "nepc"`,
-  `nepc_date`) and `AVPC`/`AVPC_DATE` (the AVPC runner's `is_avpc`/`avpc_date`, taken as-is — no
-  criteria-count threshold is applied here), plus the joint `AVPC_NEPC` audit columns. Patients the
+  `nepc_date`) and `AVPC`/`AVPC_DATE` (`primary_label == "avpc"`,
+  dated by the earliest available qualifying strict-AVPC or explicit A4 statement date), plus the joint `AVPC_NEPC` audit columns. Patients the
   upstream runners left unresolved (null status, review failed/not run) or that are absent from
   the file are **censored as 0**; their review status rides along in
   `NEPC_LABEL_SOURCE`/`AVPC_LABEL_SOURCE` (`missing_from_labels` for join misses). Positives with
-  no parseable date are demoted to 0 and counted in the log. `NEPC_STATED_DX`/`NEPC_STATED_DX_DATE`
-  (the stricter stated-diagnosis tier), `AVPC_N_CRITERIA`/`AVPC_CRITERIA` and `PRIMARY_LABEL` are
-  audit-only. A **missing file is non-fatal**: the stage warns and emits no NEPC/AVPC/AVPC_NEPC
+  no parseable qualifying date remain positive with a missing time and are excluded from
+  that endpoint’s time-to-event risk set. `NEPC_STATED_DX`/`NEPC_STATED_DX_DATE`
+  (the stricter stated-diagnosis tier), `AVPC_N_CRITERIA`/`AVPC_CRITERIA` are audit-only; `PRIMARY_LABEL` defines AVPC membership. A **missing file is non-fatal**: the stage warns and emits no NEPC/AVPC/AVPC_NEPC
   columns, leaving the platinum pipeline unaffected. Note the date columns arrive as ISO
   **strings**, not a date type, with partial dates already normalized upstream (precision is in
   `nepc_date_precision`).
@@ -713,12 +736,12 @@ the rest.
 | --- | --- | --- |
 | `platinum` | `t_platinum` / `PLATINUM` | First carboplatin/cisplatin exposure in `MEDICATIONS` |
 | `nepc` | `t_nepc` / `NEPC` | `LLM_annotations/LLM_primary_subtype/primary_subtype_labels.parquet`: `nepc_status == "nepc"` dated by `nepc_date` (any gated NE finding, independent of AVPC) |
-| `avpc` | `t_avpc` / `AVPC` | Same file: the AVPC runner's `is_avpc` dated by `avpc_date` (no criteria-count threshold applied here; independent of NEPC) |
+| `avpc` | `t_avpc` / `AVPC` | Same file: `primary_label == "avpc"` (Figure 2; NEPC tier priority), dated by the earliest available qualifying strict-AVPC or explicit A4 statement date |
 
 `nepc` and `avpc` read the **same** primary-subtype labels file, a full join of the
 `LLM_clinical_annotations` `tasks/nepc` and `tasks/avpc` runner outputs, through a single loader
-(`compile_COMPASS_cohort_data.py`'s `load_subtype_labels`). A patient who is NEPC and also
-`is_avpc` counts as an event for both endpoints. Unresolved or absent patients are censored (0),
+(`compile_COMPASS_cohort_data.py`'s `load_subtype_labels`). A patient with a primary NEPC tier label is not an AVPC event, even when
+`is_avpc` is also true. Broad `nepc` retains its independent legacy definition. Unresolved or absent patients are censored (0),
 with the upstream review status kept in `NEPC_LABEL_SOURCE`/`AVPC_LABEL_SOURCE`.
 
 Four properties of `nepc`/`avpc` differ from `platinum` and matter for interpretation:
@@ -731,11 +754,11 @@ Four properties of `nepc`/`avpc` differ from `platinum` and matter for interpret
   passes it only when the endpoint matches. The consequence is that these endpoints' cohorts are
   **not the same patients** as `platinum`'s, nor as each other's; per-landmark attrition is
   reported in the Stage 3 build log.
-- **The endpoints and the Figure 2 strata share one label snapshot.** Figure 2's `has_nepc` /
-  `has_avpc` / `primary_label` strata are derived from the same `primary_subtype_labels.parquet`
-  (`has_nepc = nepc_status == "nepc"`, `has_avpc = is_avpc`). The only differences are that the
-  endpoints censor unresolved patients as 0 and demote undated positives, whereas the figures drop
-  unresolved patients and do not need dates.
+- **The endpoints and the Figure 2 strata share one label snapshot.** The default Figure 2 categories use the
+  mutually exclusive `primary_label`; the AVPC endpoint uses that exact membership. Broad
+  `nepc` is distinct from the pathology-supported primary tiers. Survival risk sets additionally
+  exclude undated positives, prior events, and insufficient follow-up at each landmark;
+  descriptive Figure 2 categories do not require an event date.
 - **Event counts may be low**, especially for `nepc`. Check
   the Stage 1 summary and the `02a` notebook's count table *before* spending modelling time; `02a`
   prints an explicit underpowered warning below 50 events.
@@ -887,7 +910,7 @@ surprised by them.
   prevalence, and hence whether it clears the floor, shifts as the cohort composition shifts).
 - **`nepc` and `avpc` are likely event-poor, and neither's cohort is the platinum cohort.** Both
   come from the same `primary_subtype_labels.parquet` (`nepc` = `nepc_status == "nepc"`; `avpc` =
-  the AVPC runner's `is_avpc`). Each endpoint's incident gate
+  `primary_label == "avpc"`, identical to Figure 2 primary membership). Each endpoint's incident gate
   (`--endpoint nepc|avpc`, or the deprecated
   `--require-nepc` alias for `nepc`) further removes prevalent events, so event counts can be far
   smaller than platinum's at the same landmark. Two consequences: multivariate results may be
@@ -902,7 +925,7 @@ surprised by them.
   stated-diagnosis NEPC tier (`has_stated_nepc_dx`, surfaced as the audit column
   `NEPC_STATED_DX`); it is narrower and more precision-biased than `nepc_status == "nepc"` and is
   not used by any endpoint or figure. Endpoint and figure counts still differ (censored vs dropped
-  unresolved patients, undated demotion, landmark gating), so always name which one a given
+  unresolved patients, exclusion of undated positives, landmark gating), so always name which one a given
   number came from.
 - **Competing-config Brier is the binary cause-of-interest Brier, not the cumulative-incidence
   Brier — and so is the competing-risks IPCW AUC(t).** Both the Brier score and the `cumulative_dynamic_auc`
