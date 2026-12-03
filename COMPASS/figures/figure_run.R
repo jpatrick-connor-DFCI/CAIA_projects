@@ -14,16 +14,9 @@
 #
 #   COMPASS_FIGURE_GROUPS=transfer_survival,transfer_checklists Rscript COMPASS/notebooks/figures/run_figure_render.R
 #
-# Subtype-label sets: AVPC-adjacent figures are disabled by default for now:
-#   default     original primary_label set, all enabled groups -> <COMPASS_FIG_ROOT>/ADT_figures
-#   w_avpc_adj  AVPC-adjacent is a class for every subtype prediction (Fig 2 reads
-#               primary_label_with_avpc_adjacent; Fig 5 / S7 transfer panels add the
-#               AVPC + adjacent endpoint), only the enabled SUBTYPE_VARIANT_GROUPS
-#               -> <COMPASS_FIG_ROOT>/ADT_figures/w_avpc_adj (data: ADT_figure_data/w_avpc_adj)
-# Both reuse notebook 06's prepared data and keep separate scene caches. Explicit overrides:
-#
-#   COMPASS_SUBTYPE_LABEL_VARIANT=default Rscript COMPASS/notebooks/figures/run_figure_render.R
-#   COMPASS_SUBTYPE_LABEL_VARIANT=w_avpc_adj Rscript COMPASS/notebooks/figures/run_figure_render.R
+# Only the original primary_label set runs, under <COMPASS_FIG_ROOT>/ADT_figures.
+# w_avpc_adj is disabled for preparation, rendering and manuscript_data export;
+# inherited COMPASS_SUBTYPE_LABEL_VARIANT values cannot enable it.
 
 # ---- Figure groups ----------------------------------------------------------
 # Mean AUC(t): "ci" (default) shows 95% CIs; "values" prints the metric above bars/points.
@@ -49,14 +42,10 @@ FIGURES <- c(
   ihc_validation          = TRUE,  # notebook 05: raw-score AUC, Cox HR, time-dependent AUC
   nepc_tier_specificity    = TRUE)  # notebook 04: NEPC tiers excluding higher tiers (supplement)
 
-# "default" (original primary_label set in ADT_figures), "both" or "w_avpc_adj"
-# (primary_label_with_avpc_adjacent + AVPC + adjacent endpoint). Override with
-# COMPASS_SUBTYPE_LABEL_VARIANT. Render both by default so alternate PDFs and
-# retired-supplement cleanup stay in sync with the main set.
-SUBTYPE_LABEL_VARIANT <- Sys.getenv("COMPASS_SUBTYPE_LABEL_VARIANT", "both")
-# Groups that show subtype predictions; the w_avpc_adj set renders only these
-# because the other groups would be identical copies of the default set.
-SUBTYPE_VARIANT_GROUPS <- c("llm", "transfer_survival", "transfer_checklists")
+# Authoritative for both entry scripts, including existing RStudio sessions.
+SUBTYPE_LABEL_VARIANT <- "default"
+Sys.setenv(COMPASS_SUBTYPE_LABEL_VARIANT=SUBTYPE_LABEL_VARIANT)
+options(compass.subtype_label_variant=SUBTYPE_LABEL_VARIANT)
 
 # ---- Configuration ----------------------------------------------------------
 options(readr.num_threads = 1L, readr.read_lazy = FALSE)
@@ -68,7 +57,7 @@ source(pipeline_path)
 invisible(figure_mean_auc_display())
 message("Mean AUC(t) display: ",figure_mean_auc_display(),
   if(figure_mean_auc_ci()) " (95% confidence intervals)" else " (numeric values)")
-SUBTYPE_LABEL_VARIANTS_RUN <- if (identical(SUBTYPE_LABEL_VARIANT, "both")) names(SUBTYPE_LABEL_VARIANTS) else SUBTYPE_LABEL_VARIANT
+SUBTYPE_LABEL_VARIANTS_RUN <- SUBTYPE_LABEL_VARIANT
 for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {  # validates each value
   options(compass.subtype_label_variant = variant); invisible(subtype_label_variant())
 }
@@ -135,18 +124,12 @@ if (length(env_groups)) {
 }
 enabled_groups <- names(FIGURES)[FIGURES]
 if (!length(enabled_groups)) stop("Enable at least one figure group in FIGURES.")
-# The w_avpc_adj set keeps only subtype groups, except when it is the single set
-# requested and COMPASS_FIGURE_GROUPS names its groups explicitly.
-variant_groups <- function(variant) {
-  if (identical(variant, "w_avpc_adj") && !(length(env_groups) && length(SUBTYPE_LABEL_VARIANTS_RUN) == 1L))
-    intersect(enabled_groups, SUBTYPE_VARIANT_GROUPS) else enabled_groups
-}
 # Nests a root under the current variant's subfolder (none for the original set).
 variant_path <- function(root) do.call(file.path, as.list(c(root, setdiff(subtype_variant_subdir(), ""))))
 figure_runs <- list(); figure_configs <- list()
 for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
   options(compass.subtype_label_variant = variant)
-  groups <- variant_groups(variant)
+  groups <- enabled_groups
   if (!length(groups)) {
     message("Subtype-label variant ", variant, ": no enabled subtype groups, skipped")
     next

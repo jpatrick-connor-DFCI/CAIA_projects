@@ -324,8 +324,8 @@ SUBTYPE_TIER_LABELS <- c(prad = "PRAD", avpc = "AVPC", avpc_adjacent = "AVPC-adj
 SUBTYPE_TIER_TO_CLASS <- c(prad = "conventional", avpc = "avpc", avpc_adjacent = "conventional",
                            nepc_t1 = "nepc", nepc_t2 = "nepc", nepc_t3 = "nepc", nepc = "nepc")
 
-# Subtype-label variant (option compass.subtype_label_variant, set by figure_run.R
-# from COMPASS_SUBTYPE_LABEL_VARIANT). "default" reads primary_label, where
+# Subtype-label variant (option compass.subtype_label_variant, pinned to "default"
+# by figure_run.R). "default" reads primary_label, where
 # AVPC-adjacent counts as conventional. "w_avpc_adj" reads
 # primary_label_with_avpc_adjacent (LLM_clinical_annotations primary-subtype-v6)
 # and keeps AVPC-adjacent as its own predicted class; its figures go to

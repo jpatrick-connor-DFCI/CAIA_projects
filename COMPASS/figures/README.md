@@ -25,32 +25,12 @@ Each render also publishes aggregate plot data and supporting statistics into
    COMPASS_FIGURE_GROUPS=transfer_survival,transfer_checklists Rscript COMPASS/notebooks/figures/run_figure_render.R
    ```
 
-   **Original label set by default.** AVPC-adjacent figures are disabled for now
-   in both preparation and rendering. The available sets are:
-
-   - **Original set:** the `primary_label` set, with every enabled group, written to
-     `ADT_figures` (data in `ADT_figure_data`).
-   - **AVPC-adjacent set (opt-in):** written to `ADT_figures/w_avpc_adj` (data in
-     `ADT_figure_data/w_avpc_adj`). AVPC-adjacent is a class for every subtype
-     prediction:
-     - Figure 2 reads `primary_label_with_avpc_adjacent`, which comes from
-       LLM_clinical_annotations primary_subtype.ipynb (primary-subtype-v6+), with
-       AVPC-adjacent as its own class. Manual review has no adjacent class, so its
-       precision and recall show as n/a. Enrichment counts it as aggressive.
-     - The Fig 5 and S6 transfer panels add the AVPC + adjacent endpoint
-       (`avpc_or_adjacent`) after AVPC. The default S6 omits this combined endpoint
-       and retain the strict AVPC endpoint.
-     - Only the enabled `llm`, `transfer_survival` and `transfer_checklists`
-       groups run, because every other group would duplicate the original set.
-
-   Both sets reuse notebook 06's prepared data and keep separate scene caches.
-   To re-enable AVPC-adjacent figures, set `COMPASS_SUBTYPE_LABEL_VARIANT` to
-   `w_avpc_adj` (only that set) or `both` for both R stages:
-
-   ```sh
-   COMPASS_SUBTYPE_LABEL_VARIANT=both Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
-   COMPASS_SUBTYPE_LABEL_VARIANT=both Rscript COMPASS/notebooks/figures/run_figure_render.R
-   ```
+   **Original label set only.** Both entry scripts force `default` (`primary_label`)
+   for every enabled group. `w_avpc_adj` preparation, rendering and manuscript-data
+   publication are disabled, including when the shell sets
+   `COMPASS_SUBTYPE_LABEL_VARIANT=both` or `w_avpc_adj`, or an existing R session
+   has selected that variant. Outputs go to `ADT_figures`, with working sidecars
+   in `ADT_figure_data`. Existing alternate exports are not regenerated.
 
    Preparation computes the source panels and tables needed by composites, but
    saves and renders only manuscript scenes. After changing the figure code, rerun
@@ -108,7 +88,7 @@ No new model fits, tests or confidence intervals are introduced by the export.
 Patient identifiers, individual scores, raw patient tables and clinical text are
 excluded. Existing working sidecars remain in `ADT_figure_data/`.
 
-The alternate label set writes to `manuscript_data/w_avpc_adj/` with its own index.
+The disabled alternate label set's existing `manuscript_data/w_avpc_adj/` is not updated.
 `COMPASS_MANUSCRIPT_FIG_ROOT`, if set, is the repository root for this bundle.
 Subset runs update only the selected, successfully rendered groups and preserve
 other figure packages; their provenance identifies the last exported preparation.

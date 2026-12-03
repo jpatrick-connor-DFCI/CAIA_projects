@@ -2108,7 +2108,6 @@ plot_federated_transfer_cox_hr <- function(d, model_family=FEDERATED_TRANSFER_KM
   if(!show_counts) d$label <- ifelse(d$estimable,
     sprintf("%.2f (%.2f–%.2f)\nP = %.2g",d$hazard_ratio,d$ci_lower,d$ci_upper,d$p_value),
     "Not estimable")
-  if(compact) d$label <- gsub("\n"," · ",d$label,fixed=TRUE)
   limits <- range(c(1,d$ci_lower,d$ci_upper),finite=TRUE)
   # In the manuscript, estimates sit below their intervals rather than
   # extending the statistical axis to make a large annotation gutter.
@@ -2124,11 +2123,11 @@ plot_federated_transfer_cox_hr <- function(d, model_family=FEDERATED_TRANSFER_KM
     geom_vline(xintercept=1,linetype="dashed",color="grey55",linewidth=.4) +
     geom_errorbar(aes(xmin=ci_lower,xmax=ci_upper),orientation="y",width=.2,linewidth=.6,na.rm=TRUE) +
     geom_point(size=2.4,na.rm=TRUE) +
-    (if(compact) geom_text(aes(x=limits[2],y=row-.22,label=label),
+    (if(compact) geom_text(aes(x=limits[2],y=row-.16,label=label),
       hjust=1,vjust=1,size=2.2,lineheight=.9,color="#52514e") else
       geom_text(aes(x=limits[2],label=label),hjust=1,size=2.2,lineheight=.9,color="#52514e")) +
     (if(compact) scale_y_continuous(breaks=seq_along(levels(d$landmark)),
-      labels=levels(d$landmark),limits=c(.1,length(landmarks)+.3),expand=expansion(0))) +
+      labels=levels(d$landmark),limits=c(-.25,length(landmarks)+.1),expand=expansion(0))) +
     scale_color_manual(values=colors,guide="none") +
     scale_x_log10(limits=limits,labels=scales::label_number(accuracy=.1),expand=expansion(0)) +
     facet_grid(predictor_label~endpoint_label,switch="y") +
@@ -3231,7 +3230,8 @@ manuscript_combine <- function(plots,spec,shared_legend=FALSE,tag_offset=0L) {
       }
     }
     if(startsWith(spec$key,"federated_05_transfer") && inherits(p,"ggplot"))
-      p <- p + ggplot2::theme(plot.margin=ggplot2::margin(2,12,2,3),
+      p <- p + ggplot2::theme(plot.margin=if(i %in% spec$km_panels)
+        ggplot2::margin(2,2,2,2) else ggplot2::margin(2,12,2,3),
         panel.spacing=grid::unit(3,"pt"),legend.box.spacing=grid::unit(2,"pt"))
     if(startsWith(spec$key,"federated_05_transfer") && inherits(p,"ggplot")) {
       # Wrap long headers without altering the endpoint labels in source data.
@@ -3715,6 +3715,10 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
     probability_tertile=probability_tertile,endpoints=km_endpoints)
   if(!is.null(km) && !length(extra$plots)) message("Federated Figure 5: no KM panels estimable; omitting them")
   k <- length(extra$km)
+  main_figure <- identical(key,"federated_05_transfer_no_dfci__top_bottom_20_all_endpoints")
+  # A single-line rotated label and tighter side margins widen c/d/e's plotting areas.
+  if(main_figure) for(i in seq_len(k)) extra$plots[[i]] <- extra$plots[[i]] +
+    ggplot2::labs(y=gsub("\n"," ",extra$plots[[i]]$labels$y,fixed=TRUE))
   km_rows <- manuscript_transfer_panel_rows(n+seq_len(k))
   if(k) {
     rows <- c(rows,km_rows)
@@ -3739,10 +3743,11 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   if(identical(key,"federated_05_transfer_no_dfci__no_d")) row_heights <- row_heights*1.25*1.10
   # Main Figure 05 gets 20% more horizontal space at the existing point sizes.
   width <- FIGURE_MANUSCRIPT_WIDTH *
-    if(identical(key,"federated_05_transfer_no_dfci__top_bottom_20_all_endpoints")) 1.20 else 1
+    if(main_figure) 1.20 else 1
   spec <- list(key=key,width=width,
     height=sum(row_heights),layout=do.call(rbind,rows),titles=titles,
-    row_heights=row_heights,shared_legend_panels=integer())
+    row_heights=row_heights,shared_legend_panels=integer(),
+    km_panels=if(main_figure) n+seq_len(k) else integer())
   list(plot=manuscript_combine(plots,spec),spec=spec,data=metrics,panels=plots,legend=paste(
     c(legend,FEDERATED_TRANSFER_SPEC$source),collapse="\n"))
 }
