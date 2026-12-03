@@ -87,19 +87,22 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
     if(any(!file.exists(paths)) || !identical(unname(tools::md5sum(paths)),manifest$files$md5))
       stop("NEPC tier exports changed; rerun the notebook 04 tier-specificity section")
     signature <- list(manifest=unname(tools::md5sum(path)),
-      code=unname(tools::md5sum(file.path(script_dir,c("nepc_tier_specificity.R","figure_typography.R")))),
+      code=unname(tools::md5sum(file.path(script_dir,c("nepc_tier_specificity.R","figure_typography.R","manuscript_data.R")))),
       font=FIGURE_FONT,typography=FIGURE_TYPOGRAPHY,mean_auc_display=figure_mean_auc_display())
     old <- if(file.exists(snapshot)) readRDS(snapshot) else NULL
     if(prepare_overwrite || is.null(old) || !identical(old$signature,signature)) {
       tables <- stats::setNames(lapply(paths,function(p) utils::read.csv(p,stringsAsFactors=FALSE)),
         tools::file_path_sans_ext(manifest$files$name))
+      source_tables <- tables
       tables <- nepc_tier_tables(tables)
-      prepared <- list(signature=signature,manifest=manifest,tables=tables,plot=nepc_tier_scene(tables))
+      prepared <- list(signature=signature,manifest=manifest,tables=tables,source_tables=source_tables,
+        plot=nepc_tier_scene(tables))
       figure_atomic_rds(prepared,snapshot)
     }
   }
   if(!file.exists(snapshot)) stop("No prepared NEPC tier figure; run final_figure_data_prep.R first")
   prepared <- readRDS(snapshot)
+  if(is.null(prepared$source_tables)) stop("Missing manuscript statistics; rerun final_figure_data_prep.R")
   if(!identical(prepared$signature$mean_auc_display,figure_mean_auc_display()))
     stop("Mean AUC(t) display changed; rerun final_figure_data_prep.R with COMPASS_MEAN_AUC_DISPLAY=",figure_mean_auc_display())
   if(prepared$manifest$schema_version!=2L || any(!prepared$tables$summary$outcome %in% names(NEPC_TIER_SHOWN)))
@@ -145,6 +148,14 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
       "The contrasts share controls and overlap in cases; they are not independent. Horizon controls include patients still event-free at that horizon, including later target cases.",
       "Missing estimates/CIs are labeled. Source tables give exclusion counts, events/patients, integration windows and fit/bootstrap diagnostics. No C-index is plotted."),file.path(data_out,"caption.txt"))
     figure_atomic_rds(list(signature=signature,pdf=unname(tools::md5sum(path))),receipt)
+    panels <- nepc_tier_panels(prepared$tables)
+    manuscript_publish_standalone(config,file.path("supplement",NEPC_TIER_FILENAME),
+      lapply(panels,`[[`,"plot"),
+      c(stats::setNames(prepared$tables,paste0("shown_",names(prepared$tables))),
+        stats::setNames(prepared$source_tables,paste0("source_",names(prepared$source_tables)))),
+      file.path(data_out,"caption.txt"),
+      list(preparation=prepared$signature,analysis_manifest=prepared$manifest,
+        figure_md5=unname(tools::md5sum(path))))
     message("NEPC tier supplement: ",path)
   }
   invisible(list(snapshot=snapshot,output=output))

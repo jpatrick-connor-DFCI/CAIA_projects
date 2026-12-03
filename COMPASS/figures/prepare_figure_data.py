@@ -163,7 +163,9 @@ def federated_within_site_file(federated_path: Path, filename: str) -> Path:
 # federated_transfer_no_dfci_dir() in figure_workflow.R.
 FEDERATED_TRANSFER_NO_DFCI_FILES = (
     "transfer_metrics.csv", "transfer_auc_t.csv", "transfer_clinical_comparison.csv",
-    "transfer_km_patients.csv", "transfer_checklist_patients.csv", "transfer_checklist_comparison.csv")
+    "transfer_km_patients.csv", "transfer_checklist_patients.csv", "transfer_checklist_comparison.csv",
+    # Run settings (bootstrap count, seed, landmarks, horizons); published with the transfer tables.
+    "transfer_run.json")
 # The same two tables at every landmark x horizon (federated checklist supplement), in a subdirectory.
 FEDERATED_CHECKLIST_GRID_DIR = "checklist_grid"
 # Checklist accuracy per endpoint in the full within-DFCI cohort (Figure 6 panel b); also written at the top level.

@@ -2380,6 +2380,15 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
 
       ## Panel C -- aggressive (avpc+nepc) vs conventional platinum enrichment.
       enrichment <- compute_enrichment(labels_all)
+      capture_stats <- getOption("compass.manuscript_statistics")
+      if(is.function(capture_stats)) capture_stats(paste0("02_llm_nepc_avpc__",variant),list(
+        classification_summary=tibble(cohort_n=length(mrns),labeled_n=nrow(labels_all),
+          cohort_platinum_n=sum(mrns %in% cohort_platinum_set),n=metrics$N,excluded=metrics$Excluded,
+          n_classes=N_CLASSES,accuracy=metrics$Accuracy),
+        classification_by_class=metrics$per_class,
+        confusion_collapsed=metrics$cm,confusion_by_tier=tiers$cm,
+        enrichment=as_tibble(enrichment[setdiff(names(enrichment),"ct")]),
+        enrichment_contingency=as.data.frame(as.table(enrichment$ct))))
       cat(sprintf("figure2v3 [%s] enrichment: OR = %.2f, Fisher p = %.3g\n",
                   variant, enrichment$OR, enrichment$p_value))
       caption_c <- sprintf("%s; excludes unclassified labels (%s rows). Error bars are 95%% Wilson intervals. OR=%.1f, one-sided Fisher p=%.1e.",

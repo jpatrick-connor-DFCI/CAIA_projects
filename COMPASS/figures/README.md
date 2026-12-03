@@ -2,6 +2,8 @@
 
 Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare and render the manuscript figures as PDF only under
 `<COMPASS_FIG_ROOT>/ADT_figures/main/` and `supplement/`.
+Each render also publishes aggregate plot data and supporting statistics into
+`<COMPASS_FIG_ROOT>/ADT_figures/manuscript_data/`, inside the figures repository.
 
 ## Running
 
@@ -77,6 +79,42 @@ Manuscript figures for the ADT cohort, platinum endpoint. The R stages prepare a
 
 The R code never calls Python. Missing or changed prepared inputs stop with a
 message to rerun notebook 06 (notebook 07 for `checklist_augmentation`).
+
+### Manuscript data export
+
+Run both R stages after updating the figure code. Preparation snapshots the
+aggregate data with the scenes; rendering publishes the bundle even when PDFs
+are already current. It works without the original patient inputs at render time.
+
+`manuscript_data/index.csv` maps files to the final figure filenames. Each figure
+has a matching directory, for example `main/02_llm_phenotyping/`, containing:
+
+- `plot_data/`: full-precision source values for the plotted components, plus
+  their axis labels and titles. Histogram exports contain bin boundaries,
+  counts/densities and descriptive summaries, not individual observations.
+- `statistics/`: existing supporting aggregate results, including estimates,
+  supplied confidence intervals, P/q values, cohort/event denominators, cutoffs,
+  exclusions and fit/bootstrap diagnostics where available. These retain
+  nonsignificant and unavailable results. Figure-family source tables can include
+  models or outcomes omitted from the display; IHC and NEPC-tier tables distinguish
+  `shown_` from `source_` results.
+- Available captions/legends, `columns.csv` (column names and types),
+  `manifest.csv` (row counts and MD5 checksums), and `provenance.json`
+  (preparation signature, label variant, PDF checksum and available analysis settings).
+
+Components follow plot construction order; several components can form a lettered
+panel. Supporting tables for composite checklist cards also contain the card inputs.
+No new model fits, tests or confidence intervals are introduced by the export.
+Patient identifiers, individual scores, raw patient tables and clinical text are
+excluded. Existing working sidecars remain in `ADT_figure_data/`.
+
+The alternate label set writes to `manuscript_data/w_avpc_adj/` with its own index.
+`COMPASS_MANUSCRIPT_FIG_ROOT`, if set, is the repository root for this bundle.
+Subset runs update only the selected, successfully rendered groups and preserve
+other figure packages; their provenance identifies the last exported preparation.
+Deleted or modified exports are restored on the next render, without forcing PDF
+redraws. Files previously owned by a figure's manifest are removed when no longer
+produced; untracked user files are preserved.
 
 The Figure 05 Cox-HR alternative uses three analysis sets at the 0- and
 180-day landmarks: the full scored ADT cohort for the continuous XGBoost score

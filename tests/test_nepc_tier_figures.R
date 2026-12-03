@@ -66,9 +66,15 @@ local({
   pdf <- file.path(root,"figures","supplement","S7_nepc_tier_specificity.pdf")
   stopifnot(file.info(pdf)$size>1000,!dir.exists(file.path(root,"figures","main")),
     !file.exists(file.path(output,"nepc_tiers_excluding_higher.pdf")),
-    !dir.exists(output),!length(list.files(file.path(root,"figures"),recursive=TRUE,pattern="[.](csv|txt|json|md)$")),
+    !dir.exists(output),!length(list.files(file.path(root,"figures","supplement"),recursive=TRUE,pattern="[.](csv|txt|json|md)$")),
     file.exists(file.path(root,"figures_data","supplement","nepc_tier_specificity",c("summary.csv","caption.txt","provenance.json"))),
     !any(grepl("patient|person_id|raw_c",list.files(file.path(root,"figures_data"),recursive=TRUE))))
+  bundle <- file.path(root,"figures","manuscript_data","supplement","S7_nepc_tier_specificity")
+  stopifnot(nrow(read.csv(file.path(bundle,"statistics","source_summary.csv")))==10L,
+    nrow(read.csv(file.path(bundle,"statistics","shown_summary.csv")))==6L,
+    file.exists(file.path(bundle,"plot_data","component_01_values.csv")))
+  registry <- read.csv(file.path(bundle,"manifest.csv"))
+  stopifnot(identical(registry$md5,unname(tools::md5sum(file.path(bundle,registry$file)))))
   before <- file.info(pdf)$mtime
   entry("run_figure_render"); stopifnot(identical(before,file.info(pdf)$mtime))
   writeLines("broken",pdf); entry("run_figure_render"); stopifnot(file.info(pdf)$size>1000)

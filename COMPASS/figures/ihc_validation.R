@@ -190,15 +190,17 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
     if(!grepl("strict",lr_meta$ne_pos_ar_neg_rule,fixed=TRUE) || !grepl("strict",tte_meta$ne_pos_ar_neg_rule,fixed=TRUE))
       stop("Rerun 05_LR_for_IHC.ipynb with the strict NE+/AR- outcome")
     signature <- list(inputs=manifest$files,cohort=cohort,
-      code=unname(tools::md5sum(file.path(script_dir,c("ihc_validation.R","figure_typography.R")))),
+      code=unname(tools::md5sum(file.path(script_dir,c("ihc_validation.R","figure_typography.R","manuscript_data.R")))),
       typography=FIGURE_TYPOGRAPHY,font=FIGURE_FONT,mean_auc_display="ci")
     old <- if(file.exists(snapshot)) readRDS(snapshot) else NULL
     if(prepare_overwrite || is.null(old) || !identical(old$signature,signature)) {
       names <- IHC_FIGURE_TABLES
       tables <- stats::setNames(lapply(names,function(name)
         utils::read.csv(file.path(input,paste0(name,".csv")),check.names=FALSE,stringsAsFactors=FALSE)),names)
+      source_tables <- tables
+      source_tables$tte_auc <- utils::read.csv(file.path(input,"tte_auc.csv"),check.names=FALSE,stringsAsFactors=FALSE)
       tables <- ihc_figure_tables(tables,cohort)
-      prepared <- list(signature=signature,tables=tables,lr_meta=lr_meta,tte_meta=tte_meta,
+      prepared <- list(signature=signature,tables=tables,source_tables=source_tables,lr_meta=lr_meta,tte_meta=tte_meta,
         plots=list(main=ihc_figure_scene(tables)))
       temporary <- tempfile("ihc-",tmpdir=cache)
       saveRDS(prepared,temporary)
@@ -207,6 +209,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
   }
   if(!file.exists(snapshot)) stop("No prepared IHC figure; run final_figure_data_prep.R first")
   prepared <- readRDS(snapshot)
+  if(is.null(prepared$source_tables)) stop("Missing manuscript statistics; rerun final_figure_data_prep.R")
   if(!identical(prepared$signature$mean_auc_display,"ci"))
     stop("Figure 6 requires AUC error bars; rerun final_figure_data_prep.R")
   if(is.null(prepared$tables$tte_mean_auc)) stop("Stale IHC figure snapshot; rerun final_figure_data_prep.R")
@@ -260,6 +263,15 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
         file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)
     }
     saveRDS(list(signature=signature,files=as.list(stats::setNames(unname(tools::md5sum(files)),names(files)))),receipt)
+    d <- ihc_discrimination_data(prepared$tables)
+    manuscript_publish_standalone(config,file.path("main",IHC_FIGURE_FILENAME),
+      lapply(seq_along(IHC_FIGURE_OUTCOMES),function(i)
+        ihc_discrimination_panel(d,names(IHC_FIGURE_OUTCOMES)[i],letters[i])$plot),
+      c(stats::setNames(prepared$tables,paste0("shown_",names(prepared$tables))),
+        stats::setNames(prepared$source_tables,paste0("source_",names(prepared$source_tables)))),
+      file.path(data_out,"caption.txt"),
+      list(preparation=prepared$signature,lr_settings=prepared$lr_meta,survival_settings=prepared$tte_meta,
+        figure_md5=unname(tools::md5sum(files))))
     message("IHC manuscript figures: ",paste(files,collapse=", "))
   }
   invisible(list(snapshot=snapshot,output=output_root,data=data_root))

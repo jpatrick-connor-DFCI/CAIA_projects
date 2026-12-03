@@ -170,7 +170,8 @@ local({
     !any(startsWith(platinum_stems,"dfci_labs_overview_")))
   stopifnot(length(list.files(cfg$fig_root, pattern = "\\.rds$", recursive = TRUE)) == 0L,
             length(list.files(cfg$cache_root, pattern = "\\.receipt\\.rds$", recursive = TRUE)) > 20L)
-  stopifnot(!any(basename(list.dirs(cfg$fig_root, recursive = TRUE)) %in% c("main", "supplements")))
+  export_dirs <- list.dirs(cfg$fig_root,recursive=TRUE)
+  stopifnot(!any(basename(export_dirs[!grepl("/manuscript_data(/|$)",export_dirs)]) %in% c("main","supplements")))
   nested_cache <- tryCatch(run_cached_figure_workflow(modifyList(cfg, list(cache_root = cfg$fig_root)),
     pipeline_path), error = identity)
   stopifnot(inherits(nested_cache, "error"), grepl("non-nested", conditionMessage(nested_cache)))

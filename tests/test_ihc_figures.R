@@ -96,9 +96,9 @@ local({
   writeLines("broken",files[1]); entry("run_figure_render")
   stopifnot(file.info(files[1])$size>1000)
   for(part in "main") {
-    # Tables/caption/provenance live outside the figure folder (sibling <manuscript root>_data).
+    # Working sidecars remain separate; the publication bundle accompanies PDFs.
     stopifnot(!dir.exists(file.path(root,"figures",part,"ihc_validation")),
-      !length(list.files(file.path(root,"figures"),recursive=TRUE,pattern="[.](csv|txt|json|md)$")))
+      !length(list.files(file.path(root,"figures",part),recursive=TRUE,pattern="[.](csv|txt|json|md)$")))
     output <- file.path(root,"figures_data",part,"ihc_validation")
     d <- read.csv(file.path(output,"tte_mean_auc.csv"))
     stopifnot(setequal(d$landmark_days,c(0,180)),setequal(d$outcome,c("ihc_any","ne_marker_pos","ar_marker_neg","ne_pos_ar_neg")),
@@ -108,6 +108,18 @@ local({
       any(grepl("^Outcomes.*AR marker-negative",readLines(file.path(output,"caption.txt")))),
       !any(grepl("not shown",readLines(file.path(output,"caption.txt")),fixed=TRUE)))
   }
+  bundle <- file.path(root,"figures","manuscript_data","main","06_ihc_validation")
+  stopifnot(file.exists(file.path(bundle,"plot_data","component_01_values.csv")),
+    nrow(read.csv(file.path(bundle,"statistics","source_tte_summary.csv")))==10L,
+    nrow(read.csv(file.path(bundle,"statistics","shown_tte_summary.csv")))==8L,
+    nrow(read.csv(file.path(bundle,"statistics","source_tte_auc.csv")))==40L,
+    !any(grepl("person_id",readLines(file.path(bundle,"columns.csv")))))
+  registry <- read.csv(file.path(bundle,"manifest.csv"))
+  stopifnot(identical(registry$md5,unname(tools::md5sum(file.path(bundle,registry$file)))))
+  missing <- file.path(bundle,"statistics","source_tte_auc.csv")
+  unlink(missing); before <- file.info(files)$mtime
+  entry("run_figure_render")
+  stopifnot(file.exists(missing),identical(before,file.info(files)$mtime))
   stopifnot(file.rename(paste0(input,".hidden"),input))
   write("",file.path(input,"lr_models.csv"),append=TRUE)
   entry("final_figure_data_prep",success=FALSE)

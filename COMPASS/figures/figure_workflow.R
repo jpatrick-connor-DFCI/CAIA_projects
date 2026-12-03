@@ -6,6 +6,12 @@ if (!exists("figure_style_plot", mode="function")) {
   rm(.source_files, .source_file)
 }
 
+.source_files <- Filter(Negate(is.null),lapply(sys.frames(),function(frame) frame$ofile))
+.source_file <- if(length(.source_files)) tail(.source_files,1)[[1]] else
+  sub("^--file=", "", grep("^--file=",commandArgs(),value=TRUE)[1])
+source(file.path(dirname(.source_file),"manuscript_data.R"),local=TRUE)
+rm(.source_files,.source_file)
+
 # COMPASS figure workflow: presentation helpers, federated and manuscript
 # figures, and the cached prepare/render bridge used by COMPASS/figures/figure_run.R.
 # Source after COMPASS_generate_figures_pipeline.R.
@@ -17,8 +23,8 @@ if (!exists("figure_style_plot", mode="function")) {
 figure_slug <- function(x) tolower(gsub("^_|_$", "", gsub("[^A-Za-z0-9]+", "_", x)))
 
 # Each arm has two sibling folders under the figure root: <arm>_figures holds
-# only the PDF figures, and <arm>_figure_data holds everything else (tables,
-# legends, captions, manifest and the HTML index) in the same section layout.
+# PDFs (plus ADT's manuscript_data publication bundle), and <arm>_figure_data
+# holds working tables, legends, captions and the legacy HTML index.
 # The w_avpc_adj subtype-label variant (subtype_variant_subdir() in
 # COMPASS_generate_figures_pipeline.R) nests the ADT arm one level deeper, e.g.
 # ADT_figures/w_avpc_adj and ADT_figure_data/w_avpc_adj.
@@ -36,8 +42,8 @@ figure_arm_data_root <- function(fig_root, arm = "ADT") figure_arm_dir(fig_root,
 figure_arm_data_path <- function(path) sub("/(ADT|ARPI)_figures/", "/\\1_figure_data/", path)
 
 # Data root for the standalone manuscript renderers (ihc_validation,
-# nepc_tier_specificity, checklist_augmentation): tables, captions and provenance
-# never sit inside the figure export folder. figure_run.R sets
+# nepc_tier_specificity, checklist_augmentation): working sidecars stay separate
+# from the publication bundle inside manuscript_data. figure_run.R sets
 # config$manuscript_data_root; otherwise an <arm>_figures root maps to
 # <arm>_figure_data and any other root to a sibling "<root>_data".
 figure_manuscript_data_root <- function(config) {
@@ -439,7 +445,7 @@ figure_relocate_sidecars <- function(root) {
   paths <- list.files(root,recursive=TRUE,full.names=TRUE,pattern="\\.(csv|md|txt|html)$")
   rel <- substring(paths,nchar(root)+2)
   in_arm <- grepl("/(ADT|ARPI)_figures$",root)
-  stray <- !grepl("(^|/)(by_figure|main|supplements)/",rel) &
+  stray <- !grepl("(^|/)(by_figure|main|supplements|manuscript_data)/",rel) &
     (in_arm | !basename(dirname(paths)) %in% c(FIGURE_SIDECAR_DIR,"captions"))
   for(path in paths[stray]) {
     target <- figure_sidecar_path(path)
@@ -1337,6 +1343,8 @@ render_federated_checklist_cards <- function(root,federated_path,dpi,overwrite,v
   }
   heights <- c(4.0,panel_in+.4)
   p <- gridExtra::arrangeGrob(grobs=grobs,ncol=1,heights=grid::unit(heights,"in"))
+  components <- getOption("compass.manuscript_components")
+  if(is.function(components)) components(stem,c(list(auc),rows))
   save_federated_panel(p,federated_output_path(root,stem,".pdf"),FIGURE_MANUSCRIPT_WIDTH,sum(heights),dpi,overwrite)
   invisible(loaded)
 }
@@ -1360,8 +1368,12 @@ FEDERATED_CHECKLIST_PATIENTS_FILE <- "transfer_checklist_patients.csv"
 FEDERATED_CHECKLIST_COMPARISON_FILE <- "transfer_checklist_comparison.csv"
 # Figure 6 v2: the rule-comparison (panel b) patients with sequencing-clock flags; grid directories only.
 FEDERATED_CHECKLIST_COMPARISON_PATIENTS_FILE <- "transfer_checklist_comparison_patients.csv"
+# Run settings written by federated_endpoint_transfer.py (bootstrap count, seed, landmarks,
+# horizons, AUC grid); published beside the transfer tables for the Methods.
+FEDERATED_TRANSFER_RUN_FILE <- "transfer_run.json"
 FEDERATED_TRANSFER_NO_DFCI_FILES <- c(FEDERATED_TRANSFER_FILES,FEDERATED_TRANSFER_CLINICAL_FILE,
-  FEDERATED_TRANSFER_KM_FILE,FEDERATED_CHECKLIST_PATIENTS_FILE,FEDERATED_CHECKLIST_COMPARISON_FILE)
+  FEDERATED_TRANSFER_KM_FILE,FEDERATED_CHECKLIST_PATIENTS_FILE,FEDERATED_CHECKLIST_COMPARISON_FILE,
+  FEDERATED_TRANSFER_RUN_FILE)
 FEDERATED_TRANSFER_CLINICAL <- c(gleason="Gleason + age",trio="TP53/RB1/PTEN + age",
   trio_gleason="Gleason + TP53/RB1/PTEN + age")
 FEDERATED_TRANSFER_CLINICAL_COLORS <- c(`Gleason + age`="#1baf7a",`TP53/RB1/PTEN + age`="#8e44ad",
@@ -1722,6 +1734,14 @@ render_federated_transfer <- function(root, directory, dpi, overwrite) {
   d <- prepare_federated_transfer(metrics)
   write_federated_transfer_table(root,metrics,spec$stem)
   if(!is.null(auc_t) && nrow(auc_t)) write_federated_transfer_table(root,auc_t,spec$auc_stem)
+  run <- file.path(directory,FEDERATED_TRANSFER_RUN_FILE)
+  if(file.exists(run)) {
+    target <- figure_sidecar_path(federated_output_path(root,"transfer_run_no_dfci",".json"))
+    dir.create(dirname(target),recursive=TRUE,showWarnings=FALSE)
+    if(!file.copy(run,target,overwrite=TRUE)) stop("Cannot copy federated transfer run settings: ",run)
+    capture <- getOption("compass.figure_table_capture")
+    if(is.function(capture)) capture(target)
+  } else warning("Federated transfer run settings unavailable; missing: ",run)
   save_federated_panel(plot_federated_transfer(d,caption,spec$title,spec$subtitle),
     federated_output_path(root,spec$stem,".pdf"),max(13,3*length(unique(metrics$endpoint))),6,dpi,overwrite)
   invisible(metrics)
@@ -2752,6 +2772,10 @@ render_federated_figure_data <- function(root, federated_path, figure_data_dir, 
     save_federated_panel(plot,federated_output_path(root,stem,".pdf"),width,height,dpi,overwrite)
   }
   volcano <- federated_volcano_data(federated_path)
+  # Retain the delivered aggregate estimates, including rows excluded by the
+  # volcano display filters, for downstream reporting of the analysis family.
+  manuscript_capture_statistics("federated_03_univariable",list(
+    univariable_source=readr::read_csv(federated_path,show_col_types=FALSE)))
   for(lm in c(0,180)) {
     sub <- filter(volcano,landmark_days==lm)
     if(!nrow(sub)) { warning("No federated univariable rows at landmark ",lm); next }
@@ -3464,6 +3488,7 @@ manuscript_dfci_cohort_sensitivity <- function(incidence,association) {
   incidence_data <- incidence$data;incidence_data$figure_section <- "incidence_and_counts"
   association_data <- association$data;association_data$figure_section <- "laboratory_associations"
   list(plot=combined,spec=spec,data=dplyr::bind_rows(incidence_data,association_data),
+    panels=c(incidence$panels,list(association)),
     legend=paste(incidence$legend,
       "c: hazard ratios per SD (log scale) and 95% CIs for higher PSA and lower testosterone at day 180 (testosterone estimates inverted so that ratios above 1 mean greater platinum hazard with lower values); dashed lines at 1 mark the null. Filled points: q < 0.05; open points: q >= 0.05 or unavailable.",
       sep="\n"))
@@ -3886,7 +3911,7 @@ manuscript_federated_checklist <- function(tables,key="federated_06_checklist_no
   spec <- list(key=key,width=max(12.5,3*length(unique(tables$comparison$endpoint))),height=sum(row_heights),
     layout=rbind(top,if(k) do.call(rbind,km_rows)),titles=titles,
     row_heights=row_heights,shared_legend_panels=integer())
-  list(plot=manuscript_combine(plots,spec),spec=spec,data=tables$comparison,legend=paste(legend,collapse="\n"))
+  list(plot=manuscript_combine(plots,spec),spec=spec,data=tables$comparison,panels=plots,legend=paste(legend,collapse="\n"))
 }
 
 # Figure 3 manuscript styling, shared by the local (DFCI) and federated versions:
@@ -4015,7 +4040,7 @@ manuscript_build <- function(items,tables,root) {
     result[[spec$key]] <- list(plot=manuscript_combine(plots,spec,
       shared_legend=startsWith(spec$key,"04_")),spec=spec,
       legend=paste(legend,collapse="\n\n"),
-      data=NULL)
+      data=NULL,panels=plots)
   }
   read <- function(pattern) {
     paths <- tables[grepl(pattern,basename(tables))]
@@ -4152,6 +4177,8 @@ figure_scene_manifest <- function(directory, signature) {
     paths <- vapply(m$scenes, `[[`, character(1), "path")
     if (!identical(m$files, figure_file_identity(paths)) || anyNA(m$files$size)) return(NULL)
     if (length(m$tables) && !identical(m$table_files, figure_file_identity(m$tables))) return(NULL)
+    if(length(m$manuscript_files$path) &&
+       !identical(m$manuscript_files,figure_file_identity(m$manuscript_files$path))) return(NULL)
     m
   }, error = function(e) NULL)
 }
@@ -4171,8 +4198,10 @@ prepare_figure_scenes <- function(directory, signature, build, force = FALSE, ma
   generation <- tempfile("generation-", tmpdir = directory)
   dir.create(generation)
   scenes <- list(); tables <- character(); bundles <- list(); manuscript_items <- list()
+  statistics <- list(); components <- list()
   figure_selected <- function(destination) figure_selected_export(destination,manuscript_root,selected_exports)
-  publish <- function(plot, destination, width, height, stem, title = NULL, landmarks = "", manuscript = FALSE) {
+  publish <- function(plot, destination, width, height, stem, title = NULL, landmarks = "", manuscript = FALSE,
+                      panels=NULL,legend=NULL,caption=NULL) {
     if (!include_internal && figure_internal_path(figure_public_path(destination))) return(invisible(NULL))
     if (!figure_selected(destination)) return(invisible(NULL))
     path <- file.path(generation, sprintf("panel-%04d.rds", length(scenes) + 1L))
@@ -4192,6 +4221,15 @@ prepare_figure_scenes <- function(directory, signature, build, force = FALSE, ma
     scenes[[length(scenes) + 1L]] <<- list(path = path, destination = figure_public_path(destination),
       width = width, height = height, stem = stem, title = title, landmark = landmarks)
     scenes[[length(scenes)]]$manuscript <<- manuscript
+    if(!is.null(manuscript_root)) {
+      relative <- paste0(substring(figure_public_path(destination),nchar(manuscript_root)+2L),".pdf")
+      if(relative %in% manuscript_renders_plan()$source) {
+        data_dir <- file.path(generation,sprintf("manuscript-data-%04d",length(scenes)))
+        if(is.null(panels)) panels <- components[[stem]]
+        scenes[[length(scenes)]]$manuscript_data <<- manuscript_snapshot_data(data_dir,
+          if(is.null(panels)) list(plot) else panels,statistics[[stem]],legend,caption)
+      }
+    }
   }
   capture <- function(plot, destination, width, height, stem) {
     # Resolve all aesthetics/stats now; renderer needs neither raw data nor fits.
@@ -4236,6 +4274,11 @@ prepare_figure_scenes <- function(directory, signature, build, force = FALSE, ma
   old <- options(compass.figure_capture = capture,
                  compass.manuscript_capture = manuscript_capture,
                  compass.figure_table_capture = table_capture,
+                 compass.manuscript_components = function(key,value) { components[[key]] <<- value },
+                 compass.manuscript_statistics = function(key,value) {
+                   for(name in names(value)) manuscript_aggregate_table(value[[name]],paste(key,name))
+                   statistics[[key]] <<- c(statistics[[key]],value)
+                 },
                  device = function(...) grDevices::pdf(file = NULL, ...))
   on.exit(options(old), add = TRUE)
   # Build all nested gtables on the raster renderer too; PDF-metric sizing caused
@@ -4312,14 +4355,16 @@ prepare_figure_scenes <- function(directory, signature, build, force = FALSE, ma
         data_path <- figure_sidecar_path(paste0(destination,".csv"))
         readr::write_csv(item$data,data_path); table_capture(data_path)
       }
-      publish(item$plot,destination,item$spec$width,item$spec$height,item$spec$key,manuscript=TRUE)
+      publish(item$plot,destination,item$spec$width,item$spec$height,item$spec$key,manuscript=TRUE,
+        panels=item$panels,legend=item$legend,caption=manuscript_captions()[[item$spec$key]])
     }
     manuscript_write_captions(manuscript_root,
       vapply(manuscripts,function(item) item$spec$key,character(1)),table_capture)
   }
   paths <- vapply(scenes, `[[`, character(1), "path")
   m <- list(signature = signature, scenes = scenes, files = figure_file_identity(paths),
-            tables = tables, table_files = figure_file_identity(tables))
+            tables = tables, table_files = figure_file_identity(tables),
+            manuscript_files=figure_file_identity(as.character(unlist(lapply(scenes,`[[`,"manuscript_data")))))
   figure_atomic_rds(m, file.path(directory, "complete.rds"))
   m
 }
@@ -4759,6 +4804,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     }, tasks)
     if (isTRUE(manuscript_only)) {
       tasks <- lapply(tasks, function(task) {
+        task$scene$source_destination <- task$scene$destination
         task$scene$destination <- figure_manuscript_destination(task$scene$destination, config$fig_root)
         task
       })
@@ -4783,6 +4829,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
   message(sprintf("Figure workflow finished in %.1fs (%s).", proc.time()[["elapsed"]] - started, stage))
   if (length(failures)) stop("Figure workflow failures:\n", paste(failures, collapse = "\n"))
   if(stage != "prepare") {
+    manuscript_publish_scenes(config,prepared,tasks)
     figure_archive_removed_supplements(config,groups)
     if (!isTRUE(manuscript_only)) figure_archive_retired_transfer_checklists(config,prepared)
     if (all_groups && !isTRUE(manuscript_only)) figure_archive_old_exports(config,prepared)

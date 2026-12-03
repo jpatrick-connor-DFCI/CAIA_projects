@@ -96,7 +96,7 @@ augmentation_plots <- function(tables, manifest) {
       landmark,if(landmark==0L) "primary" else "additional landmark"),
       manifest$inference,"| NEPC exploratory; full transfer and sensitivities in source tables."),
       gp=grid::gpar(fontsize=12,fontfamily=FIGURE_FONT)))
-  list(`06_checklist_augmentation`=list(plot=main,width=24,height=19),
+  list(`06_checklist_augmentation`=list(plot=main,panels=list(card,b,c,d),width=24,height=19),
        panel_b_gleason=list(plot=b,width=13,height=8),
        panel_c_genomic=list(plot=c,width=13,height=8),
        panel_d_four_groups=list(plot=d,width=13,height=8))
@@ -141,7 +141,7 @@ run_checklist_augmentation_cell <- function(config, stage, script_dir,
     required <- c("metrics.csv","contrasts.csv","four_groups.csv","frozen_items.csv","reproduction.csv")
     if(!all(required %in% names)) stop("Incomplete notebook 07 tables")
     signature <- list(inputs=manifest$files,manifest=unname(tools::md5sum(receipt_path)),
-      code=unname(tools::md5sum(file.path(script_dir,c("checklist_augmentation.R","figure_typography.R")))),
+      code=unname(tools::md5sum(file.path(script_dir,c("checklist_augmentation.R","figure_typography.R","manuscript_data.R")))),
       typography=FIGURE_TYPOGRAPHY,font=FIGURE_FONT)
     old <- if(file.exists(snapshot)) readRDS(snapshot) else NULL
     if(prepare_overwrite || is.null(old) || !identical(old$signature,signature)) {
@@ -193,6 +193,13 @@ run_checklist_augmentation_cell <- function(config, stage, script_dir,
       "NEPC is exploratory, with frozen scores and optional platinum-trained transfer only."),file.path(data_out,"methods.txt"))
     files <- unlist(lapply(names(prepared$plots),function(name) file.path(output,paste0(name,".pdf"))))
     saveRDS(list(signature=signature,files=as.list(stats::setNames(unname(tools::md5sum(files)),basename(files)))),receipt)
+    for(name in names(prepared$plots)) {
+      item <- prepared$plots[[name]]
+      manuscript_publish_standalone(config,file.path("main","alternative_06",cell,paste0(name,".pdf")),
+        if(is.null(item$panels)) list(item$plot) else item$panels,prepared$tables,
+        file.path(data_out,"methods.txt"),list(preparation=prepared$signature,analysis_manifest=prepared$manifest,
+          figure_md5=unname(tools::md5sum(file.path(output,paste0(name,".pdf"))))))
+    }
     message("Augmentation figures: ",output)
   }
   invisible(list(snapshot=snapshot,output=output))

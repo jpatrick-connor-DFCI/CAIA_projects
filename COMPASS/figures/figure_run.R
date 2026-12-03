@@ -35,7 +35,8 @@ Sys.setenv(COMPASS_MEAN_AUC_DISPLAY=MEAN_AUC_DISPLAY)
 # Prepare and render only the manuscript figures.
 MANUSCRIPT_ONLY <- TRUE
 # Groups select manuscript figures under <COMPASS_FIG_ROOT>/ADT_figures/main or supplement;
-# tables, legends, captions, manifest and index go to <COMPASS_FIG_ROOT>/ADT_figure_data/.
+# aggregate plot data/statistics are also published to ADT_figures/manuscript_data/.
+# Working tables, legends, captions and the legacy index remain in ADT_figure_data/.
 FIGURES <- c(
   cohort                  = TRUE,  # 01_cohort: Fig 1 (consort, KM, spans, DFCI data, site counts)
   llm                     = TRUE,  # 02_llm: Fig 2 LLM subtype validation, day-0 cohort
@@ -175,7 +176,7 @@ for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
     # An explicit COMPASS_MANUSCRIPT_FIG_ROOT is the original ADT_figures root; variants nest under it.
     manuscript_fig_root = if (!nzchar(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT"))) figure_arm_root(FIG_ROOT,"ADT") else
       variant_path(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT")),
-    # Tables/captions/provenance for those renderers never sit in the figure folder:
+    # Working sidecars for those renderers (publication copies go to manuscript_data):
     # COMPASS_MANUSCRIPT_DATA_ROOT, else a sibling "<COMPASS_MANUSCRIPT_FIG_ROOT>_data",
     # else ADT_figure_data.
     manuscript_data_root = if (nzchar(Sys.getenv("COMPASS_MANUSCRIPT_DATA_ROOT")))

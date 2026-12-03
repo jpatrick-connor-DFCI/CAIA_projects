@@ -471,6 +471,10 @@ render_metastatic_supplements <- function(config, patient_df, save_panel,
   for (name in names(metastatic_label_pairs())) {
     pair <- metastatic_label_pairs()[[name]]
     result <- metastatic_pair_counts(labels, pair[1], pair[2])
+    capture_stats <- getOption("compass.manuscript_statistics")
+    if(is.function(capture_stats)) capture_stats(paste0("adt_labels_",name),list(
+      agreement=data.frame(n_total=nrow(labels),n_paired=result$paired,
+        n_missing_either=result$missing,agreement=result$agreement),counts=result$counts))
     d <- result$counts %>% mutate(text = if_else(row_n > 0,
       sprintf("n = %s\n%.1f%%", n, 100 * fraction), sprintf("n = %s\nNA", n)))
     subtitle <- sprintf("Both labelled: %s of %s; missing either: %s; agreement: %s",

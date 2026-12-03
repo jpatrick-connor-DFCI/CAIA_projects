@@ -120,7 +120,7 @@ def test_federated_scope_needs_no_patient_data(tmp_path, monkeypatch):
     no_dfci_paths = [no_dfci_dir / name for name in
                      ("transfer_metrics.csv", "transfer_auc_t.csv", "transfer_clinical_comparison.csv",
                       "transfer_km_patients.csv", "transfer_checklist_patients.csv",
-                      "transfer_checklist_comparison.csv")]
+                      "transfer_checklist_comparison.csv", "transfer_run.json")]
     figure_data_dir = rhino / "figure_data"
     figure_data_paths = [figure_data_dir / name for name in ("manifest.json", "cohort_km.csv")] + [
         figure_data_dir / (prefix + name) for prefix in ("", "within_site_") for name in (
@@ -187,11 +187,11 @@ def test_federated_transfer_path_override(tmp_path):
     config["federated_transfer_no_dfci_path"] = str(tmp_path / "external")
     config["federated_figure_data_path"] = str(tmp_path / "aggregates")
     sources = prep.prepare(config)["federated_sources"]
-    assert [s["path"] for s in sources[-16:-10]] == [
+    assert [s["path"] for s in sources[-17:-10]] == [
         str(tmp_path / "external" / name) for name in
         ("transfer_metrics.csv", "transfer_auc_t.csv", "transfer_clinical_comparison.csv",
          "transfer_km_patients.csv", "transfer_checklist_patients.csv",
-         "transfer_checklist_comparison.csv")]
+         "transfer_checklist_comparison.csv", "transfer_run.json")]
     assert {Path(s["path"]).parent for s in sources[-10:]} == {tmp_path / "aggregates"}
 
 
