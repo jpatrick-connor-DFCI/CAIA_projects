@@ -728,7 +728,7 @@ stopifnot(length(list.files(file.path(grid_root,FIGURE_SECTIONS[["transfer_check
   !grepl("180|1-year|1 year",captions[["federated_06_checklist_no_dfci__lm0_h1825"]]),
   identical(manuscript_folder("root","federated_06_checklist_no_dfci__lm0_h365"),
     manuscript_folder("root","federated_06_checklist_no_dfci")))
-# manuscript_renders/: main, supplement, and one checklist figure per landmark x horizon.
+# manuscript_renders/: main and supplement (the checklist transfer grid was dropped 2026-12-03).
 renders_plan <- manuscript_renders_plan()
 selection_root <- file.path(tempdir(),"ADT_figures")
 stopifnot(figure_selected_export(file.path(selection_root,sub("[.]pdf$","",renders_plan$source[1])),
@@ -746,18 +746,17 @@ expected_names <- c(
   "supplement/S4_checklist_supplement_platinum.pdf"="04_multivariate/federated/checklist_supplement__platinum.pdf",
   "supplement/S5_multivariable_full_features.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable__full_features.pdf")
 stopifnot(!any(grepl("S6_full_transfer", renders_plan$target)),
-  nrow(renders_plan)==4L+1L+3L+4L+1L,!anyDuplicated(renders_plan$target),
+  nrow(renders_plan)==4L+1L+3L+1L,!anyDuplicated(renders_plan$target),
   identical(unname(renders_plan$source[match(names(expected_names),renders_plan$target)]),unname(expected_names)),
-  setequal(dirname(renders_plan$target),c("main","supplement",file.path("supplement","federated_checklist_transfer"))),
+  setequal(dirname(renders_plan$target),c("main","supplement")),
   !any(grepl("extension|guideline|cox_hr[.]pdf$",renders_plan$source)),
   !any(grepl("lm90",renders_plan$source,fixed=TRUE)),
   !any(grepl("__v2[.]pdf$", renders_plan$source)),
   sum(dirname(renders_plan$target)=="main")==4L,
   !any(grepl("^main/06_",renders_plan$target)),
-  sum(dirname(renders_plan$target)==file.path("supplement","federated_checklist_transfer"))==4L,
   !any(grepl("__full_transfer|S7_full_checklist",c(renders_plan$source,renders_plan$target))),
   !any(grepl("S7_federated_checklist|S9_transfer_cox",renders_plan$target)),
-  "supplement/federated_checklist_transfer/federated_06_checklist_no_dfci__lm0_h1825.pdf" %in% renders_plan$target,
+  !any(grepl("federated_checklist_transfer|federated_06_checklist",renders_plan$target)),
   all(renders_plan$source %in% readLines("COMPASS/figures/retained_exports.txt")))
 renders_root <- tempfile("renders-")
 resolved <- vapply(renders_plan$source, function(source)

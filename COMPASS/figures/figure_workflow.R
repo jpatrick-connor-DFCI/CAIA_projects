@@ -469,8 +469,10 @@ manuscript_renders_plan <- function() {
       "federated_05_transfer_no_dfci__top_bottom_20_all_endpoints"),
     supplement=c("01_cohort_overview","03_cohort_sensitivity_supplement",
       "federated_04_multivariable__full_features"))
-  grid <- vapply(seq_len(nrow(FEDERATED_CHECKLIST_GRID)),function(i) federated_checklist_grid_key(
-    federated_checklist_cell(FEDERATED_CHECKLIST_GRID$landmark_days[i],FEDERATED_CHECKLIST_GRID$horizon_days[i])),character(1))
+  # Checklist transfer grid dropped 2026-12-03 (not cited in the text); uncomment here and the
+  # data.frame below, set transfer_checklists=TRUE in figure_run.R and rerun notebook 04's grid cell.
+  # grid <- vapply(seq_len(nrow(FEDERATED_CHECKLIST_GRID)),function(i) federated_checklist_grid_key(
+  #   federated_checklist_cell(FEDERATED_CHECKLIST_GRID$landmark_days[i],FEDERATED_CHECKLIST_GRID$horizon_days[i])),character(1))
   plan <- rbind(
     data.frame(source=vapply(keys$main,manuscript,character(1)),
       target=file.path("main",paste0(c("02_llm_phenotyping","03_federated_lab_associations",
@@ -481,8 +483,8 @@ manuscript_renders_plan <- function() {
       target=file.path("supplement",paste0(c("S1_cohort_overview","S3_cohort_sensitivity",
         "S5_multivariable_full_features"),".pdf"))),
     # Main Figure 6 and S6 (formerly S7/S8) are written by the IHC and NEPC renderers.
-    data.frame(source=vapply(grid,manuscript,character(1)),
-      target=file.path("supplement","federated_checklist_transfer",paste0(grid,".pdf"))),
+    # data.frame(source=vapply(grid,manuscript,character(1)),
+    #   target=file.path("supplement","federated_checklist_transfer",paste0(grid,".pdf"))),
     data.frame(source=file.path(FIGURE_SECTIONS[["cohort_sensitivity"]],"adt_vs_llm__platinum__all__incl.pdf"),
       target=file.path("supplement","S2_llm_metastatic_vs_adt_intent.pdf")))
   rownames(plan) <- NULL
