@@ -10,7 +10,7 @@ for(expr in definitions) {
   name <- if(is.symbol(lhs)) as.character(lhs) else if(is.call(lhs)) as.character(lhs[[2]]) else ""
   if(name %in% needed) eval(expr)
 }
-defaults <- c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc","avpc_or_adjacent")
+defaults <- c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc","avpc_or_adjacent","nepc_or_avpc")
 stopifnot(identical(FEDERATED_TRANSFER_DEFAULT_ENDPOINTS, defaults),
   all(c(defaults,"nepc") %in% names(FEDERATED_TRANSFER_ENDPOINTS)),
   !anyNA(FEDERATED_TRANSFER_KM_YLAB[c(defaults,"nepc")]),

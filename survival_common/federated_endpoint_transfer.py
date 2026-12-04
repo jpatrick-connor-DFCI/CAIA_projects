@@ -7,8 +7,9 @@ asks: does the platinum-trained risk score also rank patients by time to NEPC
 and time to AVPC on the full local ADT cohort?
 
 Default endpoints (``DEFAULT_ENDPOINTS``): pure NEPC (pathology tier t1), NEPC
-t1 or t2, NEPC t1, t2 or t3, strict AVPC, strict AVPC or AVPC-adjacent, and
-platinum.  The broad ``nepc`` endpoint stays in ``ENDPOINT_SOURCES`` but is not
+t1 or t2, NEPC t1, t2 or t3, strict AVPC, strict AVPC or AVPC-adjacent, the
+union of NEPC t1-t3 and AVPC (``nepc_or_avpc``, derived here from those two
+columns), and platinum.  The broad ``nepc`` endpoint stays in ``ENDPOINT_SOURCES`` but is not
 run by default.
 
 Pipeline:
@@ -109,9 +110,19 @@ ENDPOINT_SOURCES = {
     # Both independent of NEPC status.
     "avpc": ("AVPC", "AVPC_DATE"),
     "avpc_or_adjacent": ("AVPC_OR_ADJACENT", "AVPC_OR_ADJACENT_DATE"),
+    # Aggressive-subtype union: NEPC tiers 1-3 OR AVPC. Not a Stage-2 column
+    # (Stage 1's AVPC_NEPC uses broad NEPC with NEPC-first dating); derived from
+    # its components by add_derived_endpoints().
+    "nepc_or_avpc": ("NEPC_OR_AVPC", "NEPC_OR_AVPC_DATE"),
 }
+# Derived endpoint -> component endpoints. Positive if any component is positive;
+# dated at the earliest *dated* positive component (as Stage 1's tier unions),
+# so a prevalent component makes the union prevalent. A positive union whose
+# positive components are all undated stays undated and is excluded downstream.
+DERIVED_ENDPOINTS = {"nepc_or_avpc": ("nepc_t1_t2_t3", "avpc")}
 DEFAULT_ENDPOINTS = (
-    "nepc_t1", "nepc_t1_t2", "nepc_t1_t2_t3", "avpc", "avpc_or_adjacent", "platinum",
+    "nepc_t1", "nepc_t1_t2", "nepc_t1_t2_t3", "avpc", "avpc_or_adjacent", "nepc_or_avpc",
+    "platinum",
 )
 # Display labels for the transfer endpoints (tables / plot titles).
 ENDPOINT_LABELS = {
@@ -122,6 +133,7 @@ ENDPOINT_LABELS = {
     "nepc_t1_t2_t3": "NEPC (t1\u2013t3)",
     "avpc": "AVPC",
     "avpc_or_adjacent": "AVPC + adjacent",
+    "nepc_or_avpc": "NEPC or AVPC",
 }
 # Checklist model horizons to evaluate (days).  Every other family is graded on
 # the federated week grid instead (auc_horizon_grid).
@@ -148,11 +160,44 @@ def load_lab_mapping(path=DEFAULT_LAB_MAPPING) -> dict[str, str]:
     ))
 
 
+def _source_endpoints(endpoint: str) -> tuple[str, ...]:
+    """Stage-2 endpoints whose columns ``endpoint`` is built from."""
+    return DERIVED_ENDPOINTS.get(endpoint, (endpoint,))
+
+
+def add_derived_endpoints(local: pd.DataFrame, endpoints=None) -> pd.DataFrame:
+    """Add the flag/date columns of derived endpoints from their components.
+
+    Works row-wise, so it is valid on the long Stage-2 frame (patient-level
+    fields repeat on every row). Existing derived columns are left untouched.
+    """
+    names = DERIVED_ENDPOINTS if endpoints is None else [e for e in endpoints if e in DERIVED_ENDPOINTS]
+    out = local
+    for name in names:
+        flag_col, date_col = ENDPOINT_SOURCES[name]
+        if flag_col in out.columns and date_col in out.columns:
+            continue
+        positive, dates = [], []
+        for comp in DERIVED_ENDPOINTS[name]:
+            c_flag, c_date = ENDPOINT_SOURCES[comp]
+            if c_flag not in out.columns or c_date not in out.columns:
+                raise ValueError(f"{name} needs {c_flag}/{c_date} in the local frame")
+            pos = pd.to_numeric(out[c_flag], errors="coerce").fillna(0).eq(1)
+            positive.append(pos)
+            dates.append(pd.to_datetime(out[c_date], errors="coerce", format="mixed").where(pos))
+        if out is local:
+            out = local.copy()
+        out[flag_col] = pd.concat(positive, axis=1).any(axis=1).astype(int)
+        out[date_col] = pd.concat(dates, axis=1).min(axis=1)
+    return out
+
+
 def read_local_frame(path, endpoints) -> pd.DataFrame:
     """Read only the columns the transfer needs from the (large) Stage-2 CSV."""
     wanted = set(LOCAL_COLUMNS)
     for ep in endpoints:
-        wanted.update(ENDPOINT_SOURCES[ep])
+        for source in _source_endpoints(ep):
+            wanted.update(ENDPOINT_SOURCES[source])
     path = str(path)
     if path.endswith((".parquet", ".pq")):
         df = pd.read_parquet(path)
@@ -168,7 +213,7 @@ def read_local_frame(path, endpoints) -> pd.DataFrame:
             "and Stage 2 rebuilt from labels at/after LLM_clinical_annotations "
             "1ee501e."
         )
-    return df
+    return add_derived_endpoints(df, endpoints)
 
 
 def to_federated_long(
@@ -184,6 +229,7 @@ def to_federated_long(
     federated feature and are dropped.
     """
     event_col, date_col = ENDPOINT_SOURCES[endpoint]
+    local = add_derived_endpoints(local, [endpoint])
     df = local.rename(columns=LOCAL_COLUMNS)
 
     event = pd.to_numeric(local[event_col], errors="coerce").fillna(0).eq(1)

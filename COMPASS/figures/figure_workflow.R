@@ -1398,13 +1398,14 @@ FEDERATED_TRANSFER_CLINICAL_OPTIONAL <- c("delta_auc_vs_clinical","delta_auc_vs_
 # default endpoints. Keep this order aligned with the Python transfer labels.
 FEDERATED_TRANSFER_ENDPOINTS_SHORT <- c(platinum="Platinum",nepc_t1="NEPC (t1)",
   nepc_t1_t2="NEPC (t1–t2)",nepc_t1_t2_t3="NEPC (t1–t3)",avpc="AVPC",
-  avpc_or_adjacent="AVPC + adjacent",nepc="NEPC (broad)")
+  avpc_or_adjacent="AVPC + adjacent",nepc_or_avpc="NEPC or AVPC",nepc="NEPC (broad)")
 FEDERATED_TRANSFER_ENDPOINTS <- FEDERATED_TRANSFER_ENDPOINTS_SHORT
 FEDERATED_TRANSFER_ENDPOINTS[["platinum"]] <- "Platinum (training endpoint)"
 FEDERATED_TRANSFER_DEFAULT_ENDPOINTS <- setdiff(names(FEDERATED_TRANSFER_ENDPOINTS),"nepc")
 # Main Figure 5 and Supplementary Figure 7 show a subset: mean AUC(t) / checklist accuracy for these
 # endpoints, and KM curves, Cox HRs and 5-year probabilities for the narrower set.
-MANUSCRIPT_TRANSFER_AUC_ENDPOINTS <- c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc")
+# nepc_or_avpc: the first of NEPC tiers 1-3 or AVPC (derived in federated_endpoint_transfer.py).
+MANUSCRIPT_TRANSFER_AUC_ENDPOINTS <- c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc","nepc_or_avpc")
 MANUSCRIPT_TRANSFER_KM_ENDPOINTS <- c("platinum","nepc_t1_t2_t3","avpc")
 # The w_avpc_adj subtype-label variant adds the AVPC + adjacent endpoint after AVPC
 # to every manuscript transfer panel (AUC, accuracy, Cox HR, KM and probability).
@@ -1786,7 +1787,7 @@ FEDERATED_TRANSFER_KM_YLAB <- setNames(paste0(FEDERATED_TRANSFER_ENDPOINTS_SHORT
 federated_transfer_free_phrase <- function(endpoint)
   sub(" probability$","",if(endpoint=="platinum") "platinum-free probability" else FEDERATED_TRANSFER_KM_YLAB[[endpoint]])
 FEDERATED_TRANSFER_ENDPOINT_COLORS <- setNames(
-  c("#0072B2","#D55E00","#E69F00","#CC79A7","#009E73","#56B4E9","#882255"),
+  c("#0072B2","#D55E00","#E69F00","#CC79A7","#009E73","#56B4E9","#332288","#882255"),
   unname(FEDERATED_TRANSFER_ENDPOINTS))
 # Event probabilities (Figure 5 f-h and the transfer gradient tables) are read at 5 years.
 FEDERATED_TRANSFER_KM_HORIZON <- 1825
@@ -2991,7 +2992,7 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
 # Main Figure 5: the manuscript caption (v3 manuscript, 12-02-2026, tracked
 # changes accepted), copied verbatim; the manuscript is the source of truth.
 manuscript_transfer_main_caption <- function() paste0(
-  "Figure 5. Transfer of a platinum-trained federated XGBoost model to DFCI. (a) Mean AUC(t) with 95% CIs at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by score quintiles Q1/Q5, Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark.")
+  "Figure 5. Transfer of a platinum-trained federated XGBoost model to DFCI. (a) Mean AUC(t) with 95% CIs at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, AVPC, and NEPC tiers 1–3 or AVPC (whichever occurred first). (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by score quintiles Q1/Q5, Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark.")
 
 # Supplementary Figure 9: the Cox hazard ratios of the three displayed cohorts.
 manuscript_transfer_cox_hr_cohorts_caption <- function() paste(c(

@@ -81,7 +81,7 @@ stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_k
   grepl("4,429/133",captions[["federated_04_multivariable"]],fixed=TRUE),
   # Main Figure 5 is the manuscript caption verbatim (AUC a, Cox HRs b, KM c–e, probabilities f–h).
   startsWith(main5,"Figure 5. Transfer of a platinum-trained federated XGBoost model to DFCI. "),
-  grepl("for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC",main5,fixed=TRUE),
+  grepl("for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, AVPC, and NEPC tiers 1–3 or AVPC",main5,fixed=TRUE),
   grepl("(b) Separate univariable Cox HRs",main5,fixed=TRUE),
   grepl("(c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves",main5,fixed=TRUE),
   grepl("(f–h) Corresponding five-year event probabilities",main5,fixed=TRUE),
@@ -639,7 +639,7 @@ stopifnot(length(fig5_subset$panels)==6L,fig5_subset$spec$titles[2]=="Cox hazard
     probability_endpoints=TRUE,endpoints="platinum")$plots),2L),
   identical(MANUSCRIPT_TRANSFER_KM_ENDPOINTS,c("platinum","nepc_t1_t2_t3","avpc")),
   all(MANUSCRIPT_TRANSFER_KM_ENDPOINTS %in% MANUSCRIPT_TRANSFER_AUC_ENDPOINTS),
-  identical(MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc")))
+  identical(MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc","nepc_or_avpc")))
 # Checklist thresholds use supplied units or known canonical lab units.
 checklist_labels <- federated_checklist_item_label(
   c("Prostate_specific_Ag__mean","Testosterone__last","age_at_anchor","Unknown__mean","RDW__mean"),

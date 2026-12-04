@@ -122,7 +122,7 @@ ihc_discrimination_panel <- function(d,outcome,tag) {
       breaks=seq(0,1,.25),labels=scales::label_number(accuracy=.01),expand=ggplot2::expansion(0)) +
     ggplot2::coord_fixed() +
     ggplot2::labs(title=IHC_FIGURE_OUTCOMES[[outcome]],tag=tag,
-      x="Binary risk-score AUC",y="Survival mean AUC(t)") +
+      x="Binary risk-score AUC",y="Mean AUC(t)") +
     ggplot2::theme_classic() + figure_font_theme() +
     ggplot2::theme(legend.position="none",plot.margin=ggplot2::margin(8,12,4,10))
   list(plot=p,data=d,connector=connector)
