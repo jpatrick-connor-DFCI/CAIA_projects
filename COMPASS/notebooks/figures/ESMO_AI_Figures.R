@@ -559,7 +559,7 @@ esmo_main <- function(args = commandArgs(TRUE)) {
       "COMPASS_ESMO_SECTIONS           1,2,3,4 (comma-separated subset)",
       "COMPASS_DATA_ROOT               COMPASS analysis data (existing cluster default)",
       "COMPASS_LLM_ANNOTATIONS_PATH     directory containing primary_subtype_labels.parquet",
-      "COMPASS_RHINO_ROOT              <COMPASS_DATA_ROOT>/rhino_data_v2",
+      "COMPASS_RHINO_ROOT              <COMPASS_DATA_ROOT>/rhino_data_v3",
       "COMPASS_FEDERATED_RESULTS       <RHINO_ROOT>/cox_federated_univariate_adt.csv",
       "COMPASS_FEDERATED_FIGURE_DATA    <RHINO_ROOT>/figure_data (pooled KM exports)",
       "COMPASS_FEDERATED_TRANSFER_NO_DFCI <RHINO_ROOT>/federated_transfer_adt_no_DFCI",
@@ -574,7 +574,7 @@ esmo_main <- function(args = commandArgs(TRUE)) {
   sections <- trimws(strsplit(Sys.getenv("COMPASS_ESMO_SECTIONS", "1,2,3,4"), ",", fixed = TRUE)[[1]])
   if (!length(sections) || any(!sections %in% as.character(1:4)) || anyDuplicated(sections)) stop("Invalid COMPASS_ESMO_SECTIONS")
   data <- Sys.getenv("COMPASS_DATA_ROOT", "/data/gusev/USERS/jpconnor/data/CAIA/COMPASS")
-  rhino <- Sys.getenv("COMPASS_RHINO_ROOT", file.path(data, "rhino_data_v2"))
+  rhino <- Sys.getenv("COMPASS_RHINO_ROOT", file.path(data, "rhino_data_v3"))
   federated <- Sys.getenv("COMPASS_FEDERATED_RESULTS", file.path(rhino, "cox_federated_univariate_adt.csv"))
   transfer <- Sys.getenv("COMPASS_FEDERATED_TRANSFER_NO_DFCI", file.path(rhino, "federated_transfer_adt_no_DFCI"))
   output <- Sys.getenv("COMPASS_ESMO_OUTPUT_ROOT", file.path(Sys.getenv("COMPASS_FIG_ROOT",

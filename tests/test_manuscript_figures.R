@@ -80,8 +80,9 @@ stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_k
   !any(grepl("C-index",unname(captions),fixed=TRUE)),
   grepl("4,429/133",captions[["federated_04_multivariable"]],fixed=TRUE),
   # Main Figure 5 is the manuscript caption verbatim (AUC a, Cox HRs b, KM c–e, probabilities f–h).
-  startsWith(main5,"Figure 5. Transfer of a platinum-trained federated XGBoost model to DFCI. "),
-  grepl("for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, AVPC, and NEPC tiers 1–3 or AVPC",main5,fixed=TRUE),
+  startsWith(main5,"Figure 5. Transfer of platinum-trained federated models to DFCI. "),
+  grepl("federated XGBoost and dynamic DeepHit models",main5,fixed=TRUE),
+  grepl("for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC",main5,fixed=TRUE),
   grepl("(b) Separate univariable Cox HRs",main5,fixed=TRUE),
   grepl("(c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves",main5,fixed=TRUE),
   grepl("(f–h) Corresponding five-year event probabilities",main5,fixed=TRUE),
@@ -308,6 +309,25 @@ fig5_a <- withCallingHandlers(manuscript_federated_transfer_no_dfci(transfer_met
   message=function(m) {fallback_message <<- c(fallback_message,conditionMessage(m)); invokeRestart("muffleMessage")})
 stopifnot(length(fig5_a$spec$titles)==1,fig5_a$spec$height==MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["first"]],
   any(grepl("clinical comparison unavailable",fallback_message,fixed=TRUE)))
+# Figure 5a with rhino_data_v3: XGBoost and the dynamic DeepHit arm as dodged bars. A landmark-arm
+# DeepHit full model never reaches the panel (load_federated_transfer drops it), and elastic-net is not shown.
+dh_metrics <- dplyr::bind_rows(transfer_metrics,
+  mutate(filter(transfer_metrics,model_family=="xgboost_cox"),bundle="deephit_federated_model_adt",
+    model_family="dynamic_deephit",training_arm=if_else(config=="both","dynamic","landmark"),mean_auc=.66))
+dh_dir <- tempfile("transfer-dh-"); dir.create(dh_dir)
+readr::write_csv(dplyr::bind_rows(dh_metrics,mutate(filter(dh_metrics,model_family=="dynamic_deephit",config=="both"),
+  training_arm="landmark",mean_auc=.6)),file.path(dh_dir,"transfer_metrics.csv"))
+dh_loaded <- suppressWarnings(load_federated_transfer(dh_dir,"metrics"))
+stopifnot(!any(dh_loaded$training_arm %in% "landmark" & dh_loaded$config!="baseline"),
+  any(dh_loaded$model_family=="dynamic_deephit" & dh_loaded$training_arm %in% "dynamic"))
+fig5_dh <- manuscript_federated_transfer_no_dfci(dh_metrics,NULL,include=character(),model_families="xgboost_cox",
+  discrimination_families=c("xgboost_cox","dynamic_deephit"),discrimination_bars=TRUE)
+fig5_dh_models <- levels(droplevels(fig5_dh$panels[[1]]$data$model))
+stopifnot(identical(fig5_dh_models,c("Federated XGBoost","Federated dynamic DeepHit")),
+  any(vapply(fig5_dh$panels[[1]]$layers,function(l) inherits(l$geom,"GeomCol") &&
+    inherits(l$position,"PositionDodge"),logical(1))),
+  fig5_dh$spec$height==MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["single"]],
+  grepl("Federated XGBoost and Federated dynamic DeepHit models",fig5_dh$legend,fixed=TRUE))
 # Federated Figure 5 e-h: patient-level transfer scores -> aggregate KM tables.
 km_patients_fixture <- function(n=900) {
   set.seed(11)
@@ -639,7 +659,7 @@ stopifnot(length(fig5_subset$panels)==6L,fig5_subset$spec$titles[2]=="Cox hazard
     probability_endpoints=TRUE,endpoints="platinum")$plots),2L),
   identical(MANUSCRIPT_TRANSFER_KM_ENDPOINTS,c("platinum","nepc_t1_t2_t3","avpc")),
   all(MANUSCRIPT_TRANSFER_KM_ENDPOINTS %in% MANUSCRIPT_TRANSFER_AUC_ENDPOINTS),
-  identical(MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc","nepc_or_avpc")))
+  identical(MANUSCRIPT_TRANSFER_AUC_ENDPOINTS,c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc")))
 # Checklist thresholds use supplied units or known canonical lab units.
 checklist_labels <- federated_checklist_item_label(
   c("Prostate_specific_Ag__mean","Testosterone__last","age_at_anchor","Unknown__mean","RDW__mean"),

@@ -99,11 +99,10 @@ def test_federated_scope_needs_no_patient_data(tmp_path, monkeypatch):
                                        "federated_deephit" + suffix)]
     deephit_paths = [candidate for path in deephit_paths
                      for candidate in (path, path.parent / "adt" / path.name)]
-    rhino = Path(config["data_root"]) / "rhino_data_v2"
-    # First-delivery XGBoost (rhino_results/), the fallback when rhino_data_v2 has none.
-    v1_dir = Path(config["federated_path"]).parent.parent / "rhino_results" / "federated_model_results"
-    v1_paths = [v1_dir / directory / path.name for directory in ("federated_xgboost", "federated_xgboost_no_DFCI")
-                for path in xgb_paths]
+    rhino = Path(config["data_root"]) / "rhino_data_v3"
+    # The first-delivery (rhino_results/) XGBoost fallback is off for rhino_data_v3, so none is tracked.
+    assert prep.FEDERATED_V1_FALLBACK_FILES == ()
+    v1_paths = []
     # Adjust-only refits and their transfer outputs; XGBoost is tracked before it arrives.
     feature_set_root = Path(config["federated_path"]).parent / "feature_set_models"
     feature_set_paths = [
@@ -170,15 +169,25 @@ def test_transfer_notebook_skips_feature_set_bundles(tmp_path):
     source = "".join(next(c["source"] for c in notebook["cells"] if "def find_bundles" in "".join(c["source"])))
     helpers = source[source.index("def is_no_dfci"):source.index("BUNDLE_PATHS, DELIVERY")]
     namespace = {"re": __import__("re"), "OUTPUT_DIR": tmp_path / "federated_transfer_adt_no_DFCI",
-                 "FEATURE_SET_DIR": prep.FEDERATED_FEATURE_SET_ROOT}
+                 "FEATURE_SET_DIR": prep.FEDERATED_FEATURE_SET_ROOT, "CHECKLIST_DIR": "predictive_checklists"}
     exec(helpers, namespace)
     name = "predictive_checklist_federated_model_adt.json"
     regular = tmp_path / "federated_predictive_checklists" / "lm_0" / "no_DFCI" / name
     refit = tmp_path / prep.FEDERATED_FEATURE_SET_ROOT / "no_DFCI" / "predictive_checklists" / name
-    for path in (regular, refit):
+    v3_refit = tmp_path / "no_DFCI" / "predictive_checklists" / name   # rhino_data_v3 adjust-only checklist
+    for path in (regular, refit, v3_refit):
         path.parent.mkdir(parents=True)
         path.write_text("{}")
     assert namespace["find_bundles"](tmp_path, name) == [regular]
+    # rhino_data_v3 DeepHit: one no-DFCI bundle per landmark folder, found in landmark order;
+    # the with-DFCI copies are not transfer candidates.
+    dh = "deephit_federated_model_adt.json"
+    dh_paths = [tmp_path / marker / f"deephit_lm{lm}" / dh for marker in ("no_DFCI", "w_DFCI") for lm in (180, 0)]
+    for path in dh_paths:
+        path.parent.mkdir(parents=True)
+        path.write_text("{}")
+    assert namespace["find_bundles"](tmp_path, dh) == [
+        tmp_path / "no_DFCI" / "deephit_lm0" / dh, tmp_path / "no_DFCI" / "deephit_lm180" / dh]
 
 
 def test_federated_transfer_path_override(tmp_path):
@@ -216,7 +225,7 @@ def test_federated_within_site_accepts_legacy_folder(tmp_path):
 
 
 def test_federated_v2_exports_are_fingerprinted_once(tmp_path):
-    # rhino_data_v2: elastic-net Cox per variant, XGBoost/DeepHit/checklists per landmark
+    # rhino_data_v2 layout: elastic-net Cox per variant, XGBoost/DeepHit/checklists per landmark
     # (optionally under adt/).
     config = make_config(tmp_path, "federated")
     config["federated"] = True
@@ -242,6 +251,51 @@ def test_federated_v2_exports_are_fingerprinted_once(tmp_path):
     assert not any(s.get("missing") for s in sources[start:start + len(v2)])
     assert paths.count(str(legacy)) == 1 and paths.index(str(legacy)) < start
     assert str(stray) not in paths
+
+
+def test_federated_v3_layout(tmp_path):
+    # rhino_data_v3: <variant>/<family>/<file>, DeepHit split into deephit_lm0/deephit_lm180, and the
+    # adjust-only checklist directly under <variant>/predictive_checklists/.
+    config = make_config(tmp_path, "federated")
+    config["federated"] = True
+    federated_path = Path(config["federated_path"])
+    root = federated_path.parent
+    files = {
+        "elastic_net": "cox_federated_elasticnet_metrics_adt.csv",
+        "xgboost": "xgboost_federated_metrics_adt.csv",
+        "deephit_lm0": "deephit_federated_metrics_adt.csv",
+        "deephit_lm180": "deephit_federated_metrics_adt.csv",
+        "predictive_checklists": "predictive_checklist_metrics_adt.csv",
+    }
+    delivered = [root / marker / family / name for marker in ("w_DFCI", "no_DFCI") for family, name in files.items()]
+    for path in delivered:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("landmark_days\n0\n")
+    for marker in ("w_DFCI", "no_DFCI"):
+        assert prep.federated_v2_export_files(federated_path, "deephit_federated_metrics_adt.csv") == sorted(
+            root / m / f"deephit_lm{lm}" / "deephit_federated_metrics_adt.csv"
+            for m in ("no_DFCI", "w_DFCI") for lm in (0, 180))
+        assert root / marker / "xgboost" / "xgboost_federated_metrics_adt.csv" in prep.federated_v2_export_files(
+            federated_path, "xgboost_federated_metrics_adt.csv")
+        # The feature-set checklist resolves to v3 when feature_set_models/ has none.
+        assert prep.federated_feature_set_file(
+            federated_path, marker, "predictive_checklists", "predictive_checklist_metrics_adt.csv") == (
+            root / marker / "predictive_checklists" / "predictive_checklist_metrics_adt.csv")
+    # feature_set_models/ still wins where it exists; other parts never fall back to v3.
+    v2 = root / prep.FEDERATED_FEATURE_SET_ROOT / "w_DFCI" / "predictive_checklists" / "predictive_checklist_metrics_adt.csv"
+    v2.parent.mkdir(parents=True)
+    v2.write_text("landmark_days\n0\n")
+    assert prep.federated_feature_set_file(federated_path, "w_DFCI", "predictive_checklists", v2.name) == v2
+    assert prep.federated_feature_set_file(federated_path, "w_DFCI", "federated_cox", files["elastic_net"]) == (
+        root / prep.FEDERATED_FEATURE_SET_ROOT / "w_DFCI" / "federated_cox" / files["elastic_net"])
+    # Every delivered file is fingerprinted once and present.
+    sources = prep.prepare(config)["federated_sources"]
+    paths = [s["path"] for s in sources]
+    assert len(paths) == len(set(paths))
+    for path in delivered:
+        assert str(path) in paths
+        assert not sources[paths.index(str(path))].get("missing")
+    assert not any("rhino_results" in p for p in paths)
 
 
 def test_arpi_preparation_does_not_require_adt(tmp_path):

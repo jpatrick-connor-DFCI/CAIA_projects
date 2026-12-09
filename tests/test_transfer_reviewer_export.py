@@ -38,16 +38,19 @@ def test_reviewer_export_preserves_broad_nepc(tmp_path, include_broad, include_c
     env = dict(pd=pd, fet=SimpleNamespace(read_local_frame=read_local, evaluate_transfer=evaluate,
                                          load_lab_mapping=lambda _: {}, LOCAL_ID_COL=fet.LOCAL_ID_COL,
                                          ENDPOINT_SOURCES=fet.ENDPOINT_SOURCES),
-               ENDPOINTS=endpoints, DATA_PATH="unused", LAB_MAPPING="unused", bundles=bundles,
+               ENDPOINTS=endpoints, DATA_PATH="unused", LAB_MAPPING="unused",
+               # Dynamic DeepHit is loaded but scored only for Figure 5a, never into transfer_scores.csv.
+               bundles={**bundles, "deephit": {}}, SCORE_BUNDLES=bundles,
                PRIMARY=["xgb"], BASELINE_FALLBACK={}, ALL_MODELS_DIR=tmp_path,
                TRANSFER_KW=dict(endpoints=endpoints, n_bootstrap=200),
                res={"scores": scores(["xgb"], endpoints)},
                combine=lambda *results: {"scores": pd.concat([r["scores"] for r in results])})
     exec(next(c for c in cells if "local = fet.read_local_frame" in c), env)
-    exec(next(c for c in cells if "EXTRA = [s for s in bundles" in c), env)
+    exec(next(c for c in cells if "EXTRA = [s for s in SCORE_BUNDLES" in c), env)
     exported = pd.read_csv(tmp_path / "transfer_scores.csv")
     assert set(exported.endpoint) == set(fet.DEFAULT_ENDPOINTS) | {"nepc"}
     assert set(exported.bundle) == set(bundles)
+    assert all("deephit" not in selected for selected, _ in calls)
     assert not exported.duplicated(["endpoint", "bundle", "person_id"]).any()
     assert set(env["all_res"]["scores"].endpoint) == set(endpoints)
     broad_calls = [kwargs for selected, kwargs in calls if kwargs["endpoints"] == ("nepc",)]

@@ -329,7 +329,7 @@ stay under `COMPASS_FIGURE_DATA_ROOT`. Figures are written as PDF only; PNG/SVG 
 | `COMPASS_DATA_ROOT` | `/data/gusev/USERS/jpconnor/data/CAIA/COMPASS` |
 | `COMPASS_FIG_ROOT` | `/data/gusev/USERS/jpconnor/figures/CAIA/COMPASS` |
 | `COMPASS_FIGURE_DATA_ROOT` | `<COMPASS_DATA_ROOT>/figure_data` |
-| `COMPASS_RHINO_ROOT` | `<COMPASS_DATA_ROOT>/rhino_data_v2` |
+| `COMPASS_RHINO_ROOT` | `<COMPASS_DATA_ROOT>/rhino_data_v3` |
 | `COMPASS_FEDERATED_RESULTS`, `COMPASS_FEDERATED_TRANSFER_NO_DFCI`, `COMPASS_FEDERATED_FIGURE_DATA` | paths under `COMPASS_RHINO_ROOT`; set the same values for notebook 06 |
 | `MEAN_AUC_DISPLAY` in `figure_run.R` | `"ci"`; edit to `"values"` for printed estimates; overrides the environment for both R stages |
 | `COMPASS_RENDER_PROFILE` | `fast` (200 dpi rasters); `publication` uses 600 dpi |

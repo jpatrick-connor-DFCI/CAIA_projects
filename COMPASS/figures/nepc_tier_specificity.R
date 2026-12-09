@@ -60,7 +60,7 @@ nepc_tier_scene <- function(tables) figure_validation_scene(nepc_tier_panels(tab
 run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FALSE,render_overwrite=FALSE,dpi=200) {
   stage <- match.arg(stage,c("all","prepare","render"))
   input <- config$nepc_tier_specificity_path
-  if(is.null(input)) input <- file.path(config$data_root,"rhino_data_v2","federated_transfer_adt_no_DFCI","nepc_tier_specificity")
+  if(is.null(input)) input <- file.path(config$data_root,"rhino_data_v3","federated_transfer_adt_no_DFCI","nepc_tier_specificity")
   cache <- file.path(config$cache_root,"nepc_tier_specificity")
   output_root <- config$manuscript_fig_root
   if(is.null(output_root)) output_root <- file.path(config$fig_root,"ADT_figures")

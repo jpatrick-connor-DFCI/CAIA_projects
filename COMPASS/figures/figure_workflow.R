@@ -817,7 +817,7 @@ load_federated_forest <- function(path, within_site = FALSE) {
 
 # The within-site bundle directory was renamed between exports
 # (nvflare_within_site_cox_univariate -> nvflare_within_site_univariate_cox ->
-# within_site_cox_univariate in rhino_data_v2). Accept any, preferring whichever
+# within_site_cox_univariate in rhino_data_v2/v3). Accept any, preferring whichever
 # actually exists.
 FEDERATED_WITHIN_SITE_DIRS <- c("within_site_cox_univariate",
                                 "nvflare_within_site_univariate_cox",
@@ -908,7 +908,9 @@ FEDERATED_MULTIVARIABLE <- list(
       features="xgboost_federated_importance_adt.csv"),
     model="xgboost_cox",value="gain",kind="xgb",
     stems=c(metrics="xgboost_performance",features="xgboost_importance"),
-    series=c(both="XGBoost Survival",baseline="XGBoost baseline (age)"),v1_fallback=TRUE))
+    # v1_fallback=TRUE reads the first delivery (rhino_results) when the current one has no
+    # XGBoost; off because rhino_data_v3 ships it. Mirrors FEDERATED_V1_FALLBACK_FILES (Python).
+    series=c(both="XGBoost Survival",baseline="XGBoost baseline (age)"),v1_fallback=FALSE))
 # Local Figure 4 series colors; age baselines are the lighter twins.
 FEDERATED_MODEL_COLORS <- c("Elastic-Net Cox"="#4C72B0","Cox baseline (age)"="#9DB3D6",
   "XGBoost Survival"="#B58900","XGBoost baseline (age)"="#E0CC8A",
@@ -916,7 +918,7 @@ FEDERATED_MODEL_COLORS <- c("Elastic-Net Cox"="#4C72B0","Cox baseline (age)"="#9
 FEDERATED_FEATURE_STATS <- c("mean","min","max","last","delta","n_observations")
 
 # The same bundles refit without Dana-Farber sit in "<directory>_no_DFCI";
-# rhino_data_v2 marks both variants (marker: "w_DFCI" or "no_DFCI").
+# rhino_data_v2/v3 mark both variants (marker: "w_DFCI" or "no_DFCI").
 FEDERATED_MULTIVARIABLE_VARIANTS <- list(
   pooled=list(suffix="",marker="w_DFCI",stem="",label="",
     note="Trained on pooled Dana-Farber, Fred Hutch, Johns Hopkins and MSK data."),
@@ -927,16 +929,19 @@ FEDERATED_NO_DFCI_MODEL_COLORS <- c("Elastic-Net Cox, no DFCI"="#1F3D73",
   "XGBoost Survival, no DFCI"="#6E5200",
   "Dynamic DeepHit, no DFCI"="#17675D")
 
-# rhino_data_v2 exports beside the univariate CSV, for one variant: a directory per
-# variant (federated_elastic_net_cox_w_DFCI/) or a Rhino package per landmark
-# (<model>/lm_<days>/w_DFCI/), either with an optional adt/ subfolder. A family's
+# Federated exports beside the univariate CSV, for one variant: a directory per
+# variant (federated_elastic_net_cox_w_DFCI/), a Rhino package per landmark
+# (<model>/lm_<days>/w_DFCI/; rhino_data_v2), or a family folder per variant
+# (w_DFCI/<model>/, e.g. w_DFCI/deephit_lm0/; rhino_data_v3), each with an
+# optional adt/ subfolder. A family's
 # per-landmark files load together; the duplicate-key checks catch overlaps.
 # Mirrors federated_v2_export_files() in prepare_figure_data.py.
 federated_v2_export_files <- function(federated_path, file, variant="pooled") {
   marker <- FEDERATED_MULTIVARIABLE_VARIANTS[[variant]]$marker
   root <- dirname(federated_path)
   sort(unique(Sys.glob(c(file.path(root,paste0("*_",marker),c(file,file.path("adt",file))),
-    file.path(root,"*","lm_*",marker,c(file,file.path("adt",file)))))))
+    file.path(root,"*","lm_*",marker,c(file,file.path("adt",file))),
+    file.path(root,marker,"*",c(file,file.path("adt",file)))))))
 }
 
 # Per-landmark files are read as text and typed together, so a column that is
@@ -995,13 +1000,13 @@ load_federated_dynamic_deephit <- function(federated_path,variant="pooled") {
 }
 
 # First delivery's multivariable exports, as in 04 (COMPASS_RHINO_V1_ROOT,
-# default rhino_results/ beside rhino_data_v2/). Mirrors
+# default rhino_results/ beside the current delivery). Mirrors
 # federated_v1_multivariable_dir() in prepare_figure_data.py.
 federated_v1_multivariable_dir <- function(federated_path)
   file.path(Sys.getenv("COMPASS_RHINO_V1_ROOT",
     file.path(dirname(dirname(federated_path)),"rhino_results")),"federated_model_results")
 
-# The legacy "<directory><suffix>/<file>" when present, else the rhino_data_v2
+# The legacy "<directory><suffix>/<file>" when present, else the v2/v3
 # files (federated_v2_export_files), else, for a v1_fallback family (XGBoost),
 # the first delivery's copy, else the legacy path, reported as missing.
 federated_multivariable_files <- function(federated_path, family, variant="pooled") {
@@ -1018,7 +1023,7 @@ federated_multivariable_files <- function(federated_path, family, variant="poole
 federated_multivariable_v1_note <- function(federated_path, paths) {
   v1 <- unlist(paths,use.names=FALSE)
   v1 <- startsWith(v1,paste0(federated_v1_multivariable_dir(federated_path),"/"))
-  if(any(v1)) "Not in rhino_data_v2; read from the first federated delivery (rhino_results)." else ""
+  if(any(v1)) "Not in the current federated delivery; read from the first delivery (rhino_results)." else ""
 }
 
 # OMOP names contain internal double underscores, and missingness indicators
@@ -1187,8 +1192,8 @@ render_federated_deephit_performance <- function(root,federated_path,dpi,overwri
   invisible(d)
 }
 
-# rhino_data_v2 predictive checklists (feature_set_models/<variant>/predictive_checklists/, or the
-# regular federated_predictive_checklists/lm_<days>/<variant>/):
+# Federated predictive checklists (the adjust-only refit in feature_set_models/<variant>/predictive_checklists/
+# or, in rhino_data_v3, <variant>/predictive_checklists/; the regular federated_predictive_checklists/lm_<days>/<variant>/):
 # a unit-weight M-of-N checklist per landmark x horizon ("both") and a one-item
 # age checklist ("baseline"), with metrics on the sites' pooled held-out test patients.
 FEDERATED_CHECKLIST_FILES <- c(items="predictive_checklist_checklists_adt.csv",
@@ -1202,8 +1207,16 @@ FEDERATED_CHECKLIST_COLORS <- c(Checklist="#6A3D9A",`Age-only checklist`="#9F86C
 federated_checklist_files <- function(federated_path,variant="pooled")
   federated_feature_set_checklist_files(federated_path,variant)
 
-federated_regular_checklist_files <- function(federated_path,variant="pooled")
-  lapply(FEDERATED_CHECKLIST_FILES,function(file) federated_v2_export_files(federated_path,file,variant))
+# rhino_data_v3's <variant>/predictive_checklists/ holds the adjust-only refit
+# (federated_feature_set_file), never the regular checklist, so it is excluded here.
+federated_regular_checklist_files <- function(federated_path,variant="pooled") {
+  v3 <- file.path(dirname(federated_path),FEDERATED_MULTIVARIABLE_VARIANTS[[variant]]$marker,
+    FEDERATED_FEATURE_SET_PARTS[["checklist"]])
+  lapply(FEDERATED_CHECKLIST_FILES,function(file) {
+    paths <- federated_v2_export_files(federated_path,file,variant)
+    paths[!startsWith(paths,paste0(v3,"/"))]
+  })
+}
 
 # Canonical units used by data_preprocessing_common/dfci_labs.py. Federated
 # exports can supply a unit column to override these local canonical units.
@@ -1398,14 +1411,13 @@ FEDERATED_TRANSFER_CLINICAL_OPTIONAL <- c("delta_auc_vs_clinical","delta_auc_vs_
 # default endpoints. Keep this order aligned with the Python transfer labels.
 FEDERATED_TRANSFER_ENDPOINTS_SHORT <- c(platinum="Platinum",nepc_t1="NEPC (t1)",
   nepc_t1_t2="NEPC (t1–t2)",nepc_t1_t2_t3="NEPC (t1–t3)",avpc="AVPC",
-  avpc_or_adjacent="AVPC + adjacent",nepc_or_avpc="NEPC or AVPC",nepc="NEPC (broad)")
+  avpc_or_adjacent="AVPC + adjacent",nepc="NEPC (broad)")
 FEDERATED_TRANSFER_ENDPOINTS <- FEDERATED_TRANSFER_ENDPOINTS_SHORT
 FEDERATED_TRANSFER_ENDPOINTS[["platinum"]] <- "Platinum (training endpoint)"
 FEDERATED_TRANSFER_DEFAULT_ENDPOINTS <- setdiff(names(FEDERATED_TRANSFER_ENDPOINTS),"nepc")
 # Main Figure 5 and Supplementary Figure 7 show a subset: mean AUC(t) / checklist accuracy for these
 # endpoints, and KM curves, Cox HRs and 5-year probabilities for the narrower set.
-# nepc_or_avpc: the first of NEPC tiers 1-3 or AVPC (derived in federated_endpoint_transfer.py).
-MANUSCRIPT_TRANSFER_AUC_ENDPOINTS <- c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc","nepc_or_avpc")
+MANUSCRIPT_TRANSFER_AUC_ENDPOINTS <- c("platinum","nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc")
 MANUSCRIPT_TRANSFER_KM_ENDPOINTS <- c("platinum","nepc_t1_t2_t3","avpc")
 # The w_avpc_adj subtype-label variant adds the AVPC + adjacent endpoint after AVPC
 # to every manuscript transfer panel (AUC, accuracy, Cox HR, KM and probability).
@@ -1430,20 +1442,21 @@ federated_transfer_grid_endpoints <- function(endpoints) {
   if(any(endpoints %in% c("nepc_t1","nepc_t1_t2","nepc_t1_t2_t3","avpc_or_adjacent")))
     FEDERATED_TRANSFER_DEFAULT_ENDPOINTS else c("platinum","avpc","nepc")
 }
-FEDERATED_TRANSFER_MODELS <- c(xgboost_cox="Federated XGBoost",elastic_net_cox="Federated elastic-net Cox")
+FEDERATED_TRANSFER_MODELS <- c(xgboost_cox="Federated XGBoost",dynamic_deephit="Federated dynamic DeepHit",
+  elastic_net_cox="Federated elastic-net Cox")
 FEDERATED_TRANSFER_SPEC <- list(stem="transfer_discrimination_no_dfci",auc_stem="transfer_auc_t_no_dfci",
   title="Federated platinum models trained without Dana-Farber, applied to local Dana-Farber endpoints",
   subtitle="External validation: no Dana-Farber patient contributed to training",
   source="Platinum-trained federated bundles refit without Dana-Farber and scored on the local ADT cohort; every endpoint, platinum included, is out of sample.")
 
 # Path helpers mirror their namesakes in prepare_figure_data.py. Every federated
-# input defaults to the rhino_data_v2 delivery under the COMPASS data root.
+# input defaults to the rhino_data_v3 delivery under the COMPASS data root.
 federated_config_path <- function(config, key, default) {
   path <- config[[key]]
   if(length(path)==1L && !is.na(path) && nzchar(path)) path else default
 }
 federated_rhino_root <- function(config)
-  federated_config_path(config,"federated_rhino_root",file.path(config$data_root,"rhino_data_v2"))
+  federated_config_path(config,"federated_rhino_root",file.path(config$data_root,"rhino_data_v3"))
 federated_transfer_no_dfci_dir <- function(config)
   federated_config_path(config,"federated_transfer_no_dfci_path",
     file.path(federated_rhino_root(config),"federated_transfer_adt_no_DFCI"))
@@ -1472,6 +1485,11 @@ load_federated_transfer <- function(directory, kind=c("metrics","auc_t")) {
   for(column in setdiff(optional,names(d))) d[[column]] <- NA_real_
   d <- mutate(d,endpoint=tolower(endpoint),config=as.character(config)) %>%
     filter(endpoint %in% names(FEDERATED_TRANSFER_ENDPOINTS))
+  # DeepHit is shown from its dynamic arm only: drop any landmark-arm full model
+  # (04 no longer scores it). The landmark arm's age-only model is the bundle's
+  # comparator and stays. Other families carry no training_arm.
+  if("training_arm" %in% names(d))
+    d <- filter(d,!(training_arm %in% "landmark" & config!="baseline"))
   bounded <- if(kind=="metrics") c("mean_auc","mean_auc_lo","mean_auc_hi","mean_auc_baseline",
     "c_index","c_index_lo","c_index_hi","c_index_baseline") else "auc"
   for(column in bounded) {
@@ -1603,7 +1621,8 @@ federated_transfer_count_note <- function(metrics) {
 }
 
 federated_transfer_colors <- function(models) {
-  palette <- c(`Federated XGBoost`="#B58900",`Federated elastic-net Cox`="#2a78d6")
+  palette <- c(`Federated XGBoost`="#B58900",`Federated elastic-net Cox`="#2a78d6",
+    `Federated dynamic DeepHit`="#2A9D8F")
   extra <- setdiff(models,names(palette))
   c(palette,setNames(rep_len(c("#1baf7a","#eb6834","#7f8c8d"),length(extra)),extra))
 }
@@ -1633,16 +1652,31 @@ plot_federated_transfer <- function(d, caption, title=FEDERATED_TRANSFER_SPEC$ti
 }
 
 # One model's discrimination as bars: landmarks on x, one facet per endpoint.
+# One model: a single fill, no legend. Several (Figure 5a: XGBoost and dynamic
+# DeepHit): bars dodged by model within each landmark, with a fill legend.
 plot_federated_transfer_bars <- function(d, ymax=1) {
   d <- droplevels(d)
-  fill <- unname(federated_transfer_colors(levels(d$model))[as.character(d$model[1L])])
-  p <- ggplot(d,aes(landmark,value)) +
-    geom_col(fill=fill,width=.65,na.rm=TRUE) +
-    geom_hline(yintercept=.5,color="grey40",linetype="dotted",linewidth=.5) +
-    facet_grid(.~endpoint_label) +
-    labs(x="Landmark after ADT initiation",y="Mean AUC(t)") +
-    federated_transfer_theme() + theme(legend.position="none")
-  p <- p + figure_mean_auc_layer()
+  models <- levels(d$model)
+  if(length(models)<=1L) {
+    fill <- unname(federated_transfer_colors(models)[as.character(d$model[1L])])
+    p <- ggplot(d,aes(landmark,value)) +
+      geom_col(fill=fill,width=.65,na.rm=TRUE) +
+      geom_hline(yintercept=.5,color="grey40",linetype="dotted",linewidth=.5) +
+      facet_grid(.~endpoint_label) +
+      labs(x="Landmark after ADT initiation",y="Mean AUC(t)") +
+      federated_transfer_theme() + theme(legend.position="none")
+    p <- p + figure_mean_auc_layer()
+  } else {
+    dodge <- position_dodge(width=.8)
+    p <- ggplot(d,aes(landmark,value,fill=model,group=model)) +
+      geom_col(position=dodge,width=.75,na.rm=TRUE) +
+      geom_hline(yintercept=.5,color="grey40",linetype="dotted",linewidth=.5) +
+      scale_fill_manual(values=federated_transfer_colors(models)[models],name=NULL,drop=FALSE) +
+      facet_grid(.~endpoint_label) +
+      labs(x="Landmark after ADT initiation",y="Mean AUC(t)") +
+      federated_transfer_theme() + theme(legend.position="top")
+    p <- p + figure_mean_auc_layer(position=dodge,width=.25)
+  }
   auc_break_axis(p,upper=max(1.04,ymax))
 }
 
@@ -1787,7 +1821,7 @@ FEDERATED_TRANSFER_KM_YLAB <- setNames(paste0(FEDERATED_TRANSFER_ENDPOINTS_SHORT
 federated_transfer_free_phrase <- function(endpoint)
   sub(" probability$","",if(endpoint=="platinum") "platinum-free probability" else FEDERATED_TRANSFER_KM_YLAB[[endpoint]])
 FEDERATED_TRANSFER_ENDPOINT_COLORS <- setNames(
-  c("#0072B2","#D55E00","#E69F00","#CC79A7","#009E73","#56B4E9","#332288","#882255"),
+  c("#0072B2","#D55E00","#E69F00","#CC79A7","#009E73","#56B4E9","#882255"),
   unname(FEDERATED_TRANSFER_ENDPOINTS))
 # Event probabilities (Figure 5 f-h and the transfer gradient tables) are read at 5 years.
 FEDERATED_TRANSFER_KM_HORIZON <- 1825
@@ -2609,7 +2643,7 @@ plot_federated_checklist_comparison <- function(comparison, f=FEDERATED_CHECKLIS
 }
 
 # Aggregate KM curves and binned trajectories exported by the federated run
-# (rhino_data_v2/figure_data): pooled across sites and within each site,
+# (rhino_data_v3/figure_data): pooled across sites and within each site,
 # no patient-level rows. Drawn with the local plotters so the panels match.
 FEDERATED_FIGURE_DATA_FILES <- c(manifest="manifest.json",cohort_km="cohort_km.csv",
   km="lab_extreme_km.csv",km_summary="lab_extreme_summary.csv",
@@ -2830,9 +2864,16 @@ FEDERATED_FEATURE_SET_ROOT <- "feature_set_models"
 FEDERATED_FEATURE_SET_PARTS <- c(elastic_net="federated_cox",xgboost="federated_xgboost",
   checklist="predictive_checklists")
 
-federated_feature_set_file <- function(federated_path,part,file,variant="pooled")
-  file.path(dirname(federated_path),FEDERATED_FEATURE_SET_ROOT,
-    FEDERATED_MULTIVARIABLE_VARIANTS[[variant]]$marker,FEDERATED_FEATURE_SET_PARTS[[part]],file)
+# rhino_data_v3 delivers only the adjust-only checklist, directly under
+# <variant>/predictive_checklists/; it is used when feature_set_models/ has none.
+# Mirrors federated_feature_set_file() in prepare_figure_data.py.
+federated_feature_set_file <- function(federated_path,part,file,variant="pooled") {
+  marker <- FEDERATED_MULTIVARIABLE_VARIANTS[[variant]]$marker
+  path <- file.path(dirname(federated_path),FEDERATED_FEATURE_SET_ROOT,marker,FEDERATED_FEATURE_SET_PARTS[[part]],file)
+  if(part!="checklist") return(path)
+  v3 <- file.path(dirname(federated_path),marker,FEDERATED_FEATURE_SET_PARTS[[part]],file)
+  ifelse(!file.exists(path) & file.exists(v3),v3,path)
+}
 
 federated_feature_set_inputs <- function(federated_path) c(
   vapply(c("elastic_net","xgboost"),function(family) federated_feature_set_file(federated_path,family,
@@ -2990,9 +3031,11 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
 }
 
 # Main Figure 5: the manuscript caption (v3 manuscript, 12-02-2026, tracked
-# changes accepted), copied verbatim; the manuscript is the source of truth.
+# changes accepted); the manuscript is the source of truth. 2026-12-09: panel a
+# now also shows the dynamic DeepHit arm (rhino_data_v3), so its first two
+# sentences were edited here; mirror them in the manuscript.
 manuscript_transfer_main_caption <- function() paste0(
-  "Figure 5. Transfer of a platinum-trained federated XGBoost model to DFCI. (a) Mean AUC(t) with 95% CIs at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, AVPC, and NEPC tiers 1–3 or AVPC (whichever occurred first). (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by score quintiles Q1/Q5, Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark.")
+  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost and dynamic DeepHit models at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. (b–h) use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by score quintiles Q1/Q5, Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark.")
 
 # Supplementary Figure 9: the Cox hazard ratios of the three displayed cohorts.
 manuscript_transfer_cox_hr_cohorts_caption <- function() paste(c(
@@ -3618,7 +3661,10 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
     include=names(FEDERATED_TRANSFER_CLINICAL),key="federated_05_transfer_no_dfci",
     settings=manuscript_transfer_settings(),model_families=NULL,probability=FALSE, extreme_percent=10L,
     probability_endpoints=FALSE,probability_tertile=FALSE,cox_hr=NULL,
-    endpoints=NULL,km_endpoints=NULL) {
+    endpoints=NULL,km_endpoints=NULL,discrimination_families=model_families,
+    discrimination_bars=length(discrimination_families)==1L) {
+  # discrimination_families limits panel a; model_families the Cox HR / KM / probability panels.
+  # discrimination_bars draws panel a as bars (dodged by model when there are several).
   if(is.null(endpoints) && identical(key,"federated_05_transfer_no_dfci__no_d"))
     endpoints <- manuscript_transfer_supplement_endpoints()
   # endpoints limits panel a (and the clinical panels); km_endpoints limits the HR, KM and probability panels.
@@ -3628,7 +3674,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   }
   if(!is.null(km_endpoints) && !is.null(cox_hr)) cox_hr <- filter(cox_hr,endpoint %in% km_endpoints)
   metrics <- filter(metrics,landmark_days %in% settings$landmarks)
-  if (!is.null(model_families)) metrics <- filter(metrics,model_family %in% model_families)
+  if (!is.null(discrimination_families)) metrics <- filter(metrics,model_family %in% discrimination_families)
   if (!is.null(clinical)) clinical <- filter(clinical,landmark_days %in% settings$landmarks)
   if (!nrow(metrics)) stop("No transfer metrics at the requested manuscript landmarks")
   count_landmark <- min(metrics$landmark_days)
@@ -3642,16 +3688,19 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
     if(figure_mean_auc_ci()) c(metrics$mean_auc_lo,metrics$mean_auc_hi,
       shown_clinical$mean_auc_lo,shown_clinical$mean_auc_hi)),na.rm=TRUE)
   limits <- c(max(0,floor(limits[1]*20)/20),min(1,ceiling(limits[2]*20)/20))
-  discrimination <- if(length(model_families)==1L) plot_federated_transfer_bars(d) else if(settings$layout=="interval") plot_federated_transfer_intervals(d,limits=limits) +
+  bars <- isTRUE(discrimination_bars)
+  discrimination <- if(bars) plot_federated_transfer_bars(d) else if(settings$layout=="interval") plot_federated_transfer_intervals(d,limits=limits) +
     labs(subtitle="Landmarks after ADT initiation") else
     plot_federated_transfer(d,NULL,NULL,NULL) +
       ggplot2::guides(shape="none") + ggplot2::labs(x="Landmark after ADT initiation")
   plots <- list(discrimination); titles <- "Discrimination"
   legend <- c(
     sprintf("a: mean AUC(t) of the full %s by endpoint and landmark. %s Cohort counts are retained in the source tables and sidecar legend.",
-      if(is.null(model_families)) "models" else paste(federated_transfer_model_label(model_families),"model"),
+      if(is.null(discrimination_families)) "models" else paste(paste(federated_transfer_model_label(
+        intersect(discrimination_families,unique(metrics$model_family))),collapse=" and "),
+        if(length(intersect(discrimination_families,unique(metrics$model_family)))>1L) "models" else "model"),
       figure_mean_auc_note()),
-    paste0("Display: ",if(length(model_families)==1L) "bars by landmark" else settings$layout,
+    paste0("Display: ",if(bars) "bars by landmark" else settings$layout,
       "; mean AUC(t) annotation: ",figure_mean_auc_display(),
       "; landmarks: ",paste(settings$landmarks,collapse=", ")," days."),
     paste0("Patients/events by landmark — ",federated_transfer_count_note(metrics),"."))
@@ -3703,7 +3752,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   # Six columns: discrimination and gradient span the width; endpoint panels
   # occupy at most three cells per row.
   rows <- lapply(seq_len(n),function(i) rep(i,6L))
-  row_heights <- MANUSCRIPT_TRANSFER_ROW_HEIGHTS[c(if(length(model_families)==1L) "single" else "first",
+  row_heights <- MANUSCRIPT_TRANSFER_ROW_HEIGHTS[c(if(bars) "single" else "first",
     rep("hr",n_hr),rep("clinical",n-1L-n_hr))]
   extra <- if(is.null(km)) NULL else manuscript_federated_transfer_km(km,first=n+1L,
     probability=probability,extreme_percent=extreme_percent,probability_endpoints=probability_endpoints,
@@ -4088,7 +4137,9 @@ manuscript_build <- function(items,tables,root) {
         FEDERATED_TRANSFER_COX_HR_TABLE,"; omitting the Cox HR panel")
       result[["federated_05__top_bottom_20_all_endpoints"]] <- manuscript_federated_transfer_no_dfci(
         transfer,NULL,km,include=character(),key="federated_05_transfer_no_dfci__top_bottom_20_all_endpoints",
-        model_families="xgboost_cox",probability=TRUE,extreme_percent=20L,probability_endpoints=TRUE,
+        model_families="xgboost_cox",discrimination_families=c("xgboost_cox","dynamic_deephit"),
+        discrimination_bars=TRUE,
+        probability=TRUE,extreme_percent=20L,probability_endpoints=TRUE,
         probability_tertile=FALSE,cox_hr=if(is.null(cox_hr) || !nrow(cox_hr)) NULL else cox_hr,
         endpoints=manuscript_transfer_endpoints(),km_endpoints=manuscript_transfer_endpoints(km=TRUE))
     }

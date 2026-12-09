@@ -191,11 +191,11 @@ FEDERATED_MULTIVARIABLE_FILES = tuple(
         ("federated_cox_multivariate", "cox_federated_elasticnet_coefficients_adt.csv"),
     )
 )
-# XGBoost exports absent from rhino_data_v2 fall back to the first delivery, as
-# in 04; mirrors federated_v1_multivariable_dir() in figure_workflow.R.
-FEDERATED_V1_FALLBACK_FILES = tuple(
-    (directory, name) for directory, name in FEDERATED_MULTIVARIABLE_FILES
-    if directory.startswith("federated_xgboost"))
+# The first-delivery (rhino_results) XGBoost fallback is off: rhino_data_v3
+# ships XGBoost for both variants, and only its models are used. To re-enable,
+# list the federated_xgboost entries of FEDERATED_MULTIVARIABLE_FILES here and
+# set v1_fallback=TRUE on the XGBoost spec in figure_workflow.R.
+FEDERATED_V1_FALLBACK_FILES: tuple = ()
 
 
 def federated_v1_multivariable_dir(federated_path: Path) -> Path:
@@ -210,12 +210,13 @@ FEDERATED_DEEPHIT_METRIC_FILES = tuple(
     for name in ("deephit_federated_metrics_adt.csv",
                  "adt/deephit_federated_metrics_adt.csv")
 )
-# rhino_data_v2 per-landmark predictive checklists (no legacy location); mirrors
+# Federated predictive checklists (no legacy location); mirrors
 # FEDERATED_CHECKLIST_FILES in figure_workflow.R.
 FEDERATED_CHECKLIST_FILES = ("predictive_checklist_checklists_adt.csv", "predictive_checklist_metrics_adt.csv")
-# rhino_data_v2 exports for either variant: a directory per variant
-# (federated_elastic_net_cox_w_DFCI/) or a Rhino package per landmark
-# (<model>/lm_<days>/w_DFCI/), each optionally under adt/. Mirrors
+# Federated exports for either variant: a directory per variant
+# (federated_elastic_net_cox_w_DFCI/), a Rhino package per landmark
+# (<model>/lm_<days>/w_DFCI/; rhino_data_v2) or a family folder per variant
+# (w_DFCI/<model>/; rhino_data_v3), each optionally under adt/. Mirrors
 # federated_v2_export_files() in figure_workflow.R, which reads a family's
 # per-landmark files together when its legacy export is absent.
 FEDERATED_V2_VARIANT_MARKERS = ("w_DFCI", "no_DFCI")
@@ -224,7 +225,8 @@ FEDERATED_V2_VARIANT_MARKERS = ("w_DFCI", "no_DFCI")
 def federated_v2_export_files(federated_path: Path, filename: str) -> list[Path]:
     return sorted({path for marker in FEDERATED_V2_VARIANT_MARKERS
                    for pattern in (f"*_{marker}/{filename}", f"*_{marker}/adt/{filename}",
-                                   f"*/lm_*/{marker}/{filename}", f"*/lm_*/{marker}/adt/{filename}")
+                                   f"*/lm_*/{marker}/{filename}", f"*/lm_*/{marker}/adt/{filename}",
+                                   f"{marker}/*/{filename}", f"{marker}/*/adt/{filename}")
                    for path in federated_path.parent.glob(pattern)})
 # Adjust-only refits delivered beside the regular models, read by the federated
 # feature-set supplement (variant marker, model folder, file). The XGBoost path is
@@ -239,7 +241,11 @@ FEDERATED_FEATURE_SET_FILES = (
 
 
 def federated_feature_set_file(federated_path: Path, marker: str, part: str, filename: str) -> Path:
-    return federated_path.parent / FEDERATED_FEATURE_SET_ROOT / marker / part / filename
+    # rhino_data_v3 delivers only the adjust-only checklist, directly under
+    # <marker>/predictive_checklists/; used when feature_set_models/ has none.
+    path = federated_path.parent / FEDERATED_FEATURE_SET_ROOT / marker / part / filename
+    v3 = federated_path.parent / marker / part / filename
+    return v3 if part == "predictive_checklists" and not path.exists() and v3.exists() else path
 
 
 # Aggregate KM/trajectory export (no patient rows); mirrors FEDERATED_FIGURE_DATA_FILES in figure_workflow.R.
@@ -249,8 +255,8 @@ FEDERATED_FIGURE_DATA_FILES = ("manifest.json", "cohort_km.csv") + tuple(
 
 
 def federated_rhino_root(config: dict) -> Path:
-    """Root of the federated delivery (rhino_data_v2) under the COMPASS data root."""
-    return Path(config.get("federated_rhino_root") or Path(config["data_root"]) / "rhino_data_v2")
+    """Root of the federated delivery (rhino_data_v3) under the COMPASS data root."""
+    return Path(config.get("federated_rhino_root") or Path(config["data_root"]) / "rhino_data_v3")
 
 
 def federated_transfer_no_dfci_dir(config: dict) -> Path:
@@ -545,11 +551,14 @@ def prepare(config: dict) -> dict:
                                        FEDERATED_MULTIVARIABLE_FILES + FEDERATED_DEEPHIT_METRIC_FILES]
                                       + list(FEDERATED_CHECKLIST_FILES))
             for path in federated_v2_export_files(federated_path, name) if path not in legacy]
-        # First-delivery XGBoost, read only when rhino_data_v2 has none (absent paths tracked too).
+        # First-delivery XGBoost, read only when enabled and the current delivery has none (absent paths tracked too).
         federated_sources += [fingerprint(federated_v1_multivariable_dir(federated_path) / directory / name)
                               for directory, name in FEDERATED_V1_FALLBACK_FILES]
-        federated_sources += [fingerprint(federated_feature_set_file(federated_path, *item))
-            for item in FEDERATED_FEATURE_SET_FILES]
+        # A rhino_data_v3 checklist resolves to a file the v2 glob above already tracked.
+        tracked = {item["path"] for item in federated_sources}
+        federated_sources += [fingerprint(path) for path in dict.fromkeys(
+            federated_feature_set_file(federated_path, *item) for item in FEDERATED_FEATURE_SET_FILES)
+            if str(path.resolve()) not in tracked]
         federated_sources += [fingerprint(federated_transfer_no_dfci_dir(config) / FEDERATED_CHECKLIST_GRID_DIR / name)
             for name in FEDERATED_CHECKLIST_GRID_FILES]
         federated_sources += [fingerprint(federated_transfer_no_dfci_dir(config) / FEDERATED_GUIDELINE_GRID_DIR / name)

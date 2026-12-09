@@ -235,8 +235,7 @@ def test_cli_writes_all_outputs(tmp_path):
 
 def test_default_endpoints_are_tiers_and_avpc_variants():
     assert fet.DEFAULT_ENDPOINTS == (
-        "nepc_t1", "nepc_t1_t2", "nepc_t1_t2_t3", "avpc", "avpc_or_adjacent",
-        "nepc_or_avpc", "platinum",
+        "nepc_t1", "nepc_t1_t2", "nepc_t1_t2_t3", "avpc", "avpc_or_adjacent", "platinum",
     )
     # Broad NEPC is dropped from the defaults but still resolvable.
     assert "nepc" not in fet.DEFAULT_ENDPOINTS
@@ -269,55 +268,6 @@ def test_undated_union_positive_is_excluded_from_that_endpoint_only():
     t12, _ = fet.to_federated_long(local, "nepc_t1_t2", MAPPING)
     assert pid not in set(t1[fs.ID_COL])
     assert pid in set(t12[fs.ID_COL])
-
-
-def test_nepc_or_avpc_union_takes_earliest_dated_component():
-    local = _local()
-    ids = local["DFCI_MRN"]
-    nepc_pid, avpc_pid, both_pid, undated_pid, prevalent_pid = 1000, 1001, 1002, 1003, 1004
-    # 1001 (odd: NEPC-negative) becomes AVPC-only at day 900.
-    local.loc[ids.eq(avpc_pid), ["AVPC", "AVPC_DATE"]] = [1, ANCHOR + pd.Timedelta(days=900)]
-    # 1002 is NEPC-positive; an earlier AVPC (day 250) should set the union date.
-    local.loc[ids.eq(both_pid), ["AVPC", "AVPC_DATE"]] = [1, ANCHOR + pd.Timedelta(days=250)]
-    # 1003 is AVPC-positive with no date and NEPC-negative -> excluded.
-    local.loc[ids.eq(undated_pid), ["AVPC", "AVPC_DATE"]] = [1, pd.NaT]
-    # 1004 is NEPC-positive, but AVPC before the anchor makes the union prevalent.
-    local.loc[ids.eq(prevalent_pid), ["AVPC", "AVPC_DATE"]] = [1, ANCHOR - pd.Timedelta(days=30)]
-
-    derived = fet.add_derived_endpoints(local, ["nepc_or_avpc"]).drop_duplicates("DFCI_MRN").set_index("DFCI_MRN")
-    assert "NEPC_OR_AVPC" not in local.columns  # input left untouched
-    assert derived.loc[nepc_pid, "NEPC_OR_AVPC_DATE"] == derived.loc[nepc_pid, "NEPC_T1_T2_T3_DATE"]
-    assert derived.loc[avpc_pid, "NEPC_OR_AVPC_DATE"] == ANCHOR + pd.Timedelta(days=900)
-    assert derived.loc[both_pid, "NEPC_OR_AVPC_DATE"] == ANCHOR + pd.Timedelta(days=250)
-    assert derived.loc[undated_pid, "NEPC_OR_AVPC"] == 1
-    assert pd.isna(derived.loc[undated_pid, "NEPC_OR_AVPC_DATE"])
-    assert derived.loc[1005, "NEPC_OR_AVPC"] == 0  # odd id, no AVPC
-
-    long_df, _ = fet.to_federated_long(local, "nepc_or_avpc", MAPPING)
-    first = long_df.drop_duplicates(fs.ID_COL).set_index(fs.ID_COL)
-    events = set(first.index[first[fs.PLATINUM_DATE_COL].notna()])
-    nepc_long, _ = fet.to_federated_long(local, "nepc_t1_t2_t3", MAPPING)
-    nepc_first = nepc_long.drop_duplicates(fs.ID_COL).set_index(fs.ID_COL)
-    nepc_events = set(nepc_first.index[nepc_first[fs.PLATINUM_DATE_COL].notna()])
-    assert {avpc_pid, both_pid, prevalent_pid} <= events
-    assert events - {avpc_pid} == nepc_events
-    assert undated_pid not in set(first.index)
-    # The pre-anchor AVPC makes the union prevalent: dropped at the landmark,
-    # while the same patient stays at risk for NEPC alone.
-    union_wide, _ = fs.build_landmark_frame(long_df, 0)
-    nepc_wide, _ = fs.build_landmark_frame(nepc_long, 0)
-    assert prevalent_pid not in set(union_wide[fs.ID_COL])
-    assert prevalent_pid in set(nepc_wide[fs.ID_COL])
-
-
-def test_nepc_or_avpc_reads_component_columns(tmp_path):
-    data = tmp_path / "local.csv"
-    _local().to_csv(data, index=False)
-    frame = fet.read_local_frame(data, ["nepc_or_avpc"])
-    assert {"NEPC_OR_AVPC", "NEPC_OR_AVPC_DATE"} <= set(frame.columns)
-    _local().drop(columns=["AVPC_DATE"]).to_csv(data, index=False)
-    with pytest.raises(ValueError, match="AVPC"):
-        fet.read_local_frame(data, ["nepc_or_avpc"])
 
 
 def test_missing_endpoint_columns_fail_loudly(tmp_path):
@@ -435,6 +385,26 @@ def test_v3_deephit_transfer_keeps_arms_and_pairs_landmark_age_baseline():
     assert len(m) == 3
     assert {"ibs", "n_auc_horizons_requested", "n_auc_horizons_valid"} <= set(m)
     assert m[m["training_arm"] == "dynamic"]["c_index_baseline"].notna().all()
+
+    # Notebook 04 scores only the dynamic arm: keep_training_arm drops the landmark full model
+    # and keeps the landmark arm's age-only comparator, so Δ vs age stays paired.
+    dynamic = fet.keep_training_arm(bundle, "dynamic")
+    assert [(m["training_arm"], m["config"]) for m in dynamic["models"]] == [
+        ("dynamic", "both"), ("landmark", "baseline")]
+    assert len(bundle["models"]) == 3   # the input bundle is not modified
+    res = fet.evaluate_transfer(_local(n=8), {"dh": dynamic}, endpoints=("nepc",),
+                                lab_mapping=MAPPING, horizons_days=(1000,),
+                                n_bootstrap=0, verbose=False)
+    m = res["metrics"]
+    full = m[m["config"] == "both"]
+    assert len(full) == 1 and set(full["training_arm"]) == {"dynamic"}
+    assert full["c_index_baseline"].notna().all()
+    assert set(res["scores"]["training_arm"]) == {"dynamic", "landmark"}
+    assert set(res["scores"].loc[res["scores"]["training_arm"] == "landmark", "config"]) == {"baseline"}
+    with pytest.raises(fet.BundleError):
+        fet.keep_training_arm({**bundle, "models": [entry("baseline", "landmark", 0.0)]}, "dynamic")
+    other = {"model_family": "xgboost_cox", "models": []}
+    assert fet.keep_training_arm(other) is other
 
 
 def _survival(n=300, seed=1):

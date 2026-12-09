@@ -153,7 +153,7 @@ local({
   stopifnot(nrow(performance)==4,setequal(performance$name,c("Elastic-Net Cox","Cox baseline (age)")))
 })
 local({
-  # rhino_data_v2: elastic-net Cox in one directory per variant; XGBoost and DeepHit
+  # rhino_data_v2 layout (still recognised): elastic-net Cox in one directory per variant; XGBoost and DeepHit
   # in one Rhino package per landmark (lm_<days>/{w,no}_DFCI/, optionally under adt/).
   root <- tempfile("federated-v2-",tmpdir="/private/tmp"); dir.create(root)
   on.exit(unlink(root,recursive=TRUE))
@@ -211,13 +211,15 @@ local({
   stopifnot(identical(federated_multivariable_files(fed,"xgboost")$metrics,legacy))
 })
 local({
-  # XGBoost absent from rhino_data_v2 falls back to the first delivery (as in 04);
-  # elastic-net does not.
+  # The first-delivery fallback is off by default (rhino_data_v3 ships XGBoost): the
+  # missing current-delivery path is reported instead. With v1_fallback=TRUE, XGBoost
+  # absent from the current delivery falls back to the first delivery; elastic-net does not.
   root <- tempfile("federated-v1-",tmpdir="/private/tmp"); dir.create(root)
   on.exit(unlink(root,recursive=TRUE))
+  stopifnot(identical(FEDERATED_MULTIVARIABLE$xgboost$v1_fallback,FALSE))
   old <- Sys.getenv("COMPASS_RHINO_V1_ROOT",NA); Sys.unsetenv("COMPASS_RHINO_V1_ROOT")
   on.exit(if(!is.na(old)) Sys.setenv(COMPASS_RHINO_V1_ROOT=old),add=TRUE)
-  fed <- file.path(root,"rhino_data_v2","cox_federated_univariate_adt.csv")
+  fed <- file.path(root,"rhino_data_v3","cox_federated_univariate_adt.csv")
   v1 <- file.path(root,"rhino_results","federated_model_results")
   put <- function(d,...) {
     path <- file.path(v1,...); dir.create(dirname(path),recursive=TRUE,showWarnings=FALSE)
@@ -229,6 +231,11 @@ local({
     "federated_xgboost_no_DFCI","xgboost_federated_metrics_adt.csv")
   put(tibble(analysis_label="adt",endpoint="platinum",model="elastic_net_cox"),
     "federated_cox_multivariate","cox_federated_elasticnet_metrics_adt.csv")
+  stopifnot(identical(federated_multivariable_files(fed,"xgboost","no_dfci")$metrics,
+    file.path(dirname(fed),"federated_xgboost_no_DFCI","xgboost_federated_metrics_adt.csv")))
+  spec <- FEDERATED_MULTIVARIABLE
+  FEDERATED_MULTIVARIABLE$xgboost$v1_fallback <<- TRUE
+  on.exit(FEDERATED_MULTIVARIABLE <<- spec,add=TRUE)
   paths <- federated_multivariable_files(fed,"xgboost","no_dfci")
   stopifnot(identical(paths$metrics,metrics),
     identical(paths$features,file.path(dirname(fed),"federated_xgboost_no_DFCI","xgboost_federated_importance_adt.csv")),
@@ -236,7 +243,7 @@ local({
       file.path(dirname(fed),"federated_cox_multivariate","cox_federated_elasticnet_metrics_adt.csv")),
     nzchar(federated_multivariable_v1_note(fed,paths)),
     !nzchar(federated_multivariable_v1_note(fed,federated_multivariable_files(fed,"xgboost"))))
-  # A rhino_data_v2 export still wins over the first delivery.
+  # A current-delivery export still wins over the first delivery.
   v2 <- file.path(dirname(fed),"federated_xgboost","lm_0","no_DFCI","xgboost_federated_metrics_adt.csv")
   dir.create(dirname(v2),recursive=TRUE); file.copy(metrics,v2)
   stopifnot(identical(federated_multivariable_files(fed,"xgboost","no_dfci")$metrics,v2))
@@ -325,4 +332,66 @@ local({
   unlink(file.path(root,"feature_set_models","w_DFCI","predictive_checklists","predictive_checklist_metrics_adt.csv"))
   stopifnot(is.null(suppressWarnings(load_federated_checklists(fed))))
 })
-cat("Federated elastic-net/XGBoost: test-only metrics, isolation, feature parsing, shared styling, audit, missing inputs, rhino_data_v2 layout, predictive checklists and validation passed.\n")
+local({
+  # rhino_data_v3: <variant>/<family>/ folders. DeepHit is split into deephit_lm0/ and
+  # deephit_lm180/ (each with landmark and dynamic arms, read together, dynamic kept),
+  # XGBoost ships its own age-only model, and <variant>/predictive_checklists/ holds the
+  # adjust-only checklist: the default checklist, never the regular one.
+  root <- tempfile("federated-v3-",tmpdir="/private/tmp"); dir.create(root)
+  on.exit(unlink(root,recursive=TRUE))
+  fed <- file.path(root,"cox_federated_univariate_adt.csv")
+  put <- function(d,...) {
+    path <- file.path(root,...); dir.create(dirname(path),recursive=TRUE,showWarnings=FALSE)
+    write_csv(d,path,na=""); path
+  }
+  perf <- function(model) expand_grid(landmark_days=c(0,180),config=c("both","baseline")) %>%
+    mutate(analysis_label="adt",endpoint="platinum",model=model,cohort="all",
+      test_c_index=.7,test_mean_auc_t=.75,n_test=100,n_events_test=10)
+  checklist_metrics <- expand_grid(landmark_days=c(0,90,180),horizon_days=c(365,1825),
+    config=c("both","baseline"),dataset=c("train_val","test")) %>%
+    mutate(status="ok",n=100,n_cases=5,auc=.7,auc_lower=.6,auc_upper=.8,brier=.01,
+      sensitivity=.6,specificity=.8,ppv=.05,npv=.99)
+  checklist_items <- bind_rows(
+    expand_grid(landmark_days=c(0,90,180),horizon_days=c(365,1825),config="both",position=1:2) %>%
+      mutate(feature=c("Prostate_specific_Ag__Mass_volume__in_Serum_or_Plasma__max","Body_height__min")[position],
+        op=">=",threshold_value=c(10,190)[position],M=1,N=2),
+    expand_grid(landmark_days=c(0,90,180),horizon_days=c(365,1825),config="baseline",position=1) %>%
+      mutate(feature="age_at_anchor",op="<=",threshold_value=58,M=1,N=1))
+  for(variant in c("w_DFCI","no_DFCI")) {
+    put(perf("xgboost_cox"),variant,"xgboost","xgboost_federated_metrics_adt.csv")
+    put(perf("elastic_net_cox"),variant,"elastic_net","cox_federated_elasticnet_metrics_adt.csv")
+    for(lm in c(0,180))
+      put(expand_grid(landmark_days=lm,training_arm=c("landmark","dynamic"),config=c("both","baseline")) %>%
+        filter(!(training_arm=="dynamic" & config=="baseline")) %>%
+        mutate(analysis_label="adt",endpoint="platinum",
+          test_mean_auc_t=if_else(training_arm=="dynamic",.8,.7),test_c_index=.7,n_test=100,n_events_test=10),
+        variant,paste0("deephit_lm",lm),"deephit_federated_metrics_adt.csv")
+    put(checklist_metrics,variant,"predictive_checklists","predictive_checklist_metrics_adt.csv")
+    put(checklist_items,variant,"predictive_checklists","predictive_checklist_checklists_adt.csv")
+  }
+  for(variant in names(FEDERATED_MULTIVARIABLE_VARIANTS)) {
+    marker <- FEDERATED_MULTIVARIABLE_VARIANTS[[variant]]$marker
+    xgb <- federated_multivariable_files(fed,"xgboost",variant)$metrics
+    enet <- federated_multivariable_files(fed,"elastic_net",variant)$metrics
+    stopifnot(identical(xgb,file.path(root,marker,"xgboost","xgboost_federated_metrics_adt.csv")),
+      identical(enet,file.path(root,marker,"elastic_net","cox_federated_elasticnet_metrics_adt.csv")),
+      !nzchar(federated_multivariable_v1_note(fed,list(xgb))))
+    d <- prepare_federated_performance(load_federated_multivariable(xgb,"xgboost","metrics"),"xgboost")
+    stopifnot(nrow(d)==4L,all(is.finite(d$auc)))
+    dh <- load_federated_dynamic_deephit(fed,variant)
+    stopifnot(nrow(dh)==2L,all(dh$training_arm=="dynamic"),all(dh$auc==.8),
+      setequal(dh$landmark_days,c(0,180)),grepl("deephit_lm0",dh$source_path[1],fixed=TRUE),
+      grepl("deephit_lm180",dh$source_path[1],fixed=TRUE))
+    # The adjust-only checklist is the default; the regular checklist is absent.
+    files <- federated_checklist_files(fed,variant)
+    stopifnot(all(lengths(files)==1L),
+      all(dirname(unlist(files))==file.path(root,marker,"predictive_checklists")),
+      all(lengths(federated_regular_checklist_files(fed,variant))==0L))
+    loaded <- load_federated_checklists(fed,variant)
+    stopifnot(nrow(loaded$metrics)==8L,all(loaded$metrics$landmark_days %in% c(0,180)))
+  }
+  # feature_set_models/ (v2) still takes precedence when both are present.
+  v2 <- put(checklist_metrics,"feature_set_models","w_DFCI","predictive_checklists","predictive_checklist_metrics_adt.csv")
+  stopifnot(identical(federated_checklist_files(fed)$metrics,v2))
+})
+cat("Federated elastic-net/XGBoost: test-only metrics, isolation, feature parsing, shared styling, audit, missing inputs, rhino_data_v3 layout, predictive checklists and validation passed.\n")

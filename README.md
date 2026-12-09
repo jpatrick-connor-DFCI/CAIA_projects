@@ -106,7 +106,7 @@ COMPASS/
 │   │   ├── 03b_multivariate_longitudinal.ipynb # Dynamic-DeepHit (torch, optional)
 │   │   ├── 03c_multivariate_adjust_only.ipynb # adjust-only refits into *_adjust_only trees
 │   │   ├── 03d_shallow_decision_tree.ipynb
-│   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v2 bundles scored on local DFCI endpoints
+│   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v3 bundles scored on local DFCI endpoints
 │   │   ├── 05_LR_for_IHC.ipynb           # risk score -> future OncoPanel IHC / NE marker+ / NE+/AR- / AR marker- (LR + survival, Fig 6 export)
 │   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
 │   ├── testing/                          # reviewer/exploratory analyses
@@ -871,7 +871,7 @@ patient subsets with `COHORTS`, and the event(s) with `ENDPOINTS`
 5. `COMPASS/notebooks/manuscript/03b_multivariate_longitudinal.ipynb` (optional — requires torch;
    see [Dependencies](#dependencies) and `COMPASS/multivariable_models/longitudinal/README.md`)
 6. `COMPASS/notebooks/manuscript/04_federated_transfer.ipynb` (scores the frozen federated bundles
-   on the local endpoints; needs the `rhino_data_v2/` delivery)
+   on the local endpoints; needs the `rhino_data_v3/` delivery)
 7. `COMPASS/notebooks/manuscript/06_prep_figure_data.ipynb` (Polars figure tables; reads step 6's
    transfer outputs)
 8. `Rscript COMPASS/notebooks/figures/run_figure_render.R` (figure-group and manuscript-only toggles are in `COMPASS/figures/figure_run.R`; manuscript-only defaults to on for both R preparation and rendering)
@@ -1019,7 +1019,7 @@ ADT cohort and evaluates the same risk score against the local LLM-derived NEPC
 and AVPC timelines, with platinum as the reference:
 
 ```bash
-RHINO=/data/gusev/USERS/jpconnor/data/CAIA/COMPASS/rhino_data_v2
+RHINO=/data/gusev/USERS/jpconnor/data/CAIA/COMPASS/rhino_data_v3
 python -m survival_common.federated_endpoint_transfer \
     --bundle $RHINO/federated_elastic_net_cox_no_DFCI/cox_federated_elasticnet_model_adt.json \
     --data /data/gusev/USERS/jpconnor/data/CAIA/COMPASS/longitudinal_prediction_data_adt.csv \
@@ -1031,46 +1031,59 @@ The CLI keys bundles by file name and rejects duplicates. The per-landmark
 XGBoost, DeepHit and checklist deliveries all share one file name per family,
 so score those through 04 (below), which merges them first.
 
-All federated inputs live in the `rhino_data_v2/` delivery under the COMPASS
+All federated inputs live in the `rhino_data_v3/` delivery under the COMPASS
 data root (override with `COMPASS_RHINO_ROOT`):
 
 | Path | Content |
 | --- | --- |
 | `cox_federated_univariate_adt.csv` | pooled univariate Cox across the four sites |
 | `within_site_cox_univariate/` | the same fits within each site |
-| `federated_elastic_net_cox_{w,no}_DFCI/` | elastic-net Cox trained with and without DFCI; one bundle holds landmarks 0/180 × full/age-only |
-| `feature_set_models/{w,no}_DFCI/predictive_checklists/` | the default checklist: adjust-only (feature-set) refit, one bundle and metrics file for all landmarks |
-| `federated_predictive_checklists/lm_{0,180}/{w,no}_DFCI/` (older deliveries also carry `lm_90`, which notebook 04 skips) | the regular checklist, one bundle and its metrics per landmark; read only by Figure S1 |
-| `federated_xgboost*/lm_<days>/{w,no}_DFCI/`, `federated_*deephit*/lm_<days>/{w,no}_DFCI/` | landmark XGBoost and DeepHit, delivered like the checklists (optionally under `adt/`) |
+| `{w,no}_DFCI/elastic_net/` | elastic-net Cox trained with and without DFCI; one bundle holds landmarks 0/180 × full/age-only |
+| `{w,no}_DFCI/xgboost/` | XGBoost, landmarks 0/180 × full/age-only in one bundle |
+| `{w,no}_DFCI/deephit_lm{0,180}/` | Dynamic DeepHit, one bundle per landmark, each with a `landmark` and a `dynamic` training arm. **Only the dynamic arm is used** (figures and transfer); the landmark arm supplies only the age-only comparator |
+| `{w,no}_DFCI/predictive_checklists/` | the default checklist: adjust-only (feature-set) refit, one bundle and metrics file for landmarks 0/90/180 (90 is skipped) |
 | `federated_transfer_adt_no_DFCI/` | 04's output |
 | `figure_data/` | aggregate KM curves and trajectories; see below |
+
+`rhino_data_v3` has no regular (non-adjust-only) checklist and no feature-set elastic-net/XGBoost
+refits, so Figure S1's regular-checklist series and those feature-set inputs read as unavailable. The
+older layouts are still recognised: v2's `federated_elastic_net_cox_{w,no}_DFCI/`,
+`<model>/lm_<days>/{w,no}_DFCI/` packages and `feature_set_models/{w,no}_DFCI/predictive_checklists/`
+(which wins over v3's `predictive_checklists/` when both exist).
 
 To read the earlier `rhino_results/` delivery instead, set `COMPASS_RHINO_ROOT`
 to it, `COMPASS_FEDERATED_RESULTS` to its `federated_model_results/` CSV, and
 `COMPASS_FEDERATED_FIGURE_DATA` to its `misc_figure_data/`.
 
 `COMPASS/notebooks/manuscript/04_federated_transfer.ipynb` wraps the same call for
-`rhino_data_v2`. It scores elastic-net Cox, XGBoost, DeepHit and the predictive
+`rhino_data_v3`. It scores elastic-net Cox, XGBoost, the dynamic arm of DeepHit and the predictive
 checklists from the bundles trained on Fred Hutch, Johns Hopkins and MSK only. The
 bundles trained with DFCI are not scored (DFCI patients would be in-sample).
 
 - **Discovery.** Bundles are found by file name anywhere under `RHINO_ROOT`, in a
   `no_DFCI` or `*_no_DFCI` directory. The exact XGBoost and DeepHit folder names
   therefore do not matter. A family that has not been delivered yet is skipped
-  with a warning.
+  with a warning. The checklist is read from its fixed path
+  (`no_DFCI/predictive_checklists/`, else v2's `feature_set_models/no_DFCI/predictive_checklists/`).
+- **Dynamic DeepHit only.** `fet.keep_training_arm` cuts the merged DeepHit bundle to the
+  dynamic arm's full models plus the landmark arm's age-only model, which is its paired
+  comparator. DeepHit is scored in its own run (same seed, frames and bootstrap resamples) and
+  its rows are appended to `transfer_metrics.csv` / `transfer_auc_t.csv` only. Figure 5a shows them
+  as bars next to XGBoost. `transfer_scores.csv`, the KM, Cox HR, S6, IHC and checklist outputs
+  stay elastic-net Cox / XGBoost. Needs `torch` on the cluster.
 - **Merge.** `federated_inference.merge_bundles` combines each family's
   per-landmark bundles into one. Format version, model family, analysis label,
   endpoint, time unit and library version must agree, and a landmark exported
   twice is an error.
-- **Age-only comparator for XGBoost.** The landmark XGBoost packages export no
-  age-only model, so XGBoost's paired Δ is taken against the elastic-net Cox
+- **Age-only comparator for XGBoost.** v3 XGBoost ships its own age-only model. An
+  XGBoost bundle without one (v2 landmark packages) has its paired Δ taken against the elastic-net Cox
   `baseline` (`baseline_fallback`; recorded in `baseline_bundle`). An age-only
   model's C and AUC(t) depend only on how it ranks age, so the comparator is the
   same.
-- **First-delivery fallback.** If `rhino_data_v2` has no no-DFCI XGBoost bundle,
-  04 scores `rhino_results/federated_model_results/federated_xgboost_no_DFCI/` instead.
-  `COMPASS_RHINO_V1_ROOT` sets the earlier delivery's root, and
-  `V1_FALLBACK_FAMILIES` sets which families may fall back; `()` turns this off.
+- **First-delivery fallback (off).** `V1_FALLBACK_FAMILIES = ()` by default, so only
+  `rhino_data_v3` models are scored. Setting it to `("xgboost_cox",)` makes 04 score
+  `rhino_results/federated_model_results/federated_xgboost_no_DFCI/` when v3 has no no-DFCI XGBoost
+  bundle; `COMPASS_RHINO_V1_ROOT` sets the earlier delivery's root.
   That bundle keeps its own age-only model if it has one. The bundle summary and
   `transfer_run.json` (`delivery`) record which delivery each family came from.
 - **Comparison table.** The notebook shows each family's federated held-out test
@@ -1095,8 +1108,9 @@ The no-DFCI bundles never saw a DFCI patient, so this is an external
 validation on all three endpoints. 04 writes `transfer_metrics.csv` and
 `transfer_auc_t.csv` to `COMPASS_FEDERATED_TRANSFER_NO_DFCI` (default
 `$COMPASS_RHINO_ROOT/federated_transfer_adt_no_DFCI`). These primary tables hold
-elastic-net Cox and XGBoost only, one row per endpoint, bundle, landmark and
-config, as Figure 5 requires. The sequencing-clock run and the Gleason /
+elastic-net Cox, XGBoost and dynamic DeepHit, one row per endpoint, bundle, landmark and
+config, as Figure 5 requires. Figure 5a draws XGBoost and dynamic DeepHit as dodged
+bars; the other panels use XGBoost. The sequencing-clock run and the Gleason /
 TP53-RB1-PTEN clinical comparison (Figure 5 b–h) also use those two families. Without
 an age-only XGBoost model, XGBoost's `transferred_age` rows in the clinical
 comparison stay empty, and its other comparisons are unaffected. Rerun
@@ -1108,7 +1122,7 @@ Figure 5.
 
 The feature-set predictive checklists are scored in a second pass on the same
 frames and bootstrap resamples, each at its exported horizon; their patient
-flags feed Figure 6. DeepHit, the regular checklists and display-only summaries
+flags feed Figure 6. The regular checklists (absent from v3) and display-only summaries
 are not run here because no wired figure reads them.
 The `training_arm`, `model_horizon_days`, and `evaluation_horizon_days` columns
 identify each prediction. Checklist `risk_score` is the raw item count;
@@ -1154,10 +1168,11 @@ Three resolution rules apply:
 - An export in the earlier layout, with the file directly in
   `federated_cox_multivariate{,_no_DFCI}/`, `federated_xgboost{,_no_DFCI}/` or
   `{fast_,}federated_deephit{,_no_DFCI}/`, wins over the per-landmark files.
-- XGBoost metrics/importance missing from `rhino_data_v2` are read from the first
-  delivery, `rhino_results/federated_model_results/federated_xgboost{,_no_DFCI}/`
-  (`COMPASS_RHINO_V1_ROOT`), as 04 does for the transfer bundles. The panel captions
-  say so. Without XGBoost, the federated Figure 4 and Figure 8 are skipped.
+- The first-delivery XGBoost fallback (`rhino_results/`) is off: `v1_fallback=FALSE`
+  on the XGBoost spec (R) and `FEDERATED_V1_FALLBACK_FILES = ()` (Python). Without
+  XGBoost, the federated Figure 4 and Figure 8 are skipped.
+- DeepHit metrics from `deephit_lm0/` and `deephit_lm180/` are read together, and only
+  `training_arm == "dynamic"` rows are plotted.
 - A landmark found twice fails as a duplicate. 05 fingerprints every export it
   finds, so an export delivered after 05 last ran makes 07 stop and ask for a
   rerun of 05.
