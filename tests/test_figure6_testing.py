@@ -1,0 +1,244 @@
+"""Candidate Figure 6: synthetic pathology and score data only."""
+import json
+from pathlib import Path
+import sys
+import types
+
+import matplotlib
+matplotlib.use("Agg")
+import numpy as np
+import pandas as pd
+import pytest
+from scipy.special import expit
+from scipy import stats
+from sklearn.metrics import roc_auc_score
+
+from COMPASS.text_interpretability import figure6 as f
+
+ROOT = Path(__file__).resolve().parents[1]
+NOTEBOOK = ROOT / "COMPASS/notebooks/text_interpretability/12_figure_6_testing.ipynb"
+
+
+def raw_scores(n=20, landmarks=(0, 180)):
+    return pd.DataFrame([dict(person_id=100001 + i, landmark_days=lm, risk_score=float(i),
+                              endpoint="platinum", model_family="xgboost_cox", config="both")
+                         for lm in landmarks for i in range(n)])
+
+
+def note(patient, day, text, rid="report", proc="Surgical pathology"):
+    date = pd.Timestamp("2020-01-01") + pd.Timedelta(days=day) if day is not None else pd.NaT
+    return dict(DFCI_MRN=patient, RPT_ID=rid, EVENT_DATE=date, PROC_DESC=proc, RPT_TEXT=text)
+
+
+def parse(text):
+    return f.part_findings(text, text)
+
+
+def test_cohort_uses_all_scores_and_fixed_quintile_cutoffs():
+    raw = raw_scores()
+    # Same frozen scores can have different endpoint populations; never concatenate them.
+    extra = raw.assign(endpoint="nepc", risk_score=999.)
+    scores, counts = f.prepare_scores(pd.concat([raw, extra], ignore_index=True))
+    assert len(scores) == 40
+    assert counts.n_scored.tolist() == [20, 20]
+    assert counts.n_top.tolist() == counts.n_bottom.tolist() == [4, 4]
+    assert scores.groupby("landmark_days").risk_z.std(ddof=0).to_numpy() == pytest.approx([1., 1.])
+    assert scores.groupby("landmark_days").risk_z.mean().abs().max() < 1e-10
+    assert set(scores.risk_group) == {"top", "bottom", "middle"}
+    with pytest.raises(ValueError, match="Duplicate"):
+        f.prepare_scores(pd.concat([raw, raw.iloc[[0]]]))
+    raw.loc[0, "risk_score"] = np.nan
+    s, c = f.prepare_scores(raw)
+    assert c.n_invalid_score.tolist() == [1, 0]
+    assert len(s) == 39
+    s, c = f.prepare_scores(raw_scores().assign(risk_score=1.))
+    assert s.risk_group.eq("middle").all()
+    assert c.tail_note.str.contains("coincide").all()
+
+
+def test_marker_rules_and_desktop_regressions():
+    x = parse("Prostatic adenocarcinoma. AR is negative. NKX3.1 is positive.")
+    assert x["ar_neg"] and not x["pr_neg"] and x["ihc_tested"]
+    x = parse("Prostatic carcinoma. AR is weakly positive. NKX3.1 is negative. Synaptophysin is focally positive.")
+    assert x["ar_weak"] and x["pr_neg"] and x["full_panel"] and x["ne_ihc_and_loss_same_part"]
+    assert x["ne_stain_focal"] and not x["ne_stain_pos"]
+    x = parse("Prostatic carcinoma. The tumor cells stain negatively for synaptophysin, chromogranin and INSM1. "
+              "The previous biopsy showed positivity for INSM1.")
+    assert x["ne_tested"] and not x["ne_stain_pos"] and not x["ne_stain_focal"]
+    assert not x["m_insm1"]
+    x = parse("Prostatic carcinoma with neuroendocrine features. Small cell carcinoma NOT present. Synaptophysin is positive.")
+    assert not x["ne_morph"] and not x["ne_stain_pos"] and x["ne_stain_focal"]
+    x = parse("Prostatic carcinoma. Equivocal: AR, NKX3.1, synaptophysin.")
+    assert not x["ihc_tested"] and not x["ar_weak"] and not x["ne_stain_focal"]
+    x = parse("Prostatic carcinoma. CD56 is positive. NSE is positive.")
+    assert not x["ne_tested"] and not x["ihc_tested"]
+    x = parse("Prostatic carcinoma. NKX3.1 is negative. PSA is positive.")
+    assert x["pr_discordant"] and not x["pr_neg"] and not x["pr_weak"]
+
+
+def test_origin_technical_and_part_safeguards():
+    assert parse("Metastatic urothelial carcinoma. GATA3 is positive. NKX3.1 is negative.") is None
+    assert parse("Benign tissue. No carcinoma identified. NKX3.1 is negative.") is None
+    x = parse("Prostatic carcinoma. AR is negative. NKX3.1 is negative. Synaptophysin is positive. "
+              "Decalcification may affect immunoreactivity.")
+    assert x["ihc_tested"] and x["ne_stain_pos"]
+    assert not x["ar_neg"] and not x["pr_neg"] and not x["m_nkx_neg"]
+    assert x["m_nkx_neg_tested"]
+    text = ("A. PROSTATE BIOPSY:\nProstatic carcinoma. AR is negative. NKX3.1 is negative.\n"
+            "B. LYMPH NODE:\nProstatic small cell carcinoma. Synaptophysin is positive.")
+    anchors = pd.Series({100001: pd.Timestamp("2020-01-01")})
+    reports, parts = f.classify_reports(pd.DataFrame([note(100001, 200, text)]), anchors)
+    assert len(parts) == 2
+    assert not reports.full_panel.any() and not reports.ne_ihc_and_loss_same_part.any()
+    assert reports.ne_stain_pos.all() and reports.ar_neg.all()
+    # Other-primary text elsewhere must not suppress a distinct prostate part.
+    text += "\nC. COLON BIOPSY:\nInvasive neuroendocrine carcinoma of colonic origin."
+    reports, parts = f.classify_reports(pd.DataFrame([note(100001, 200, text)]), anchors)
+    assert reports.ne_stain_pos.all()
+
+
+def test_shared_window_and_nested_outcomes_include_patients_without_reports():
+    scores, _ = f.prepare_scores(raw_scores())
+    anchors = pd.Series(pd.Timestamp("2020-01-01"), index=scores.DFCI_MRN.unique())
+    ne = "Prostatic carcinoma. Synaptophysin is focally positive."
+    notes = pd.DataFrame([
+        note(100001, 0, ne, "day0"),
+        note(100002, 180, ne, "day180"),
+        note(100003, 181, ne, "day181"),
+        note(100004, None, ne, "undated"),
+        note(100005, 3650, ne, "cap"),
+        note(100006, 3651, ne, "past-cap"),
+        note(100007, 200, "Prostatic small cell carcinoma.", "morph"),
+        note(100008, 200, ne, "genomics", "OncoPanel"),
+        note(100009, 200, "Prostatic carcinoma. Synaptophysin is negative.", "negative"),
+        note(100010, 200, "Prostatic carcinoma. Ki-67 is 90%.", "ki67"),
+    ])
+    reports, _ = f.classify_reports(pd.concat([notes, notes.iloc[[2]]]), anchors)
+    assert len(reports) == len(notes)  # exact duplicate reports are not counted twice
+    p = f.build_patient_frame(scores, reports)
+    assert len(p) == 40
+    d0 = p[p.landmark_days.eq(0)].set_index("DFCI_MRN")
+    d180 = p[p.landmark_days.eq(180)].set_index("DFCI_MRN")
+    assert not d0.loc[100001, "ne_ihc_positive"] and d0.loc[100001, "prior_ne_ihc_positive"]
+    assert d0.loc[100002, "ne_ihc_positive"] and not d180.loc[100002, "ne_ihc_positive"]
+    assert d180.loc[100002, "prior_ne_ihc_positive"]
+    assert d180.loc[100003, "ne_ihc_positive"] and d180.loc[100005, "ne_ihc_positive"]
+    assert d180.loc[100004, "undated_ne_ihc_positive"] and not d180.loc[100004, "ne_ihc_positive"]
+    assert not d180.loc[100006, "ihc_tested"] and not d180.loc[100008, "ihc_tested"]
+    assert d180.loc[100007, "ne_morph_only"] and not d180.loc[100007, "ne_ihc_positive"]
+    assert d180.loc[100009, "ihc_tested"] and not d180.loc[100009, "ne_ihc_positive"]
+    assert not d180.loc[100010, "ihc_tested"]  # standardized lineage-panel definition
+    assert not d180.loc[100020, "ihc_tested"] and d180.loc[100020, "n_reports_in_window"] == 0
+    assert (p.ne_ihc_positive <= p.ne_tested).all() and (p.ne_tested <= p.ihc_tested).all()
+
+
+def test_manual_morphology_never_fabricates_positive_ihc(tmp_path):
+    anchors = pd.Series({100001: pd.Timestamp("2020-01-01")})
+    notes = pd.DataFrame([note(100001, 200, "Prostatic carcinoma.", "a"),
+                          note(100001, 210, "Prostatic carcinoma. Synaptophysin is positive.", "b")])
+    path = tmp_path / "overrides.csv"
+    pd.DataFrame([dict(note_rpt_id="a", manual_status="lt", manual_lt_type="nepc"),
+                  dict(note_rpt_id="b", manual_status="nlt", manual_lt_type="")]).to_csv(path, index=False)
+    reports, parts = f.classify_reports(notes, anchors, overrides=f.load_overrides(path))
+    assert reports.ne_morph.sum() == 1 and reports.ne_stain_pos.sum() == reports.ihc_tested.sum() == 0
+    assert reports.excluded_reason.eq("reviewer_excluded_report").sum() == 1
+    with pytest.raises(FileNotFoundError):
+        f.load_overrides(tmp_path / "missing.csv")
+
+
+def test_no_report_input_and_anchor_validation():
+    scores, _ = f.prepare_scores(raw_scores())
+    ids = scores.DFCI_MRN.unique()
+    local = pd.DataFrame({"DFCI_MRN": ids, "TREATMENT_ANCHOR_DATE": "2020-01-01"})
+    anchors = f.load_anchors(local, ids)
+    empty = pd.DataFrame(columns=["DFCI_MRN", "EVENT_DATE", "RPT_TEXT"])
+    reports, parts = f.classify_reports(empty, anchors)
+    p = f.build_patient_frame(scores, reports)
+    assert len(p) == 40 and not p.ihc_tested.any() and not p.ne_ihc_positive.any()
+    assert parts.empty
+    with pytest.raises(ValueError, match="lack a valid"):
+        f.load_anchors(local.iloc[:-1], ids)
+    with pytest.raises(ValueError, match="Conflicting"):
+        f.load_anchors(pd.concat([local, local.iloc[[0]].assign(TREATMENT_ANCHOR_DATE="2020-02-01")]), ids)
+
+
+def test_continuous_or_matches_known_binomial_model_and_sparse_results():
+    # Exact counts from logit(p)=log(2)*z: p=(-1: 1/3, 0: 1/2, 1: 2/3).
+    z = np.repeat([-1., 0., 1.], 60)
+    y = np.r_[np.ones(20), np.zeros(40), np.ones(30), np.zeros(30), np.ones(40), np.zeros(20)]
+    fit = f.fit_continuous(y, z)
+    assert fit["converged"] and fit["odds_ratio"] == pytest.approx(2., rel=1e-6)
+    se = np.sqrt(1 / (120 * 2 / 9))
+    assert fit["se"] == pytest.approx(se, rel=1e-6)
+    assert fit["or_low"] == pytest.approx(np.exp(np.log(2) - stats.norm.ppf(.975) * se))
+    assert fit["p_lrt"] < .001
+    for yy, zz in [(np.zeros(20), np.arange(20)), (np.r_[np.zeros(10), np.ones(10)], np.arange(20)),
+                   (y, np.ones(len(y)))]:
+        x = f.fit_continuous(yy, zz)
+        assert not x["converged"] and np.isnan(x["odds_ratio"]) and x["fit_note"]
+
+
+def test_associations_and_prediction_share_population_flags_and_cutoffs():
+    raw = raw_scores(100, (0,))
+    scores, _ = f.prepare_scores(raw, landmarks=(0,))
+    anchors = pd.Series(pd.Timestamp("2020-01-01"), index=scores.DFCI_MRN)
+    rng = np.random.default_rng(71)
+    notes = []
+    for r in scores.itertuples():
+        if rng.random() < expit(r.risk_z):
+            result = "positive" if rng.random() < expit(r.risk_z - 1) else "negative"
+            notes.append(note(r.DFCI_MRN, 200, f"Prostatic carcinoma. Synaptophysin is {result}.", str(r.DFCI_MRN)))
+    reports, _ = f.classify_reports(pd.DataFrame(notes), anchors)
+    p = f.build_patient_frame(scores, reports)
+    a = f.association_table(p)
+    pred, curves = f.prediction_tables(p, n_bootstrap=20)
+    main = a[a.population.eq("all_scored")].set_index("outcome")
+    assert main.n.eq(100).all() and main.high_N.eq(20).all() and main.low_N.eq(20).all()
+    for r in pred.itertuples():
+        g = p if r.population == "all_scored" else p[p.ne_tested]
+        matched = a[a.population.eq(r.population) & a.outcome.eq(r.outcome)].iloc[0]
+        assert r.n == matched.n == len(g) and r.events == matched.events
+        assert r.auc == pytest.approx(roc_auc_score(g[r.outcome], g.risk_score))
+        assert 0 <= r.auc_low <= r.auc_high <= 1
+    conditioned = a[a.population.eq("ne_tested") & a.outcome.eq("ne_ihc_positive")].iloc[0]
+    assert conditioned.high_N == (p.ne_tested & p.risk_group.eq("top")).sum()
+    assert conditioned.odds_ratio == pytest.approx(f.fit_continuous(p[p.ne_tested].ne_ihc_positive, p[p.ne_tested].risk_z)["odds_ratio"])
+    assert not curves.empty
+
+
+def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_path, monkeypatch):
+    import nbformat
+    nb = nbformat.read(NOTEBOOK, as_version=4)
+    nbformat.validate(nb)
+    cp = types.SimpleNamespace(PROJECT_ROOT=ROOT, _PROFILE_OUTPUT_ROOT=str(tmp_path), _PROFILE_DATA_ROOT=str(tmp_path))
+    monkeypatch.setitem(sys.modules, "compass_pipeline", cp)
+    monkeypatch.delenv("COMPASS_RHINO_ROOT", raising=False)
+    monkeypatch.delenv("PROFILE_PATHOLOGY_NOTES", raising=False)
+    monkeypatch.delenv("PROFILE_CLINICAL_NOTES", raising=False)
+    scores_dir = tmp_path / "rhino_data_v3/federated_transfer_adt_no_DFCI/all_models"
+    scores_dir.mkdir(parents=True)
+    raw_scores(40).to_csv(scores_dir / "transfer_scores.csv", index=False)
+    pd.DataFrame({"DFCI_MRN": range(100001, 100041), "TREATMENT_ANCHOR_DATE": "2020-01-01"}).to_csv(tmp_path / "longitudinal_prediction_data_adt.csv", index=False)
+    notes_dir = tmp_path / "CLINICAL_NOTES"
+    notes_dir.mkdir()
+    notes = [note(100001 + i, 200, "Prostatic carcinoma. Synaptophysin is " + ("positive." if i % 3 == 0 else "negative."), str(i)) for i in range(30)]
+    pd.DataFrame(notes).to_parquet(notes_dir / "PATHOLOGY_NOTES.parquet", index=False)
+    env = {}
+    for c in nb.cells:
+        if c.cell_type != "code":
+            continue
+        exec(compile(c.source, f"{NOTEBOOK}:{c.id}", "exec"), env)
+        if c.id == "config":
+            env["N_BOOTSTRAP"] = 10
+            env["display"] = lambda *args: None
+    out = env["OUTPUT_DIR"]
+    assert (out / "figure6_lineage_lm180.pdf").exists()
+    assert (out / "figure6_prediction_lm0.svg").exists()
+    for path in out.glob("*.csv"):
+        table = pd.read_csv(path)
+        assert not {"DFCI_MRN", "person_id", "RPT_TEXT", "part_text", "marker_evidence"} & set(table)
+    assert len(pd.read_parquet(out / "private/patients.parquet")) == 80
+    meta = json.loads((out / "run_meta.json").read_text())
+    assert meta["review_mode"] == "automatic-only" and meta["score_endpoint_population"] == "platinum"
+    assert meta["analysis_sha256"] == f.sha256(f.__file__)
+    assert not (out.parent / "lexicon_note_review").exists()
