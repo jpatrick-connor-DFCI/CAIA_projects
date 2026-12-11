@@ -42,7 +42,7 @@ figure_arm_data_root <- function(fig_root, arm = "ADT") figure_arm_dir(fig_root,
 figure_arm_data_path <- function(path) sub("/(ADT|ARPI)_figures/", "/\\1_figure_data/", path)
 
 # Data root for the standalone manuscript renderers (ihc_validation,
-# nepc_tier_specificity, checklist_augmentation): working sidecars stay separate
+# nepc_tier_specificity): working sidecars stay separate
 # from the publication bundle inside manuscript_data. figure_run.R sets
 # config$manuscript_data_root; otherwise an <arm>_figures root maps to
 # <arm>_figure_data and any other root to a sibling "<root>_data".
@@ -3096,7 +3096,7 @@ manuscript_figure2_caption <- function(variant) {
       "(a) Confusion matrix comparing LLM subtype labels (prostate adenocarcinoma [PRAD], aggressive-variant prostate cancer [AVPC], and neuroendocrine prostate cancer [NEPC]) on the x axis with manual chart-review annotations on the y axis, among chart-reviewed patients in this cohort. ",
       "(b) One-vs-rest accuracy, precision, recall, and specificity for each subtype in the chart-reviewed set. ",
       "(c) Distribution of PRAD, AVPC, and NEPC subtypes within platinum-positive and platinum-negative groups; platinum-positive means any dated platinum treatment in the record. ",
-      "(d) Observed platinum-positive fraction for aggressive subtypes, defined as AVPC or NEPC, versus PRAD; error bars denote 95% Wilson confidence intervals. The displayed odds ratio and one-sided Fisher exact-test P value compare the aggressive and PRAD groups."),
+      "(d) Observed platinum-positive fraction for aggressive subtypes, defined as AVPC or NEPC, versus PRAD; error bars denote 95% Wilson confidence intervals. The displayed odds ratio and two-sided Fisher exact-test P value compare the aggressive and PRAD groups."),
     "Patients without a resolved subtype label were excluded from panels c and d; panel counts are given in each panel note. OR, odds ratio."),
     collapse="\n\n")
 }
@@ -4685,7 +4685,6 @@ FIGURE_GROUPS <- list(
   federated_multivariable = list(jobs = "federated", prefix = "04_multivariate/federated/"),
   transfer_survival = list(jobs = "federated", prefix = "05_transfer_survival/"),
   transfer_checklists = list(jobs = "federated", prefix = "06_transfer_checklists/"),
-  checklist_augmentation = list(jobs = "checklist_augmentation", prefix = "main/alternative_06/"),
   ihc_validation = list(jobs = "ihc_validation", prefix = "main/ihc_validation/"),
   nepc_tier_specificity = list(jobs = "nepc_tier_specificity", prefix = "supplement/nepc_tier_specificity/"))
 
@@ -4693,7 +4692,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     prepare_workers = 1L, render_workers = 2L, dpi = 200, pdf = FALSE,
     prepare_overwrite = FALSE, render_overwrite = FALSE,
     metastatic_config = NULL, forest_config = NULL, federated_config = NULL,
-    groups = setdiff(names(FIGURE_GROUPS), "checklist_augmentation"), manuscript_only = TRUE) {
+    groups = names(FIGURE_GROUPS), manuscript_only = TRUE) {
   stage <- match.arg(stage, c("all", "prepare", "render"))
   unknown <- setdiff(groups, names(FIGURE_GROUPS))
   if (length(unknown)) stop("Unknown figure group(s): ", paste(unknown, collapse = ", "))
@@ -4715,18 +4714,8 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     groups <- setdiff(groups,"ihc_validation")
     if(!length(groups)) return(invisible(list(ihc=ihc,tiers=tiers)))
   }
-  # Notebook 07 is independently prepared and has its own aggregate-only receipt.
-  # Its dedicated R snapshot needs neither notebook 06 nor unrelated federated inputs.
-  augmentation <- NULL
-  if("checklist_augmentation" %in% groups) {
-    source(file.path(dirname(pipeline_path),"checklist_augmentation.R"),local=TRUE)
-    augmentation <- run_checklist_augmentation_workflow(config,stage,dirname(pipeline_path),
-      prepare_overwrite=prepare_overwrite,render_overwrite=render_overwrite,dpi=dpi)
-    groups <- setdiff(groups,"checklist_augmentation")
-    if(!length(groups)) return(invisible(list(augmentation=augmentation,ihc=ihc,tiers=tiers)))
-  }
   # Archiving/flattening sweeps the whole export tree, so only a full run does it.
-  all_groups <- setequal(groups, setdiff(names(FIGURE_GROUPS),c("checklist_augmentation","ihc_validation","nepc_tier_specificity")))
+  all_groups <- setequal(groups, setdiff(names(FIGURE_GROUPS),c("ihc_validation","nepc_tier_specificity")))
   started <- proc.time()[["elapsed"]]
   for (name in c("data_root", "cache_root", "fig_root"))
     config[[name]] <- figure_absolute_path(config[[name]])
@@ -4888,5 +4877,5 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     if (all_groups && !isTRUE(manuscript_only)) figure_archive_old_exports(config,prepared)
     if (!isTRUE(manuscript_only)) figure_write_catalog(config,prepared)
   }
-  invisible(list(prepared = prepared, rendered = render_results, augmentation=augmentation,ihc=ihc,tiers=tiers))
+  invisible(list(prepared = prepared, rendered = render_results, ihc=ihc,tiers=tiers))
 }

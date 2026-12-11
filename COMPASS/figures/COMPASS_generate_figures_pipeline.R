@@ -2285,7 +2285,7 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
       n_aggressive   <- sum(ct["aggressive", ])
       n_conventional <- sum(ct["conventional", ])
       ft <- if (n_aggressive > 0 && n_conventional > 0) {
-        fisher.test(ct, alternative = "greater")
+        fisher.test(ct, alternative = "two.sided")
       } else list(estimate = NA_real_, p.value = NA_real_)
       k_agg  <- ct["aggressive",   "platinum+"]
       k_conv <- ct["conventional", "platinum+"]
@@ -2427,7 +2427,7 @@ generate_figures <- function(cohort, nepc_proj_path, fig_root,
         enrichment_contingency=as.data.frame(as.table(enrichment$ct))))
       cat(sprintf("figure2v3 [%s] enrichment: OR = %.2f, Fisher p = %.3g\n",
                   variant, enrichment$OR, enrichment$p_value))
-      caption_c <- sprintf("%s; excludes unclassified labels (%s rows). Error bars are 95%% Wilson intervals. OR=%.1f, one-sided Fisher p=%.1e.",
+      caption_c <- sprintf("%s; excludes unclassified labels (%s rows). Error bars are 95%% Wilson intervals. OR=%.1f, two-sided Fisher p=%.1e.",
                            cohort_note, format(enrichment$n_excluded, big.mark = ","),
                            enrichment$OR, enrichment$p_value)
       pC <- render_enrichment_panel(enrichment) + labs(caption = str_wrap(caption_c, 58)) +

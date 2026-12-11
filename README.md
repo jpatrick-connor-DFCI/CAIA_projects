@@ -109,13 +109,15 @@ COMPASS/
 │   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v3 bundles scored on local DFCI endpoints
 │   │   ├── 05_LR_for_IHC.ipynb           # risk score -> future OncoPanel IHC / NE marker+ / NE+/AR- / AR marker- (LR + survival, Fig 6 export)
 │   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
-│   ├── testing/                          # reviewer/exploratory analyses
-│   │   ├── 06_reviewer_suggestions.ipynb
-│   │   ├── 07_checklist_test.ipynb
-│   │   ├── 08_metastatic_transfer_test.ipynb
-│   │   ├── 09_cohort_sensitivity_testosterone_filter.ipynb
-│   │   ├── 10_subgroup_mcrpc_transfer.ipynb
-│   │   └── 11_prostate_ihc_extraction.ipynb # summarise the pre-existing step-2 OncoPanel IHC CSVs (no raw reads)
+│   ├── testing/                          # v3 TODO co-author requests; one notebook per item (helpers: federated_models/reviewer_v3.py)
+│   │   ├── 01_calibration_transfer.ipynb  # 1-/5-yr calibration: transferred platinum EN + DFCI-recalibrated EN/XGBoost
+│   │   ├── 02_decision_curve.ipynb        # net benefit + top-quintile enrichment / number needed to test
+│   │   ├── 03_fisher_two_sided.ipynb      # Fig 2d platinum enrichment, two-sided Fisher
+│   │   ├── 04_metastatic_transfer.ipynb   # transfer AUC(t) in S3 metastatic cohorts and metastatic-at-landmark
+│   │   ├── 05_lead_time.ipynb             # lead-time AUC, pre-diagnosis score percentile, SHAP drivers
+│   │   ├── 06_psa_direction.ipynb         # PSA by subtype and time point, trajectories, PSA SHAP dependence
+│   │   ├── 07_avpc_criteria.ipynb         # AVPC C1-C7 combinations and transfer AUC by criterion
+│   │   └── 08_score_quintiles.ipynb       # Fig 5 f-h with all five score quintiles, Gleason, TSG count
 │   ├── text_interpretability/            # what the clinical text says about the risk score
 │   │   ├── 12_figure_6_testing.ipynb     # compiled Figure 6: IHC/NE-positive IHC ORs, quintile percentages, ROC/AUC and time-to-event Cox/C-index panels
 │   │   ├── 13_pathology_topics_vs_risk.ipynb # TF-IDF on notes AFTER each landmark (ADT + lm < date <= ADT + 10 y): top vs bottom decile

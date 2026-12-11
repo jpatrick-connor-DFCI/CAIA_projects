@@ -4,7 +4,7 @@
 #   run_figure_render.R       stage "render":  draws PDFs and writes figure data tables
 # Both expect `script_dir` (this folder) and `FIGURE_STAGE` to be set before sourcing.
 # Run 06_prep_figure_data.ipynb first for standard groups and notebook 05 for
-# ihc_validation; checklist_augmentation independently consumes 07_checklist_test.ipynb.
+# ihc_validation.
 # Flip the toggles below to run a subset of
 # figure groups. Only manuscript figures are rendered.
 #
@@ -38,7 +38,6 @@ FIGURES <- c(
   federated_multivariable = TRUE,  # 04_multivariate/federated: federated Fig 4, performance, checklist cards
   transfer_survival       = TRUE,  # 05_transfer_survival: federated Fig 5 (no-DFCI transfer)
   transfer_checklists     = FALSE, # 06_transfer_checklists: checklist transfer grid, dropped 2026-12-03 (not cited)
-  checklist_augmentation  = FALSE, # notebook 07: main/alternative_06 (enable after its reproduction audit)
   ihc_validation          = TRUE,  # notebook 05: raw-score AUC, Cox HR, time-dependent AUC
   nepc_tier_specificity    = TRUE)  # notebook 04: NEPC tiers excluding higher tiers (supplement)
 
@@ -135,7 +134,7 @@ for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
     next
   }
   # Groups drawn only from federated exports skip the DFCI patient-level checks.
-  federated_only <- all(vapply(FIGURE_GROUPS[setdiff(groups,c("checklist_augmentation","ihc_validation","nepc_tier_specificity"))],
+  federated_only <- all(vapply(FIGURE_GROUPS[setdiff(groups,c("ihc_validation","nepc_tier_specificity"))],
     function(g) identical(g$jobs, "federated"), logical(1)))
 
   figure_config <- list(
@@ -149,8 +148,6 @@ for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
     federated_path = FEDERATED_SUPPLEMENT$results,
     federated_transfer_no_dfci_path = FEDERATED_SUPPLEMENT$transfer_no_dfci,
     federated_figure_data_path = FEDERATED_SUPPLEMENT$figure_data,
-    checklist_augmentation_path = Sys.getenv("COMPASS_CHECKLIST_AUGMENTATION_ROOT",
-      file.path(NEPC_PROJ_PATH,"checklist_augmentation")),
     ihc_validation_path = Sys.getenv("COMPASS_IHC_LR_ROOT",file.path(
       Sys.getenv("COMPASS_IHC_EXTRACTION_ROOT",file.path(NEPC_PROJ_PATH,"ihc_extraction")),"lr")),
     ihc_validation_cohort = Sys.getenv("COMPASS_IHC_FIGURE_COHORT","all"),

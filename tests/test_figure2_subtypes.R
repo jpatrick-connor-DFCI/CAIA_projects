@@ -67,7 +67,7 @@ labels <- tibble(
 stopifnot(identical(pipeline$CLASS_ORDER, c("conventional", "avpc", "nepc")))
 enrichment <- pipeline$compute_enrichment(labels)
 expected <- matrix(c(4L, 2L, 1L, 5L), nrow = 2, byrow = TRUE)
-ft <- fisher.test(expected, alternative = "greater")
+ft <- fisher.test(expected, alternative = "two.sided")
 stopifnot(identical(unname(enrichment$ct), expected),
           enrichment$n_excluded == 3L,
           enrichment$n_aggressive == 6L, enrichment$n_conventional == 6L,

@@ -58,7 +58,7 @@ Each render also publishes aggregate plot data and supporting statistics into
    standalone `ESMO_AI_Figures.R` script reads `COMPASS_MEAN_AUC_DISPLAY` directly.
 
 The R code never calls Python. Missing or changed prepared inputs stop with a
-message to rerun notebook 06 (notebook 07 for `checklist_augmentation`).
+message to rerun notebook 06.
 
 ### Manuscript data export
 
@@ -208,7 +208,6 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `federated_multivariable` | `04_multivariate/federated/` | Federated Fig 4: elastic-net and XGBoost performance/importance, checklist cards |
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
 | `transfer_checklists` | `06_transfer_checklists/` | Unnumbered transfer checklist alternatives, plus one panel per landmark x horizon |
-| `checklist_augmentation` (opt-in) | `main/alternative_06/lm{0,180}_h1825/` | Notebook 07: five-year analyses at days 0/180, local Gleason/TSG augmentation, four-group risk |
 | `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation/`) | Main Fig 6, notebook 05: raw risk-score binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
 | `nepc_tier_specificity` (enabled by default) | `supplement/S6_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 6, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180 |
 
@@ -362,101 +361,20 @@ figure_data/                         aggregate KM curves and trajectories, poole
 The older `rhino_results/` layout and the legacy `nvflare_within_site_*` folder names
 still resolve.
 
-## Alternative Figure 6: notebook 07
-
-Run `COMPASS/notebooks/testing/07_checklist_test.ipynb` after notebook 04. The analysis
-implements [the November 7 plan](../federated_models/Figure_6_augmentation_analysis_plan.md)
-in `federated_models/checklist_augmentation{,_inputs}.py`. It checks frozen item
-definitions, patient scores/flags, counts and AUCs against notebook 04 before
-fitting. Discrepancies stop the run with an audit table.
-
-The primary analysis is fixed at ADT +0 days / 1,825 days. The notebook also runs
-the day-180 analysis with a five-year (1,825-day) horizon after that landmark and
-its own frozen generalized checklist. Each landmark reproduces its corresponding
-notebook-04 five-year transfer grid cell. (The +90-day landmark has been removed.)
-Nested patient-level
-cross-validation fits age + Gleason, age + lab count, and their augmentation;
-the genomic extension uses sequencing report + the landmark, after ADT. Five-year
-net risks, paired IPCW AUC differences, workload-matched screening metrics,
-four-group risks, calibration and prespecified sensitivities are saved. NEPC
-has frozen references and platinum-trained transfer only, with no NEPC-tuned
-model. The default 1,000 patient bootstrap resamples repeat fitting and tuning;
-`COMPASS_AUGMENTATION_BOOTSTRAP_MODE=conditional` with
-`COMPASS_AUGMENTATION_BOOTSTRAP=200` provides a labeled diagnostic run.
+## Standalone manuscript groups: export roots
 
 Set `COMPASS_MANUSCRIPT_FIG_ROOT` to the figures repository containing `main/`
 and `supplement/` to publish there directly. It defaults to
 `<COMPASS_FIG_ROOT>/ADT_figures`. The figure folder holds PDFs only. The data
-(tables, captions, methods and provenance) for `ihc_validation`, `nepc_tier_specificity`
-and `checklist_augmentation` goes to `COMPASS_MANUSCRIPT_DATA_ROOT`, using the same
+(tables, captions, methods and provenance) for `ihc_validation` and `nepc_tier_specificity`
+goes to `COMPASS_MANUSCRIPT_DATA_ROOT`, using the same
 `main/` and `supplement/` subpaths. That root defaults to:
 
 - `<COMPASS_FIG_ROOT>/ADT_figure_data`, or
 - a sibling `<COMPASS_MANUSCRIPT_FIG_ROOT>_data` when the figure root is overridden.
 
 A `data/` folder left inside the figure exports by an earlier run is moved into
-that group's cache under `previous_exports/`. Both R entry scripts support this group:
-
-```sh
-export COMPASS_FIGURE_GROUPS=checklist_augmentation
-export COMPASS_MANUSCRIPT_FIG_ROOT=/path/to/figures-repo
-Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
-Rscript COMPASS/notebooks/figures/run_figure_render.R
-```
-
-Both landmarks have their own output subfolder under `main/alternative_06/`:
-`lm0_h1825/` and `lm180_h1825/`. Each contains
-`06_checklist_augmentation.pdf` and separate b–d panels, with aggregate CSVs
-and methods in the matching `main/alternative_06/lm*_h1825/` folder under the figure data root.
-`COMPASS_AUGMENTATION_LANDMARKS` defaults to `0,180` in both notebook and R;
-set it to `0` for the primary alone or `180` for the additional landmark. Each
-landmark has its own cohorts, fits, bootstrap diagnostics, and cache/receipt.
-The existing Figure 6 is retained. This group consumes notebook 07's checksummed
-aggregate receipt independently of notebook 06. Preparation caches its scenes;
-rendering uses that snapshot without reading patient data or invoking Python.
-The group is disabled by default so existing figure runs do not require a new
-analysis. The notebook's last code cell runs both R stages with matching paths.
-
-Protected day-0 outputs default to `<COMPASS_DATA_ROOT>/checklist_augmentation`,
-overridden by `COMPASS_CHECKLIST_AUGMENTATION_ROOT`. Definitions, frozen
-imputation values, source/code fingerprints and configuration versions are
-recorded there. Patient inputs, item-level missingness, folds and OOF predictions
-remain in `patient_level/`; only `aggregate/` files can enter figure exports.
-Day 180 uses `lm180_h1825/` under this protected root.
-Input preflight runs before archiving or creating outputs. Reruns archive the
-selected landmark's previous tables, and an incomplete run
-cannot be prepared by R. Failed folds/resamples remain visible, and CIs require
-at least 90% valid resamples and ten valid estimates.
-
-Optional inputs are deliberately explicit:
-
-- `COMPASS_AUGMENTATION_GENE_COVERAGE`: CSV/Parquet keyed by
-  `person_id` (or `DFCI_MRN`) and `REPORT_DT`, with 0/1/unknown
-  `TP53_assessable`, `RB1_assessable`, `PTEN_assessable`. The coverage must
-  support negative calls. Missing/unassessable genes exclude genomic rows.
-  Optional `TP53_pathogenic`, `RB1_pathogenic`, `PTEN_pathogenic` and a nonempty
-  `annotation_rule` define a separate pathogenic sensitivity before fitting.
-- `COMPASS_AUGMENTATION_GLEASON`: existing Gleason timeline; revised cohorts
-  require `source_note_date` as well as `gleason_date` and `gleason_total`.
-  Missing note dates do not fall back to specimen dates. Optional
-  `gleason_primary`/`gleason_secondary` enable Grade Group when consistent.
-- `COMPASS_AUGMENTATION_DEATH`: verified patient death table with `DEATH_DATE`,
-  enabling landmark survival exclusions and the competing-death sensitivity.
-
-Absent optional sources produce unavailable analyses and an explicit genomic
-panel placeholder. The notebook also supports `COMPASS_AUGMENTATION_LOCAL`,
-`_BUNDLE`, `_SOMATIC`, `_SOMATIC_MANIFEST`, and `_LAB_MAPPING` path overrides.
-Practical adoption criteria and decision curves require study-team choices;
-the implementation does not choose an extension based on the best observed AUC.
-
-Simple-score table keys are `gleason_score`, `gleason_ge_m`,
-`gleason_ge_m_plus1`, `gleason_tsg_score`, and `gleason_tsg_two_genes`. For a
-landmark's frozen M-of-N checklist, these add Gleason (N+1 items, fixed thresholds
-M and M+1), then TSG status (N+2 items, training-only workload thresholds).
-Each landmark retains its own M, N, item definitions and imputation values.
-The sequencing-clock day-0 analysis accepts its anchoring report at prediction
-time, requires that prediction time to be after ADT, and uses only earlier labs
-and documented Gleason. The ADT-day-0 genomic sensitivity requires a pre-ADT report.
+that group's cache under `previous_exports/`.
 
 ## Files
 
@@ -467,7 +385,6 @@ and documented Gleason. The ADT-day-0 genomic sensitivity requires a pre-ADT rep
 | `COMPASS_generate_figures_pipeline.R` | Per-cohort DFCI figures (Figs 1-2) |
 | `figure_supplements.R` | Cohort forest, cohort overview, metastatic-label prep and diagnostics |
 | `checklist_supplement.R` | Predictive-checklist cards |
-| `checklist_augmentation.R` | Notebook 07 aggregate-only cache and alternative Figure 6 panels |
 | `figure_typography.R` | Shared fonts and sizes (also read by the Python plots) |
 | `prepare_figure_data.py` | Python preparation called from notebook 06 |
 | `retained_exports.txt` | Legacy curated export list |

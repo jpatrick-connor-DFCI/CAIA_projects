@@ -45,9 +45,8 @@ The specimen table carries every flag needed to apply any of these.
 and `PROFILE_DATA/parquet/` (`CDM_SPEC_CON_ids`, `IDM_CARG_DIAGNOSIS`). Override with `COMPASS_IHC_EXTRACTION_ROOT`,
 `PROFILE_PATHOLOGY_EXTRACTS` and `PROFILE_PARQUET_DIR`.
 
-**Pipeline use.** The COMPASS notebooks do not run this code or read any raw data. Testing notebook
-`COMPASS/notebooks/testing/11_prostate_ihc_extraction.ipynb` and `ihc_lr.py` (notebook
-`manuscript/05_LR_for_IHC.ipynb`) read only the two pre-existing step-2 CSVs in
+**Pipeline use.** The COMPASS notebooks do not run this code or read any raw data. `ihc_lr.py` (notebook
+`manuscript/05_LR_for_IHC.ipynb`) reads only the two pre-existing step-2 CSVs in
 `ihc_extraction/results/`. The LR outcomes come from matched specimens only, dated by the earliest lesional
 `specimen_date`:
 - `ihc_any`: >=1 lesional row in the long CSV, so Ki-67-only workups count;
