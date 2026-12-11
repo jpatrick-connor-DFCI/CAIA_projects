@@ -126,3 +126,54 @@ def test_pre_diagnosis_trajectory_bins_cases():
     assert cases.loc[0, 'n'] == 1 and cases.loc[6, 'n'] == 1 and cases.loc[12, 'n'] == 1
     controls = out[out.group.eq('event-free controls')]
     assert controls.n.sum() == 2
+
+
+def test_psa_response_nadir_and_groups():
+    t0 = pd.Timestamp('2020-01-01')
+    labs = pd.DataFrame({'person_id': ['1', '1', '1', '1', '2', '2', '3'],
+                         'LAB_DATE': t0 + pd.to_timedelta([-10, 60, 200, 400, 0, 90, -5], unit='D'),
+                         'LAB_VALUE': [20., 0.1, 0.5, 0.01, 10., 6., 3.]})
+    anchor = pd.Series(t0, index=['1', '2', '3'])
+    r = v3.psa_response(labs, anchor)
+    assert set(r.index) == {'1', '2'}                      # 3 has no post-ADT value; day-400 value ignored
+    assert r.loc['1', 'nadir'] == 0.1 and r.loc['1', 'days_to_nadir'] == 60
+    assert r.loc['1', 'decline'] == pytest.approx(0.995) and str(r.loc['1', 'nadir_group']) == '≤0.2'
+    assert str(r.loc['2', 'nadir_group']) == '>4' and r.loc['2', 'decline'] == pytest.approx(0.4)
+
+
+def test_lab_kinetics_doubling_time():
+    ref = pd.Series(pd.Timestamp('2021-01-01'), index=['1', '2', '3'])
+    days = np.array([-360, -240, -120, 0])
+    months = days / v3.DAYS_PER_MONTH
+    rows = [('1', d, 2 ** (m / 3)) for d, m in zip(days, months)]          # doubles every 3 months
+    rows += [('2', d, 5.0) for d in days]                                   # flat
+    rows += [('3', d, 1.0) for d in (-10, 0)]                               # too few values
+    labs = pd.DataFrame(rows, columns=['person_id', 'days', 'LAB_VALUE'])
+    labs['LAB_DATE'] = pd.Timestamp('2021-01-01') + pd.to_timedelta(labs.days, 'D')
+    k = v3.lab_kinetics(labs.drop(columns='days'), ref)
+    assert set(k.index) == {'1', '2'}
+    assert k.loc['1', 'doubling_months'] == pytest.approx(3, rel=1e-6) and k.loc['1', 'direction'] == 'rising'
+    assert np.isnan(k.loc['2', 'doubling_months']) and k.loc['2', 'direction'] == 'flat'
+
+
+def test_psa_history_groups():
+    ev = pd.Series(pd.Timestamp('2022-01-01'), index=['a', 'b', 'c', 'd'])
+    dx = pd.Series(pd.Timestamp('2015-01-01'), index=['a', 'b', 'c', 'd'])
+    def row(p, date, v): return dict(person_id=p, LAB_DATE=pd.Timestamp(date), LAB_VALUE=v)
+    labs = pd.DataFrame([row('a', '2016-01-01', 2.), row('a', '2021-12-01', 1.),       # low throughout
+                         row('b', '2016-01-01', 50.), row('b', '2021-12-01', 1.),      # fell from high
+                         row('c', '2016-01-01', 50.), row('c', '2021-12-01', 40.),     # high at event
+                         row('d', '2016-01-01', 50.)])                                 # no pre-event value
+    g = v3.psa_history_group(labs, dx, ev).group.to_dict()
+    assert g == {'a': 'low throughout', 'b': 'fell from high', 'c': 'high at event', 'd': 'no PSA'}
+
+
+def test_shap_family_sums():
+    assert v3.feature_family('Prostate_specific_Ag__Mass_volume__in_Serum_or_Plasma__delta') == 'PSA'
+    assert v3.feature_family('Alkaline_phosphatase__Enzymatic_activity_volume__in_Serum_or_Plasma__max') == 'Alkaline phosphatase'
+    assert v3.feature_family('age') == 'Age' and v3.feature_family('Body_weight__delta') == 'Other'
+    shap = pd.DataFrame({'person_id': ['1', '2'], 'Prostate_specific_Ag__last': [.5, -.2], 'Prostate_specific_Ag__delta': [.1, .1],
+                         'Alkaline_phosphatase__max': [0., .4], 'age': [.05, 0.], 'bias': [-3., -3.]})
+    f = v3.shap_family_sums(shap)
+    assert f.loc['1', 'PSA'] == pytest.approx(.6) and f.loc['2', 'Alkaline phosphatase'] == pytest.approx(.4)
+    assert f.loc['2', 'Total'] == pytest.approx(.3)

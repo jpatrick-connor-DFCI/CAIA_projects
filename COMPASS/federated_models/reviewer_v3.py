@@ -341,6 +341,29 @@ def shap_summary(shap, groups, top=15):
     return long.join(signed).reset_index(names='feature'), list(order)
 
 
+FEATURE_FAMILIES = (('PSA', ('prostate_specific', 'psa')), ('Alkaline phosphatase', ('alkaline_phosphatase',)),
+                    ('LDH', ('lactate_dehydrogenase', 'ldh')))
+
+
+def feature_family(name):
+    """PSA / Alkaline phosphatase / LDH / Age / Other for a model feature name (prefix match, case-insensitive)."""
+    n = str(name).lower()
+    if n == 'age': return 'Age'
+    for family, prefixes in FEATURE_FAMILIES:
+        if n.startswith(prefixes): return family
+    return 'Other'
+
+
+def shap_family_sums(shap):
+    """Per patient: SHAP summed within each feature family (margin scale), plus the total without bias."""
+    features = [c for c in shap if c not in ('person_id', 'bias')]
+    fam = pd.Series({f: feature_family(f) for f in features})
+    out = shap[features].T.groupby(fam).sum().T
+    out['Total'] = shap[features].sum(axis=1)
+    out.index = shap.person_id.to_numpy()
+    return out
+
+
 # ----------------------------------------------------------------------------- labs
 def lab_values(local, lab='PSA'):
     """One row per measurement: person_id, LAB_DATE, LAB_VALUE (non-negative, numeric)."""
@@ -378,6 +401,89 @@ def lab_trajectory(labs, ref, groups, lo_days, hi_days, bin_days=90, min_patient
     return out[out.n_patients >= min_patients]
 
 
+NADIR_CUTS = (0.2, 4.0)   # ng/mL; SWOG 9346 nadir groups (≤0.2, >0.2–4, >4)
+
+
+def psa_response(labs, anchor, baseline_days=180, window=(1, 365)):
+    """Per patient: PSA response to ADT within `window` days of the anchor.
+
+    baseline = last value in [anchor − baseline_days, anchor]; nadir = lowest value in the window
+    (needs ≥1 post-ADT value); decline = 1 − nadir/baseline (NaN without a positive baseline).
+    """
+    d = labs.merge(anchor.rename('ref_date'), left_on='person_id', right_index=True, how='inner')
+    d['days'] = (d.LAB_DATE - d.ref_date).dt.days
+    base = d[d.days.between(-baseline_days, 0)].sort_values('days').groupby('person_id').LAB_VALUE.last()
+    post = d[d.days.between(*window)]
+    if post.empty:
+        return pd.DataFrame(columns=['baseline', 'nadir', 'days_to_nadir', 'n_post', 'decline', 'nadir_group'])
+    idx = post.sort_values(['LAB_VALUE', 'days']).groupby('person_id').head(1).set_index('person_id')
+    out = pd.DataFrame({'nadir': idx.LAB_VALUE, 'days_to_nadir': idx.days,
+                        'n_post': post.groupby('person_id').size()}).join(base.rename('baseline'))
+    out['decline'] = np.where(out.baseline > 0, 1 - out.nadir / out.baseline, np.nan)
+    lo, hi = NADIR_CUTS
+    out['nadir_group'] = pd.cut(out.nadir, [-np.inf, lo, hi, np.inf], labels=[f'≤{lo}', f'>{lo}–{hi:g}', f'>{hi:g}'])
+    return out
+
+
+def lab_kinetics(labs, ref, lookback_days=365, min_values=3, min_span_days=60, floor=0.01):
+    """Per patient: within-patient kinetics in [ref − lookback_days, ref].
+
+    Least-squares slope of log2(value) on months gives the doubling time (months; only when the
+    slope is positive) and a linear slope gives velocity (units/year). `direction` is 'rising'
+    when the log2 slope's 95% CI excludes 0 upward, 'falling' when downward, else 'flat'.
+    """
+    d = labs.merge(ref.rename('ref_date'), left_on='person_id', right_index=True, how='inner')
+    d['days'] = (d.LAB_DATE - d.ref_date).dt.days
+    d = d[d.days.between(-lookback_days, 0)]
+    rows = []
+    for pid, g in d.groupby('person_id'):
+        g = g.groupby('days', as_index=False).LAB_VALUE.mean()
+        if len(g) < min_values or g.days.max() - g.days.min() < min_span_days: continue
+        months = g.days.to_numpy(float) / DAYS_PER_MONTH; v = g.LAB_VALUE.to_numpy(float)
+        res = stats.linregress(months, np.log2(np.clip(v, floor, None)))
+        vel = stats.linregress(months / 12, v).slope
+        half = 1.96 * res.stderr if np.isfinite(res.stderr) else np.inf
+        direction = 'rising' if res.slope - half > 0 else 'falling' if res.slope + half < 0 else 'flat'
+        rows.append(dict(person_id=pid, n_values=len(g), span_days=int(g.days.max() - g.days.min()),
+                         last_value=float(v[-1]), log2_slope_per_month=res.slope,
+                         doubling_months=1 / res.slope if res.slope > 0 else np.nan,
+                         velocity_per_year=vel, direction=direction))
+    return pd.DataFrame(rows).set_index('person_id') if rows else pd.DataFrame()
+
+
+def psa_history_group(labs, dx_date, event_date, high=4.0, fall_fraction=0.1, gap_days=180):
+    """NEPC PSA-history group: peak PSA from initial diagnosis to `gap_days` before the event,
+    against the last PSA in the `gap_days` before it.
+
+    'low throughout' (peak < high), 'fell from high' (peak ≥ high and pre-event ≤ fall_fraction × peak),
+    'high at event' (otherwise), 'no PSA' (no peak or no pre-event value).
+    """
+    ids_ = event_date.dropna().index
+    d = labs[labs.person_id.isin(ids_)].copy()
+    d = d.join(pd.DataFrame({'dx': dx_date.reindex(ids_), 'ev': event_date.reindex(ids_)}), on='person_id')
+    to_ev = (d.LAB_DATE - d.ev).dt.days
+    early = d[(d.dx.isna() | (d.LAB_DATE >= d.dx - np.timedelta64(90, 'D'))) & (to_ev < -gap_days)]
+    peak = early.groupby('person_id').LAB_VALUE.max()
+    near = d[to_ev.between(-gap_days, 0)].sort_values('LAB_DATE').groupby('person_id').LAB_VALUE.last()
+    out = pd.DataFrame(index=ids_).join(peak.rename('peak')).join(near.rename('pre_event'))
+    out['group'] = np.select(
+        [out.peak.isna() | out.pre_event.isna(), out.peak < high, out.pre_event <= fall_fraction * out.peak],
+        ['no PSA', 'low throughout', 'fell from high'], 'high at event')
+    return out
+
+
+def cox_table(d, covariates):
+    """Cox HRs (95% CI, p) for `covariates`; one row per term, plus n and events."""
+    z = d[['duration_days', 'event', *covariates]].dropna()
+    try:
+        s = CoxPHFitter().fit(z, 'duration_days', 'event').summary
+    except Exception as exc:
+        return pd.DataFrame([dict(term='not estimable', note=f'{type(exc).__name__}: {exc}', n=len(z), events=int(z.event.sum()))])
+    return pd.DataFrame([dict(term=c, hr=s.loc[c, 'exp(coef)'], lower=s.loc[c, 'exp(coef) lower 95%'],
+                              upper=s.loc[c, 'exp(coef) upper 95%'], p=s.loc[c, 'p'], n=len(z), events=int(z.event.sum()))
+                         for c in covariates])
+
+
 # ----------------------------------------------------------------------------- Fisher
 def enrichment_test(aggressive_pos, aggressive_neg, conventional_pos, conventional_neg):
     """2x2 aggressive vs conventional by platinum: conditional MLE OR (as R fisher.test) and both P values."""
@@ -405,7 +511,7 @@ def score_quantile(x, k=5):
 def event_probability(d, group_col, horizon):
     """1 − KM at `horizon` with the KM 95% CI, per group (NaN when follow-up stops short)."""
     rows = []
-    for g, z in d.dropna(subset=[group_col]).groupby(group_col):
+    for g, z in d.dropna(subset=[group_col]).groupby(group_col, observed=True):
         est = lo = hi = np.nan
         if len(z) and z.duration_days.max() >= horizon:
             km = KaplanMeierFitter().fit(z.duration_days, z.event)
