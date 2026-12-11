@@ -14,6 +14,7 @@ from scipy import stats
 from sklearn.metrics import roc_auc_score
 
 from COMPASS.text_interpretability import figure6 as f
+from COMPASS.text_interpretability import figure6_survival as fs
 
 ROOT = Path(__file__).resolve().parents[1]
 NOTEBOOK = ROOT / "COMPASS/notebooks/text_interpretability/12_figure_6_testing.ipynb"
@@ -204,6 +205,15 @@ def test_associations_and_prediction_share_population_flags_and_cutoffs():
     assert conditioned.high_N == (p.ne_tested & p.risk_group.eq("top")).sum()
     assert conditioned.odds_ratio == pytest.approx(f.fit_continuous(p[p.ne_tested].ne_ihc_positive, p[p.ne_tested].risk_z)["odds_ratio"])
     assert not curves.empty
+    compiled = f.compiled_figure_data(a, pred, landmarks=(0,))
+    assert len(compiled) == 2 and compiled.population.eq("all_scored").all()
+    assert set(compiled.outcome) == set(f.PREDICTION_OUTCOMES)
+    bad = pred.copy()
+    bad.loc[bad.population.eq("all_scored"), "events"] += 1
+    with pytest.raises(ValueError, match="populations/events disagree"):
+        f.compiled_figure_data(a, bad, landmarks=(0,))
+    with pytest.raises(ValueError, match="Missing or duplicate"):
+        f.compiled_figure_data(a, pred.iloc[1:], landmarks=(0,))
 
 
 def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_path, monkeypatch):
@@ -218,7 +228,8 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
     scores_dir = tmp_path / "rhino_data_v3/federated_transfer_adt_no_DFCI/all_models"
     scores_dir.mkdir(parents=True)
     raw_scores(40).to_csv(scores_dir / "transfer_scores.csv", index=False)
-    pd.DataFrame({"DFCI_MRN": range(100001, 100041), "TREATMENT_ANCHOR_DATE": "2020-01-01"}).to_csv(tmp_path / "longitudinal_prediction_data_adt.csv", index=False)
+    pd.DataFrame({"DFCI_MRN": range(100001, 100041), "TREATMENT_ANCHOR_DATE": "2020-01-01",
+                  "LAST_CONTACT_DATE": "2023-01-01", "DEATH": 0}).to_csv(tmp_path / "longitudinal_prediction_data_adt.csv", index=False)
     notes_dir = tmp_path / "CLINICAL_NOTES"
     notes_dir.mkdir()
     notes = [note(100001 + i, 200, "Prostatic carcinoma. Synaptophysin is " + ("positive." if i % 3 == 0 else "negative."), str(i)) for i in range(30)]
@@ -230,10 +241,19 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
         exec(compile(c.source, f"{NOTEBOOK}:{c.id}", "exec"), env)
         if c.id == "config":
             env["N_BOOTSTRAP"] = 10
+            env["TTE_N_BOOTSTRAP"] = 10
             env["display"] = lambda *args: None
     out = env["OUTPUT_DIR"]
-    assert (out / "figure6_lineage_lm180.pdf").exists()
-    assert (out / "figure6_prediction_lm0.svg").exists()
+    assert (out / "figure6_compiled.pdf").exists()
+    assert (out / "figure6_compiled.svg").exists()
+    assert (out / "figure6_compiled.png").exists()
+    assert len(list(out.glob("*.pdf"))) == 1
+    compiled = pd.read_csv(out / "figure6_compiled_data.csv")
+    assert len(compiled) == 4 and compiled.population.eq("all_scored").all()
+    assert {"tte_hr_per_sd", "tte_c_index", "tte_n", "tte_events"} <= set(compiled)
+    assert (out / "time_to_event_summary.csv").exists()
+    assert (out / "private/time_to_event_audit.parquet").exists()
+    assert "independent of testing" in (out / "figure6_compiled_caption.txt").read_text()
     for path in out.glob("*.csv"):
         table = pd.read_csv(path)
         assert not {"DFCI_MRN", "person_id", "RPT_TEXT", "part_text", "marker_evidence"} & set(table)
@@ -241,4 +261,90 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
     meta = json.loads((out / "run_meta.json").read_text())
     assert meta["review_mode"] == "automatic-only" and meta["score_endpoint_population"] == "platinum"
     assert meta["analysis_sha256"] == f.sha256(f.__file__)
+    assert meta["survival_sha256"] == f.sha256(fs.__file__)
     assert not (out.parent / "lexicon_note_review").exists()
+
+
+def test_survival_clock_censoring_and_retained_prior_positives():
+    scores, _ = f.prepare_scores(raw_scores())
+    ids = scores.DFCI_MRN.unique()
+    anchor = pd.Timestamp("2020-01-01")
+    day = lambda d: anchor + pd.Timedelta(days=d)
+    anchors = pd.Series(anchor, index=ids)
+    ne = "Prostatic carcinoma. Synaptophysin is positive."
+    notes = [note(pid, d, ne, f"r{i}") for i, (pid, d) in enumerate([
+        (100001, 180), (100001, 190), (100002, 190), (100003, 188), (100004, 190),
+        (100005, 200), (100006, 200), (100007, None), (100007, 200),
+        (100009, 100), (100009, 200), (100010, 3651)])]
+    reports, _ = f.classify_reports(pd.DataFrame(notes), anchors)
+    patients = f.build_patient_frame(scores, reports)
+    follow = pd.DataFrame({"DFCI_MRN": ids, "TREATMENT_ANCHOR_DATE": anchor,
+                           "LAST_CONTACT_DATE": day(4000), "DEATH": 0, "t_death": np.nan, "DEATH_DATE": pd.NaT})
+    follow.loc[follow.DFCI_MRN.eq(100002), "LAST_CONTACT_DATE"] = day(185)
+    follow.loc[follow.DFCI_MRN.eq(100003), ["DEATH", "t_death", "DEATH_DATE"]] = [1, 190, day(185)]
+    follow.loc[follow.DFCI_MRN.eq(100004), "LAST_CONTACT_DATE"] = day(190)
+    follow.loc[follow.DFCI_MRN.eq(100005), "LAST_CONTACT_DATE"] = pd.NaT
+    follow.loc[follow.DFCI_MRN.eq(100006), "LAST_CONTACT_DATE"] = day(180)
+    followup = fs.load_followup(follow)
+    audit = fs.build_survival_frame(patients, followup)
+    for outcome in f.PREDICTION_OUTCOMES:
+        p = audit[audit.landmark_days.eq(180) & audit.outcome.eq(outcome)].set_index("DFCI_MRN")
+        assert len(p) == len(ids)
+        assert p.loc[100001, "prior_event"] and p.loc[100001, "eligible"]
+        assert p.loc[100001, "event"] == 1 and p.loc[100001, "duration_days"] == 10
+        assert p.loc[100002, "event"] == 0 and p.loc[100002, "duration_days"] == 5 and p.loc[100002, "event_after_censor"]
+        assert p.loc[100003, "censor_reason"] == "death" and p.loc[100003, "death_date_source"] == "DEATH_DATE"
+        assert p.loc[100003, "event"] == 0 and p.loc[100003, "duration_days"] == 5
+        assert p.loc[100004, "event"] == 1  # event wins censor-day tie
+        assert p.loc[100005, "exclusion_reason"] == "missing_followup"
+        assert p.loc[100006, "exclusion_reason"] == "no_followup_after_landmark"
+        assert p.loc[100007, "exclusion_reason"] == "undated_event"
+        assert p.loc[100008, "eligible"] and p.loc[100008, "event"] == 0
+        assert p.loc[100008, "duration_days"] == 3470  # cap is ADT +3650, not landmark +3650
+        assert p.loc[100009, "prior_event"] and p.loc[100009, "event"] == 1
+        assert p.loc[100010, "event"] == 0
+    a = f.association_table(patients)
+    pred, _ = f.prediction_tables(patients, n_bootstrap=0)
+    summary = fs.survival_summary(audit, n_bootstrap=10)
+    compiled = f.compiled_figure_data(a, pred, survival=summary)
+    assert (compiled.tte_n <= compiled.n).all() and (compiled.tte_events <= compiled.events).all()
+    bad = summary.copy()
+    bad["n_scored"] += 1
+    with pytest.raises(ValueError, match="starting population"):
+        f.compiled_figure_data(a, pred, survival=bad)
+
+
+def test_followup_death_sources_and_invalid_data():
+    raw = pd.DataFrame({"DFCI_MRN": [1, 2, 3], "TREATMENT_ANCHOR_DATE": "2020-01-01",
+                        "LAST_CONTACT_DATE": "2021-01-01", "DEATH": [1, 1, 0], "t_death": [100., np.nan, 50.]})
+    fup = fs.load_followup(raw).set_index("DFCI_MRN")
+    assert fup.loc[1, "death_date_source"] == "t_death"
+    assert fup.loc[2, "death_date_source"] == "last_contact_fallback"
+    assert pd.isna(fup.loc[3, "death_date"])
+    with pytest.raises(ValueError, match="Conflicting"):
+        fs.load_followup(pd.concat([raw, raw.iloc[[0]].assign(LAST_CONTACT_DATE="2022-01-01")]))
+    with pytest.raises(ValueError, match="Unparseable"):
+        fs.load_followup(raw.assign(LAST_CONTACT_DATE="not a date"))
+    with pytest.raises(ValueError, match="DEATH indicator"):
+        fs.load_followup(raw.assign(DEATH=np.nan))
+
+
+def test_survival_recovers_score_association_and_raw_score_discrimination():
+    rng = np.random.default_rng(74)
+    score = rng.normal(size=700)
+    z = (score - score.mean()) / score.std()
+    event_time = rng.exponential(300 / np.exp(.7 * z))
+    censor = rng.uniform(100, 900, len(z))
+    audit = pd.DataFrame({"landmark_days": 0, "outcome": "ihc_tested", "eligible": True,
+                          "duration_days": np.minimum(event_time, censor), "event": (event_time <= censor).astype(int),
+                          "risk_score": score, "risk_z": z, "prior_event": False, "event_after_censor": False,
+                          "censor_reason": "last_contact", "exclusion_reason": ""})
+    result = fs.survival_summary(audit, n_bootstrap=20).iloc[0]
+    assert result.cox_converged and 1.6 < result.hr_per_sd < 2.5
+    assert result.hr_low < np.exp(.7) < result.hr_high and result.p_lrt < .001
+    assert .6 < result.c_index < .8 and result.c_low <= result.c_index <= result.c_high
+    assert result.n_bootstrap_valid == 20
+    sparse = fs.survival_summary(audit.assign(event=0), n_bootstrap=0).iloc[0]
+    assert not sparse.cox_converged and np.isnan(sparse.c_index)
+    constant = fs.survival_summary(audit.assign(risk_score=0., risk_z=0.), n_bootstrap=0).iloc[0]
+    assert not constant.cox_converged and constant.c_index == .5

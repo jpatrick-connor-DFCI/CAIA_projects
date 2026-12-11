@@ -117,7 +117,7 @@ COMPASS/
 │   │   ├── 10_subgroup_mcrpc_transfer.ipynb
 │   │   └── 11_prostate_ihc_extraction.ipynb # summarise the pre-existing step-2 OncoPanel IHC CSVs (no raw reads)
 │   ├── text_interpretability/            # what the clinical text says about the risk score
-│   │   ├── 12_figure_6_testing.ipynb     # Desktop-derived lineage findings for all scored patients: continuous ORs, quintile percentages, IHC/NE-positive IHC AUCs
+│   │   ├── 12_figure_6_testing.ipynb     # compiled Figure 6: IHC/NE-positive IHC ORs, quintile percentages, ROC/AUC and time-to-event Cox/C-index panels
 │   │   ├── 13_pathology_topics_vs_risk.ipynb # TF-IDF on notes AFTER each landmark (ADT + lm < date <= ADT + 10 y): top vs bottom decile
 │   │   ├── 14_clinical_notes_topics_vs_risk.ipynb # same on pooled Clinician/Imaging/Pathology notes
 │   │   ├── 15_pathology_bertopic_vs_risk.ipynb # BERTopic on pathology reports; topic enrichment + continuous risk
@@ -130,6 +130,7 @@ COMPASS/
 │       └── ESMO_AI_Figures.R
 ├── text_interpretability/                # shared Desktop-derived pathology parser and candidate Figure 6 analysis
 │   ├── figure6.py                        # common post-landmark definitions, continuous tests, quintile summaries and frozen-score AUCs
+│   ├── figure6_survival.py               # first post-landmark IHC events, follow-up censoring, Cox HRs and frozen-score Harrell C
 │   └── lineage_regex.py                  # vendored Desktop parser with documented polarity/history/morphology corrections
 ├── prostate_ihc/                         # original rule-based IHC extraction (not run by the notebooks)
 │   ├── extract_prostate_ihc.py           # step 1 -> ihc_extraction/intermediate/*.parquet
