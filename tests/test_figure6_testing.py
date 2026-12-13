@@ -18,7 +18,7 @@ from COMPASS.text_interpretability import figure6 as f
 from COMPASS.text_interpretability import figure6_survival as fs
 
 ROOT = Path(__file__).resolve().parents[1]
-NOTEBOOK = ROOT / "COMPASS/notebooks/text_interpretability/12_figure_6_testing.ipynb"
+NOTEBOOK = ROOT / "COMPASS/notebooks/manuscript/05_IHC_v2.ipynb"
 
 
 def raw_scores(n=20, landmarks=(0, 180)):
@@ -189,7 +189,11 @@ def test_associations_and_prediction_share_population_flags_and_cutoffs():
     for r in scores.itertuples():
         if rng.random() < expit(r.risk_z):
             result = "positive" if rng.random() < expit(r.risk_z - 1) else "negative"
-            notes.append(note(r.DFCI_MRN, 200, f"Prostatic carcinoma. Synaptophysin is {result}.", str(r.DFCI_MRN)))
+            pr = "negative" if rng.random() < expit(r.risk_z - .5) else "positive"
+            ar = "weakly positive" if rng.random() < expit(r.risk_z - 1) else "positive"
+            notes.append(note(r.DFCI_MRN, 200,
+                              f"Prostatic carcinoma. Synaptophysin is {result}. NKX3.1 is {pr}. AR is {ar}.",
+                              str(r.DFCI_MRN)))
     reports, _ = f.classify_reports(pd.DataFrame(notes), anchors)
     p = f.build_patient_frame(scores, reports)
     a = f.association_table(p)
@@ -207,7 +211,7 @@ def test_associations_and_prediction_share_population_flags_and_cutoffs():
     assert conditioned.odds_ratio == pytest.approx(f.fit_continuous(p[p.ne_tested].ne_ihc_positive, p[p.ne_tested].risk_z)["odds_ratio"])
     assert not curves.empty
     compiled = f.compiled_figure_data(a, pred, landmarks=(0,))
-    assert len(compiled) == 2 and compiled.population.eq("all_scored").all()
+    assert len(compiled) == 4 and compiled.population.eq("all_scored").all()
     assert set(compiled.outcome) == set(f.PREDICTION_OUTCOMES)
     bad = pred.copy()
     bad.loc[bad.population.eq("all_scored"), "events"] += 1
@@ -233,7 +237,10 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
                   "LAST_CONTACT_DATE": "2023-01-01", "DEATH": 0}).to_csv(tmp_path / "longitudinal_prediction_data_adt.csv", index=False)
     notes_dir = tmp_path / "CLINICAL_NOTES"
     notes_dir.mkdir()
-    notes = [note(100001 + i, 200, "Prostatic carcinoma. Synaptophysin is " + ("positive." if i % 3 == 0 else "negative."), str(i)) for i in range(30)]
+    notes = [note(100001 + i, 200,
+                  "Prostatic carcinoma. Synaptophysin is " + ("positive." if i % 3 == 0 else "negative.")
+                  + " NKX3.1 is " + ("negative." if i % 4 == 0 else "positive.")
+                  + " AR is " + ("weakly positive." if i % 5 == 0 else "positive."), str(i)) for i in range(30)]
     pd.DataFrame(notes).to_parquet(notes_dir / "PATHOLOGY_NOTES.parquet", index=False)
     env = {}
     for c in nb.cells:
@@ -250,7 +257,13 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
     assert (out / "figure6_compiled.png").exists()
     assert len(list(out.glob("*.pdf"))) == 1
     compiled = pd.read_csv(out / "figure6_compiled_data.csv")
-    assert len(compiled) == 4 and compiled.population.eq("all_scored").all()
+    assert len(compiled) == 8 and compiled.population.eq("all_scored").all()
+    assert compiled.outcome.tolist() == ["ihc_tested"] * 2 + ["ne_ihc_positive"] * 2 + ["pr_loss"] * 2 + ["ar_loss"] * 2
+    assert compiled.loc[compiled.outcome.eq("pr_loss"), "events"].tolist() == [8, 8]
+    assert compiled.loc[compiled.outcome.eq("ar_loss"), "events"].tolist() == [6, 6]
+    assert compiled.auc.notna().all()
+    titles = [ax.get_title(loc="left") for ax in env["compiled_figure"].axes]
+    assert "D  Prostate-lineage loss" in titles and "E  AR loss" in titles
     assert {"tte_hr_per_sd", "tte_c_index", "tte_n", "tte_events"} <= set(compiled)
     assert (out / "time_to_event_summary.csv").exists()
     assert (out / "private/time_to_event_audit.parquet").exists()
@@ -284,7 +297,7 @@ def test_survival_clock_censoring_and_retained_prior_positives():
     anchor = pd.Timestamp("2020-01-01")
     day = lambda d: anchor + pd.Timedelta(days=d)
     anchors = pd.Series(anchor, index=ids)
-    ne = "Prostatic carcinoma. Synaptophysin is positive."
+    ne = "Prostatic carcinoma. Synaptophysin is positive. NKX3.1 is negative. AR is weakly positive."
     notes = [note(pid, d, ne, f"r{i}") for i, (pid, d) in enumerate([
         (100001, 180), (100001, 190), (100002, 190), (100003, 188), (100004, 190),
         (100005, 200), (100006, 200), (100007, None), (100007, 200),
@@ -325,6 +338,31 @@ def test_survival_clock_censoring_and_retained_prior_positives():
     bad["n_scored"] += 1
     with pytest.raises(ValueError, match="starting population"):
         f.compiled_figure_data(a, pred, survival=bad)
+
+
+def test_loss_event_dates_are_outcome_specific_and_include_weak_staining():
+    scores, _ = f.prepare_scores(raw_scores())
+    anchor = pd.Timestamp("2020-01-01")
+    anchors = pd.Series(anchor, index=scores.DFCI_MRN.unique())
+    notes = [
+        note(100001, 180, "Prostatic carcinoma. NKX3.1 is negative. AR is positive.", "prior-pr"),
+        note(100001, 190, "Prostatic carcinoma. NKX3.1 is positive. AR is weakly positive.", "future-ar"),
+        note(100001, 210, "Prostatic carcinoma. NKX3.1 is weakly positive. AR is positive.", "future-pr"),
+        note(100001, 220, "Prostatic carcinoma. NKX3.1 is negative. AR is negative.", "later-loss"),
+        note(100002, None, "Prostatic carcinoma. NKX3.1 is negative. AR is positive.", "undated-pr"),
+    ]
+    reports, _ = f.classify_reports(pd.DataFrame(notes), anchors)
+    patients = f.build_patient_frame(scores, reports)
+    follow = fs.load_followup(pd.DataFrame({"DFCI_MRN": anchors.index, "TREATMENT_ANCHOR_DATE": anchor,
+                                          "LAST_CONTACT_DATE": anchor + pd.Timedelta(days=500), "DEATH": 0}))
+    audit = fs.build_survival_frame(patients, follow)
+    p = audit[audit.landmark_days.eq(180)].set_index(["DFCI_MRN", "outcome"])
+    assert p.loc[(100001, "pr_loss"), "prior_event"]
+    assert not p.loc[(100001, "ar_loss"), "prior_event"]
+    assert p.loc[(100001, "pr_loss"), "duration_days"] == 30
+    assert p.loc[(100001, "ar_loss"), "duration_days"] == 10
+    assert p.loc[(100002, "pr_loss"), "exclusion_reason"] == "undated_event"
+    assert p.loc[(100002, "ar_loss"), "eligible"] and p.loc[(100002, "ar_loss"), "event"] == 0
 
 
 def test_followup_death_sources_and_invalid_data():

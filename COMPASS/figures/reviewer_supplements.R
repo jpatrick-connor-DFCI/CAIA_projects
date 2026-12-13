@@ -1,7 +1,7 @@
 # Notebook-fed figures rendered from aggregate tables only (no fits):
 #   S7  testing/reviewer_v3_testing.ipynb section 04: transfer mean AUC(t) within metastatic cohorts.
 #   S8  testing/reviewer_v3_testing.ipynb section 07: AVPC criterion distribution and transfer by criterion.
-#   Main Figure 6 v2  text_interpretability/12_figure_6_testing: IHC testing / NE-positive IHC panels.
+#   Main Figure 6 v2  manuscript/05_IHC_v2: IHC testing / lineage findings.
 # Each notebook (section) writes its tables and figure_manifest.json (md5 per file); S7/S8 to
 # <COMPASS_FIG_ROOT>/reviewer_v3_data/<section folder>/, Figure 6 v2 to
 # <COMPASS_DATA_ROOT>/text_interpretation/post_landmark/figure_6_testing/. Changed or incomplete exports are refused.
@@ -160,7 +160,11 @@ avpc_criterion_count_panel <- function(counts) {
 }
 
 # b: UpSet-style exact combinations; bars above a criterion matrix on the same x positions.
+# Only the AVPC_CRITERIA_TOP_PATTERNS most frequent combinations are drawn (ties broken by fewer
+# criteria, then name, as sorted in avpc_criteria_tables); criterion_patterns.csv keeps them all.
+AVPC_CRITERIA_TOP_PATTERNS <- 10L
 avpc_criterion_upset_panels <- function(patterns) {
+  patterns <- utils::head(patterns,AVPC_CRITERIA_TOP_PATTERNS)
   levels <- patterns$pattern
   bars <- ggplot2::ggplot(transform(patterns,pattern=factor(pattern,levels=levels)),ggplot2::aes(pattern,cases)) +
     ggplot2::geom_col(fill="#2a78d6",width=.7) +
@@ -200,6 +204,7 @@ avpc_criterion_transfer_panel <- function(perf) figure_validation_panel(perf,AVP
 avpc_criteria_panels <- function(tables) c(list(counts=avpc_criterion_count_panel(tables$criterion_counts)),
   avpc_criterion_upset_panels(tables$criterion_patterns),list(transfer=avpc_criterion_transfer_panel(tables$transfer_by_criterion)))
 
+AVPC_CRITERIA_BOTTOM_SHARE <- 1.6
 avpc_criteria_scene <- function(tables) {
   p <- avpc_criteria_panels(tables)
   upset <- figure_stack_grobs(list(p$bars,p$matrix),c(1.5,1))
@@ -210,13 +215,14 @@ avpc_criteria_scene <- function(tables) {
   bottom <- gridExtra::arrangeGrob(grobs=forest,nrow=1,widths=c(6.2,3.8),
     bottom=grid::textGrob(paste0("●  Day 0       ▲  Day 180     |     Landmarks after ADT initiation; ",
       if(figure_mean_auc_ci()) "bars show 95% CIs" else "mean AUC(t) values label points"),gp=figure_text_gpar("legend")))
-  gridExtra::arrangeGrob(top,bottom,ncol=1,heights=grid::unit(c(1,1.15),"null"))
+  # Panel c is ~40% taller than the 1.15 share (2026-12-13); the page height grows to keep a/b at their size.
+  gridExtra::arrangeGrob(top,bottom,ncol=1,heights=grid::unit(c(1,AVPC_CRITERIA_BOTTOM_SHARE),"null"))
 }
 
 avpc_criteria_caption <- function(manifest) c(
   "Supplementary Figure S8. Aparicio criteria supporting the AVPC labels and transfer of the federated XGBoost score by criterion.",
   paste0("(a) Number (%) of the ",format(manifest$n_avpc_cases,big.mark=",")," LLM-labelled AVPC cases in the Dana-Farber analysis cohort meeting each criterion (C1–C7, Aparicio et al. 2013); criteria are not mutually exclusive.",
-    " (b) Exact criterion combinations among the same cases (bars) and the criteria in each combination (filled dots)."),
+    " (b) The ",AVPC_CRITERIA_TOP_PATTERNS," most frequent exact criterion combinations among the same cases (bars) and the criteria in each combination (filled dots); all combinations are listed in the source table."),
   paste0("(c) Mean AUC(t) of the frozen no-Dana-Farber XGBoost platinum score at ADT days 0 and 180 for strict AVPC (as Figure 5a) and for criteria C1, C3, C4 and C7, each scored as its own endpoint",
     " in the whole cohort (the first dated occurrence of the criterion, not only AVPC cases), with the transfer's feature build and incident-event gate.",
     " Patients meeting a criterion without a date are excluded from that endpoint, not counted as event-free. C2, C5 and C6 had too few events to estimate."),
@@ -225,11 +231,13 @@ avpc_criteria_caption <- function(manifest) c(
   figure_mean_auc_note(),
   "AVPC, aggressive-variant prostate cancer; ADT, androgen-deprivation therapy; CEA, carcinoembryonic antigen; LDH, lactate dehydrogenase; LLM, large language model; NE, neuroendocrine; PSA, prostate-specific antigen.")
 
-# ---- Main Figure 6 v2: subsequent IHC testing and NE-positive IHC ---------------
-# The notebook 12 compiled figure (A-D), restyled for the manuscript: a continuous-score ORs with
-# top/bottom-quintile n/N (%), b-c frozen-score ROC curves, d cause-specific Cox HRs and Harrell C.
-FIGURE6_V2_OUTCOMES <- c(ihc_tested="Lineage-panel IHC testing",ne_ihc_positive="Documented NE-positive IHC")
-FIGURE6_V2_SHORT <- c(ihc_tested="IHC testing",ne_ihc_positive="NE-positive IHC")
+# ---- Main Figure 6 v2: subsequent IHC testing and lineage findings ---------------
+# The notebook 05_IHC_v2 compiled figure (A-F), restyled for the manuscript: a continuous-score ORs with
+# top/bottom-quintile n/N (%), b-e frozen-score ROC curves, f cause-specific Cox HRs and Harrell C.
+FIGURE6_V2_OUTCOMES <- c(ihc_tested="Lineage-panel IHC testing",ne_ihc_positive="Documented NE-positive IHC",
+  pr_loss="Prostate-lineage loss",ar_loss="AR loss")
+FIGURE6_V2_SHORT <- c(ihc_tested="IHC testing",ne_ihc_positive="NE-positive IHC",
+  pr_loss="Prostate-lineage loss",ar_loss="AR loss")
 FIGURE6_V2_LANDMARKS <- c(`0`="Day 0",`180`="Day 180")
 FIGURE6_V2_COLORS <- c(`Day 0`="#B58900",`Day 180`="#0072B2")   # as Figure 6 and S6
 FIGURE6_V2_SHAPES <- c(`Day 0`=16,`Day 180`=17)
@@ -245,7 +253,7 @@ figure6_v2_tables <- function(tables) {
   d <- d[d$population=="all_scored" & d$outcome %in% names(FIGURE6_V2_OUTCOMES) &
     d$landmark_days %in% as.numeric(names(FIGURE6_V2_LANDMARKS)),,drop=FALSE]
   if(anyDuplicated(d[keys]) || nrow(d)!=length(FIGURE6_V2_OUTCOMES)*length(FIGURE6_V2_LANDMARKS))
-    stop("Figure 6 v2 needs both outcomes at days 0 and 180; rerun notebook 12")
+    stop("Figure 6 v2 needs all four outcomes at days 0 and 180; rerun notebook 05_IHC_v2")
   if(any(!is.finite(d$n) | d$events<0 | d$events>d$n | d$tte_n_scored!=d$n | d$tte_n>d$n | d$tte_events>d$tte_n |
          d$tte_events>d$events)) stop("Inconsistent Figure 6 v2 counts")
   if(any(d$high_n>d$high_N | d$low_n>d$low_N | d$high_N>d$n | d$low_N>d$n,na.rm=TRUE)) stop("Invalid quintile counts")
@@ -273,7 +281,7 @@ figure6_v2_p <- function(p) ifelse(!is.finite(p),"—",ifelse(p<.001,"<0.001",sp
 figure6_v2_count <- function(k,n) ifelse(is.finite(n) & n>0,sprintf("%s/%s (%.1f%%)",format(k,big.mark=",",trim=TRUE),
   format(n,big.mark=",",trim=TRUE),100*k/n),"Unavailable")
 
-# Rows top to bottom: IHC testing day 0/180, then NE-positive IHC day 0/180, with a gap between outcomes.
+# Rows top to bottom: IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; day 0/180 per outcome.
 figure6_v2_rows <- function(d) {
   d$landmark <- factor(unname(FIGURE6_V2_LANDMARKS[as.character(d$landmark_days)]),levels=FIGURE6_V2_LANDMARKS)
   d$y <- -(seq_len(nrow(d))-1) - .45*(match(d$outcome,names(FIGURE6_V2_OUTCOMES))-1)
@@ -330,9 +338,9 @@ figure6_v2_survival_panel <- function(d) figure6_v2_forest(d,"tte_hr_per_sd","tt
   counts=sprintf("%s/%s analyzed patients",format(d$tte_events,big.mark=",",trim=TRUE),format(d$tte_n,big.mark=",",trim=TRUE)),
   columns=stats::setNames(list(figure6_v2_ci(d$tte_hr_per_sd,d$tte_hr_low,d$tte_hr_high),figure6_v2_p(d$tte_p_lrt),
     figure6_v2_ci(d$tte_c_index,d$tte_c_low,d$tte_c_high)),c("Cox HR (95% CI)","P (LRT)","Harrell C (95% CI)")),
-  xlab="Hazard ratio per score SD",tag="d",positions=c(0,.40,.60))
+  xlab="Hazard ratio per score SD",tag="f",positions=c(0,.40,.60))
 
-# b-c: one ROC panel per outcome, both landmarks; the legend gives each frozen-score AUC (95% CI).
+# b-e: one ROC panel per outcome, both landmarks; the legend gives each frozen-score AUC (95% CI).
 figure6_v2_roc_panel <- function(d, roc, outcome, tag) {
   rows <- d[d$outcome==outcome,,drop=FALSE]
   rows$landmark <- unname(FIGURE6_V2_LANDMARKS[as.character(rows$landmark_days)])
@@ -359,6 +367,8 @@ figure6_v2_panels <- function(tables, tail_percent=20) {
   list(association=figure6_v2_association_panel(d,tail_percent),
     roc_ihc=figure6_v2_roc_panel(d,tables$roc_points,"ihc_tested","b"),
     roc_ne=figure6_v2_roc_panel(d,tables$roc_points,"ne_ihc_positive","c"),
+    roc_pr=figure6_v2_roc_panel(d,tables$roc_points,"pr_loss","d"),
+    roc_ar=figure6_v2_roc_panel(d,tables$roc_points,"ar_loss","e"),
     survival=figure6_v2_survival_panel(d))
 }
 
@@ -372,21 +382,23 @@ figure6_v2_row <- function(panel, widths) {
 figure6_v2_scene <- function(tables, manifest=NULL) {
   tail <- if(is.null(manifest$tail_fraction)) 20 else 100*manifest$tail_fraction
   p <- figure6_v2_panels(tables,tail)
-  roc <- gridExtra::arrangeGrob(figure_plot_grob(p$roc_ihc),figure_plot_grob(p$roc_ne),ncol=2)
+  roc <- gridExtra::arrangeGrob(figure_plot_grob(p$roc_ihc),figure_plot_grob(p$roc_ne),
+    figure_plot_grob(p$roc_pr),figure_plot_grob(p$roc_ar),ncol=2)
   gridExtra::arrangeGrob(figure6_v2_row(p$association,c(4.6,5.4)),roc,figure6_v2_row(p$survival,c(4.6,5.4)),
-    ncol=1,heights=grid::unit(c(1,1.45,1),"null"),
+    ncol=1,heights=grid::unit(c(1,2,1),"null"),
     bottom=grid::textGrob(paste("●  Day 0       ▲  Day 180     |     Landmarks after ADT initiation; bars show 95% CIs.",
-      "NE-positive IHC includes focal/weak staining; morphology-only diagnoses do not qualify."),
+      "NE-positive IHC includes focal/weak staining; morphology-only diagnoses do not qualify.",sep="\n"),
       gp=figure_text_gpar("legend")))
 }
 
 # The notebook's caption, with the manuscript's lower-case panel letters.
 figure6_v2_caption <- function(manifest) {
   x <- manifest$caption
-  if(is.null(x) || !nzchar(x)) stop("Figure 6 v2 manifest has no caption; rerun notebook 12")
-  for(k in c("A","B–C","D")) x <- gsub(paste0("(",k,")"),paste0("(",tolower(k),")"),x,fixed=TRUE)
+  if(is.null(x) || !nzchar(x)) stop("Figure 6 v2 manifest has no caption; rerun notebook 05_IHC_v2")
+  for(k in c("A","B–E","F")) x <- gsub(paste0("(",k,")"),paste0("(",tolower(k),")"),x,fixed=TRUE)
   x <- sub("^Figure 6\\.","Figure 6 (v2).",x)
   x <- gsub("panel A","panel a",x,fixed=TRUE)
+  x <- gsub("Panel F","Panel f",x,fixed=TRUE)
   c(x,"The extraction is rule-based from pathology reports; testing opportunities and follow-up vary between patients.")
 }
 
@@ -402,8 +414,8 @@ REVIEWER_SUPPLEMENTS <- list(
     files=c("avpc_criterion_counts.csv","avpc_criterion_patterns.csv","transfer_by_avpc_criterion.csv"),
     tables=avpc_criteria_tables,scene=avpc_criteria_scene,
     panels=function(t) {p <- avpc_criteria_panels(t); list(p$counts,p$bars,p$matrix,p$transfer$plot)},
-    caption=avpc_criteria_caption,height=8.4),
-  ihc_validation_v2=list(notebook="12_figure_6_testing",notebook_dir="text_interpretability",figure="06_ihc_validation_v2",
+    caption=avpc_criteria_caption,height=8.4/2.15*(1+AVPC_CRITERIA_BOTTOM_SHARE)),
+  ihc_validation_v2=list(notebook="05_IHC_v2",notebook_dir="manuscript",figure="06_ihc_validation_v2",
     section="main",files=c("figure6_compiled_data.csv","roc_points.csv"),
     input=function(config) {
       root <- config$figure6_testing_root
@@ -411,10 +423,10 @@ REVIEWER_SUPPLEMENTS <- list(
       root
     },
     tables=figure6_v2_tables,scene=figure6_v2_scene,
-    panels=function(t) {p <- figure6_v2_panels(t); list(p$association$plot,p$association$labels,p$roc_ihc,p$roc_ne,
+    panels=function(t) {p <- figure6_v2_panels(t); list(p$association$plot,p$association$labels,p$roc_ihc,p$roc_ne,p$roc_pr,p$roc_ar,
       p$survival$plot,p$survival$labels)},
     # Raw score thresholds are per-patient values; they never enter the snapshot or manuscript_data.
-    private_columns="threshold",caption=figure6_v2_caption,height=11))
+    private_columns="threshold",caption=figure6_v2_caption,height=17))
 
 reviewer_supplement_input <- function(config, key) {
   root <- config$reviewer_v3_data_root

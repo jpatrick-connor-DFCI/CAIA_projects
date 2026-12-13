@@ -42,7 +42,7 @@ FIGURES <- c(
   nepc_tier_specificity   = TRUE,  # notebook 04: NEPC tiers excluding higher tiers (S6)
   metastatic_transfer     = TRUE,  # testing/04: transfer within metastatic cohorts, EN / XGBoost / DeepHit (S7)
   avpc_criteria           = TRUE,  # testing/07: AVPC criterion distribution and transfer by criterion (S8)
-  ihc_validation_v2       = TRUE)  # text_interpretability/12: Figure 6 v2, IHC testing / NE-positive IHC (a-d)
+  ihc_validation_v2       = TRUE)  # manuscript/05_IHC_v2: Figure 6 v2, IHC testing / lineage findings (a-f)
 
 # Authoritative for both entry scripts, including existing RStudio sessions.
 SUBTYPE_LABEL_VARIANT <- "default"
@@ -156,7 +156,7 @@ for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
     ihc_validation_cohort = Sys.getenv("COMPASS_IHC_FIGURE_COHORT","all"),
     nepc_tier_specificity_path = Sys.getenv("COMPASS_NEPC_TIER_ROOT",
       file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"nepc_tier_specificity")),
-    # Figure 6 v2: notebook 12_figure_6_testing exports (figure_manifest.json written last).
+    # Figure 6 v2: notebook 05_IHC_v2 exports (figure_manifest.json written last).
     figure6_testing_root = Sys.getenv("COMPASS_FIGURE6_TESTING_ROOT",
       file.path(NEPC_PROJ_PATH, "text_interpretation", "post_landmark", "figure_6_testing")),
     # S7/S8: testing notebooks write <COMPASS_FIG_ROOT>/reviewer_v3_data/<notebook>/ (v3.output_dirs).

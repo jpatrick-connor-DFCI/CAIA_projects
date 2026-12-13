@@ -2244,6 +2244,10 @@ federated_transfer_km_pick <- function(d, endpoint=NULL, model_family, landmark_
 federated_transfer_km_colors <- function(levels)
   setNames(if(length(levels)==4L) c("#92c5de","#2166ac","#f4a582","#b2182b") else c("#2166ac","#b2182b"),levels)
 
+# "A", "A and B", "A, B and C".
+figure_and_list <- function(x) if(length(x)<=2L) paste(x,collapse=" and ") else
+  paste(paste(head(x,-1L),collapse=", "),"and",tail(x,1L))
+
 federated_transfer_model_label <- function(model_family)
   coalesce(unname(FEDERATED_TRANSFER_MODELS[model_family]),model_family)
 
@@ -3059,7 +3063,7 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
 # now also shows the dynamic DeepHit arm (rhino_data_v3), so its first two
 # sentences were edited here; mirror them in the manuscript.
 manuscript_transfer_main_caption <- function() paste0(
-  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost and dynamic DeepHit models at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. (b–h) use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top halves of the score (at or below vs above the median), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark.")
+  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost, dynamic DeepHit and Elastic-Net Cox models at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. (b–h) use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top halves of the score (at or below vs above the median), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark.")
 
 # Supplementary Figure 9: the Cox hazard ratios of the three displayed cohorts.
 manuscript_transfer_cox_hr_cohorts_caption <- function() paste(c(
@@ -3720,8 +3724,8 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   plots <- list(discrimination); titles <- "Discrimination"
   legend <- c(
     sprintf("a: mean AUC(t) of the full %s by endpoint and landmark. %s Cohort counts are retained in the source tables and sidecar legend.",
-      if(is.null(discrimination_families)) "models" else paste(paste(federated_transfer_model_label(
-        intersect(discrimination_families,unique(metrics$model_family))),collapse=" and "),
+      if(is.null(discrimination_families)) "models" else paste(figure_and_list(federated_transfer_model_label(
+        intersect(discrimination_families,unique(metrics$model_family)))),
         if(length(intersect(discrimination_families,unique(metrics$model_family)))>1L) "models" else "model"),
       figure_mean_auc_note()),
     paste0("Display: ",if(bars) "bars by landmark" else settings$layout,
@@ -3809,9 +3813,10 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   row_heights <- unname(row_heights)
   # S6 is 10% taller than its previous 1.25-scaled layout.
   if(identical(key,"federated_05_transfer_no_dfci__no_d")) row_heights <- row_heights*1.25*1.10
-  # Main Figure 05 gets 20% more horizontal space at the existing point sizes.
+  # Main Figure 05 gets 32% more horizontal space at the existing point sizes
+  # (1.20, then +10% on 2026-12-13 when elastic-net joined panel a).
   width <- FIGURE_MANUSCRIPT_WIDTH *
-    if(main_figure) 1.20 else 1
+    if(main_figure) 1.20*1.10 else 1
   spec <- list(key=key,width=width,
     height=sum(row_heights),layout=do.call(rbind,rows),titles=titles,
     row_heights=row_heights,shared_legend_panels=integer(),
@@ -4163,7 +4168,7 @@ manuscript_build <- function(items,tables,root) {
         FEDERATED_TRANSFER_COX_HR_TABLE,"; omitting the Cox HR panel")
       result[["federated_05__top_bottom_20_all_endpoints"]] <- manuscript_federated_transfer_no_dfci(
         transfer,NULL,km,include=character(),key="federated_05_transfer_no_dfci__top_bottom_20_all_endpoints",
-        model_families="xgboost_cox",discrimination_families=c("xgboost_cox","dynamic_deephit"),
+        model_families="xgboost_cox",discrimination_families=c("xgboost_cox","dynamic_deephit","elastic_net_cox"),
         discrimination_bars=TRUE,
         probability=TRUE,extreme_percent=20L,probability_endpoints=TRUE,
         probability_tertile=FALSE,probability_half=TRUE,cox_hr=if(is.null(cox_hr) || !nrow(cox_hr)) NULL else cox_hr,
@@ -4716,7 +4721,7 @@ FIGURE_GROUPS <- list(
   # Supplementary Figures S7/S8: aggregate exports of testing notebooks 04 and 07 (reviewer_supplements.R).
   metastatic_transfer = list(jobs = "metastatic_transfer", prefix = "supplement/metastatic_transfer/"),
   avpc_criteria = list(jobs = "avpc_criteria", prefix = "supplement/avpc_criteria/"),
-  # Main Figure 6 v2: notebook text_interpretability/12_figure_6_testing compiled panels (reviewer_supplements.R).
+  # Main Figure 6 v2: notebook manuscript/05_IHC_v2 compiled panels (reviewer_supplements.R).
   ihc_validation_v2 = list(jobs = "ihc_validation_v2", prefix = "main/ihc_validation_v2/"))
 # Groups with their own aggregate-only renderer, outside notebook 06's prepared manifest.
 STANDALONE_FIGURE_GROUPS <- c("ihc_validation","nepc_tier_specificity","metastatic_transfer","avpc_criteria",

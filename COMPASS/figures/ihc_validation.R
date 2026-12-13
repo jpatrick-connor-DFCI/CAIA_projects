@@ -170,10 +170,10 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
   snapshot <- file.path(cache,"prepared.rds")
   if(stage!="render") {
     receipt_path <- file.path(input,"figure_manifest.json")
-    if(!file.exists(receipt_path)) stop("Run all of 05_LR_for_IHC.ipynb, including its figure export cell: missing ",receipt_path)
+    if(!file.exists(receipt_path)) stop("Run all of deprecated_05_LR_for_IHC.ipynb, including its figure export cell: missing ",receipt_path)
     manifest <- jsonlite::fromJSON(receipt_path)
     if(!identical(manifest$status,"complete")) stop("Incomplete notebook 05 figure export")
-    if(manifest$schema_version!=2L) stop("Stale notebook 05 export (no mean AUC(t)); rerun 05_LR_for_IHC.ipynb through its figure export cell")
+    if(manifest$schema_version!=2L) stop("Stale notebook 05 export (no mean AUC(t)); rerun deprecated_05_LR_for_IHC.ipynb through its figure export cell")
     required <- IHC_FIGURE_FILES
     if(!setequal(manifest$files$name,required) || anyDuplicated(manifest$files$name)) stop("Invalid notebook 05 figure manifest")
     paths <- file.path(input,manifest$files$name)
@@ -188,7 +188,7 @@ run_ihc_validation_workflow <- function(config,stage,script_dir,
       "scored patients in the prostate OncoPanel cohort (step-2 specimen CSV)" else "every scored patient"
     if(!identical(lr_meta$population,expected_population)) stop("LR and survival population settings disagree")
     if(!grepl("strict",lr_meta$ne_pos_ar_neg_rule,fixed=TRUE) || !grepl("strict",tte_meta$ne_pos_ar_neg_rule,fixed=TRUE))
-      stop("Rerun 05_LR_for_IHC.ipynb with the strict NE+/AR- outcome")
+      stop("Rerun deprecated_05_LR_for_IHC.ipynb with the strict NE+/AR- outcome")
     signature <- list(inputs=manifest$files,cohort=cohort,
       code=unname(tools::md5sum(file.path(script_dir,c("ihc_validation.R","figure_typography.R","manuscript_data.R")))),
       typography=FIGURE_TYPOGRAPHY,font=FIGURE_FONT,mean_auc_display="ci")

@@ -1,4 +1,4 @@
-"""Time to the same two documented IHC outcomes used by candidate Figure 6.
+"""Time to the same four documented IHC/lineage outcomes used by candidate Figure 6.
 
 The starting population is all scored patients, never a tested-only subset.
 Unlike the original OncoPanel survival analysis, prior positives remain eligible:

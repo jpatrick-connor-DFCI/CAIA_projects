@@ -20,7 +20,7 @@ from sklearn.metrics import roc_auc_score, roc_curve
 
 from . import lineage_regex as L
 
-VERSION = "desktop-lineage-figure6-v1"
+VERSION = "desktop-lineage-figure6-v2"
 NE_MARKERS = {"SYP", "CHGA", "INSM1", "NE_MARKERS"}
 MARKER_ROWS = [
     ("m_syp", "SYP", {"pos", "focal"}, "Synaptophysin positive"),
@@ -66,7 +66,16 @@ DEFINITIONS = [
 ]
 MAIN_FINDINGS = ["any", "ne_any", "ne_carcinoma", "ne_morph_only", "ne_focal_only",
                  "pr_loss", "pr_neg", "pr_weak", "ar_loss", "ar_neg", "ar_weak"]
-PREDICTION_OUTCOMES = ("ihc_tested", "ne_ihc_positive")
+PREDICTION_FLAGS = {
+    "ihc_tested": ("ihc_tested",),
+    "ne_ihc_positive": ("ne_stain_pos", "ne_stain_focal"),
+    "pr_loss": ("pr_neg", "pr_weak"),
+    "ar_loss": ("ar_neg", "ar_weak"),
+}
+PREDICTION_OUTCOMES = tuple(PREDICTION_FLAGS)
+PREDICTION_LABELS = {"ihc_tested": "Lineage-panel IHC testing", "ne_ihc_positive": "Documented NE-positive IHC",
+                     "pr_loss": "Prostate-lineage loss", "ar_loss": "AR loss"}
+PREDICTION_SHORT = {**PREDICTION_LABELS, "ihc_tested": "IHC testing", "ne_ihc_positive": "NE-positive IHC"}
 
 
 def definition_table():
@@ -290,8 +299,8 @@ def build_patient_frame(scores, reports, *, max_days=3650):
             p[k] = p.index.map(agg[k]).fillna(False).astype(bool)
         p["n_reports_in_window"] = p.index.map(future.groupby("DFCI_MRN").size()).fillna(0).astype(int)
         p["n_undated_reports"] = p.index.map(reports[reports.days_from_adt.isna()].groupby("DFCI_MRN").size()).fillna(0).astype(int)
-        for outcome, flags in (("ihc_tested", ["ihc_tested"]),
-                               ("ne_ihc_positive", ["ne_stain_pos", "ne_stain_focal"])):
+        for outcome, flags in PREDICTION_FLAGS.items():
+            flags = list(flags)
             prior_ids = prior.loc[prior[flags].any(axis=1), "DFCI_MRN"]
             undated_ids = reports.loc[reports.days_from_adt.isna() & reports[flags].any(axis=1), "DFCI_MRN"]
             p["prior_" + outcome] = p.index.isin(prior_ids)
@@ -471,9 +480,9 @@ def plot_associations(table, landmark, *, population="all_scored", outcomes=None
 
 def plot_predictions(summary, curves, landmark):
     import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.5))
+    fig, axes = plt.subplots(2, 2, figsize=(10, 9))
     labels = definition_table().set_index("outcome").label
-    for ax, outcome in zip(axes, PREDICTION_OUTCOMES):
+    for ax, outcome in zip(axes.flat, PREDICTION_OUTCOMES):
         s = summary[summary.landmark_days.eq(landmark) & summary.population.eq("all_scored") & summary.outcome.eq(outcome)].iloc[0]
         c = curves[curves.landmark_days.eq(landmark) & curves.population.eq("all_scored") & curves.outcome.eq(outcome)]
         lab = f"AUC {s.auc:.2f} ({s.auc_low:.2f}–{s.auc_high:.2f})" if np.isfinite(s.auc_low) else f"AUC {s.auc:.2f}; CI unavailable"
@@ -487,7 +496,7 @@ def plot_predictions(summary, curves, landmark):
 
 
 def compiled_figure_data(associations, summary, *, landmarks=(0, 180), survival=None):
-    """Pair the two all-scored endpoints; reject missing or inconsistent exports."""
+    """Pair the four all-scored endpoints; reject missing or inconsistent exports."""
     keys = ["outcome", "landmark_days"]
     wanted = pd.MultiIndex.from_product([PREDICTION_OUTCOMES, landmarks], names=keys)
     tables = []
@@ -519,29 +528,34 @@ def compiled_figure_data(associations, summary, *, landmarks=(0, 180), survival=
 def compiled_figure_caption(*, max_days=3650, tail_fraction=.20, include_survival=True):
     tail = f"{100 * tail_fraction:g}%"
     return (
-        "Figure 6. Risk-score associations with subsequent IHC testing and documented NE-positive IHC. "
+        "Figure 6. Risk-score associations with subsequent IHC testing, documented NE-positive IHC, "
+        "prostate-lineage loss and AR loss. "
         "All patients with finite frozen platinum-trained XGBoost scores are included at each ADT landmark; "
         "there is no OncoPanel or tested-patient restriction. "
         "(A) Unpenalized logistic odds ratios per score SD, with 95% Wald confidence intervals and "
         "two-sided likelihood-ratio p-values, use the full score distribution. P-values are nominal; "
         "the exported tables retain the prespecified family-specific BH q-values. Adjacent n/N (%) "
         f"describe the top and bottom {tail} of scores within each landmark; tied scores stay together. "
-        "(B–C) ROC curves and AUCs evaluate the frozen raw score, with stratified patient-bootstrap "
-        "95% confidence intervals, for lineage-panel IHC testing and NE-positive IHC, respectively. "
-        + ("(D) Time from each landmark to the first qualifying post-landmark report is analyzed using "
+        "(B–E) ROC curves and AUCs evaluate the frozen raw score, with stratified patient-bootstrap "
+        "95% confidence intervals, for lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss "
+        "and AR loss, respectively. "
+        + ("(F) Time from each landmark to the first qualifying post-landmark report is analyzed using "
            "unpenalized cause-specific Cox regression on the continuous score, scaled by the same full-scored "
            "landmark SD as panel A. Hazard ratios have model-based 95% Wald intervals and nominal LRT p-values; "
            "these describe full-population association, not held-out fitted-Cox performance. Harrell's C-index "
            "evaluates the frozen raw score, with stratified patient-bootstrap 95% intervals. Follow-up ends at "
            f"the earliest of last contact, death or ADT + {max_days} days; an event on the censoring date counts. "
            "Patients with missing/nonpositive follow-up or undated qualifying reports are excluded and audited. "
-           "Panel D reports events/analyzed patients; its counts can differ from panel A after censoring and "
+           "Panel F reports events/analyzed patients; its counts can differ from panel A after censoring and "
            "exclusions. Prior positives are retained. Death is censored; this is not a competing-risk "
            "cumulative-incidence estimate. " if include_survival else "") +
         "IHC testing requires an interpretable AR, prostate-lineage or qualifying NE stain result in an "
         "eligible tumor part; Ki-67-only workups do not qualify. NE-positive IHC requires positive or "
         "focal/weak synaptophysin, chromogranin, INSM1 or a generic NE-marker statement; CD56/NSE and "
         "morphology-only diagnoses do not qualify. "
+        "Prostate-lineage loss requires all called prostate markers in the same part to be negative or "
+        "weak/focal, with none fully positive. AR loss requires negative or weak/focal AR with no fully "
+        "positive AR in that part. Loss calls retain prostate-origin/full-panel and stain-reliability safeguards. "
         f"Reports must be dated strictly after the landmark and no later than ADT + {max_days} days. "
         "Prior findings do not exclude patients; these are future/repeat documented outcomes, not incident "
         "biological transformation. Testing opportunities and follow-up vary, and the binary analyses "
@@ -550,7 +564,7 @@ def compiled_figure_caption(*, max_days=3650, tail_fraction=.20, include_surviva
 
 
 def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), tail_fraction=.20, survival=None):
-    """Continuous associations, two ROCs and optional Cox/frozen-score C-index panel.
+    """Continuous associations, four ROCs and optional Cox/frozen-score C-index panel.
 
     Only all-scored rows are displayed. Landmark colors match manuscript Figure 6.
     """
@@ -561,17 +575,17 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
     has_survival = survival is not None
     colors = {lm: ["#B58900", "#0072B2", "#009E73"][i % 3] for i, lm in enumerate(landmarks)}
     markers = {lm: ["o", "^", "s"][i % 3] for i, lm in enumerate(landmarks)}
-    labels = {"ihc_tested": "Lineage-panel IHC testing", "ne_ihc_positive": "Documented NE-positive IHC"}
+    labels = PREDICTION_LABELS
     with plt.rc_context({"font.size": 10, "axes.titlesize": 12, "axes.labelsize": 10,
                          "pdf.fonttype": 42, "ps.fonttype": 42, "svg.fonttype": "none"}):
-        fig = plt.figure(figsize=(13, 11.8 if has_survival else 8.3))
+        fig = plt.figure(figsize=(13, 18 if has_survival else 13))
         outer = fig.add_gridspec(3 if has_survival else 2, 1,
-                                height_ratios=[1, 1.15, 1] if has_survival else [1, 1.25], left=.045, right=.985,
+                                height_ratios=[1, 2, 1] if has_survival else [1, 2], left=.045, right=.985,
                                 bottom=.10 if has_survival else .13, top=.895 if has_survival else .86,
-                                hspace=.65 if has_survival else .48)
+                                hspace=.40)
         top = outer[0].subgridspec(1, 3, width_ratios=[2.05, 1.3, 3.5], wspace=.06)
         label_ax, forest, table_ax = [fig.add_subplot(top[0, i]) for i in range(3)]
-        y = np.arange(len(data), dtype=float) + np.repeat(np.arange(2) * .45, len(landmarks))
+        y = np.arange(len(data), dtype=float) + np.repeat(np.arange(len(PREDICTION_OUTCOMES)) * .45, len(landmarks))
         for ax in (label_ax, forest, table_ax):
             ax.set_ylim(y[-1] + .55, -.65)
         for ax in (label_ax, table_ax):
@@ -580,7 +594,7 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
         label_ax.text(0, 1.04, "Outcome / landmark\nEvents / all scored patients", transform=label_ax.transAxes,
                       weight="bold", fontsize=10)
         positions = (.01, .29, .57, .94)
-        headers = (f"High risk (top {100 * tail_fraction:g}%)", f"Low risk (bottom {100 * tail_fraction:g}%)",
+        headers = (f"Top {100 * tail_fraction:g}% of scores", f"Bottom {100 * tail_fraction:g}%",
                    "OR (95% CI)", "P (LRT)")
         for x, h in zip(positions, headers):
             table_ax.text(x, 1.04, h, transform=table_ax.transAxes, weight="bold", fontsize=9,
@@ -588,9 +602,9 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
         forest.axvline(1, color=".65", linestyle="--", linewidth=1)
         for i, r in data.iterrows():
             color, marker = colors[r.landmark_days], markers[r.landmark_days]
-            short = "IHC testing" if r.outcome == "ihc_tested" else "NE-positive IHC"
-            label_ax.text(0, y[i] - .12, f"{short} · day {int(r.landmark_days)}", weight="bold", va="center")
-            label_ax.text(0, y[i] + .20, f"{int(r.events):,}/{int(r.n):,} patients", color=".35", fontsize=9, va="center")
+            short = PREDICTION_SHORT[r.outcome]
+            label_ax.text(0, y[i] - .22, f"{short} · day {int(r.landmark_days)}", weight="bold", va="center")
+            label_ax.text(0, y[i] + .30, f"{int(r.events):,}/{int(r.n):,} patients", color=".35", fontsize=9, va="center")
             finite = np.isfinite([r.odds_ratio, r.or_low, r.or_high]).all() and r.or_low > 0
             if finite:
                 forest.errorbar(r.odds_ratio, y[i], xerr=[[r.odds_ratio - r.or_low], [r.or_high - r.odds_ratio]],
@@ -616,11 +630,11 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
         forest.set(yticks=[], xlabel="OR per score SD")
         for side in ("left", "right", "top"):
             forest.spines[side].set_visible(False)
-        fig.text(.045, .98 if has_survival else .965, "Subsequent IHC testing and documented NE-positive findings", fontsize=16, weight="bold")
+        fig.text(.045, .98 if has_survival else .965, "Subsequent IHC testing and documented lineage findings", fontsize=16, weight="bold")
         fig.text(.045, .945 if has_survival else .925, "A  Continuous-score associations in all scored patients", fontsize=12, weight="bold")
-        bottom = outer[1].subgridspec(1, 2, wspace=.30)
+        bottom = outer[1].subgridspec(2, 2, wspace=.30, hspace=.40)
         for j, outcome in enumerate(PREDICTION_OUTCOMES):
-            ax = fig.add_subplot(bottom[0, j])
+            ax = fig.add_subplot(bottom[j // 2, j % 2])
             for lm in landmarks:
                 row = data[data.outcome.eq(outcome) & data.landmark_days.eq(lm)].iloc[0]
                 c = curves[curves.population.eq("all_scored") & curves.outcome.eq(outcome) & curves.landmark_days.eq(lm)]
@@ -633,7 +647,7 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
                         label=f"Day {lm}: {value}")
             ax.plot([0, 1], [0, 1], linestyle=":", color=".65", linewidth=1)
             ax.set(xlim=(0, 1), ylim=(0, 1), xlabel="False-positive rate", ylabel="True-positive rate")
-            ax.set_title(f"{'BC'[j]}  {labels[outcome]}", loc="left", weight="bold", pad=12)
+            ax.set_title(f"{'BCDE'[j]}  {labels[outcome]}", loc="left", weight="bold", pad=12)
             ax.legend(loc="lower right", title="Frozen-score AUC (95% CI)", frameon=False, fontsize=9, title_fontsize=9)
             ax.spines[["top", "right"]].set_visible(False)
         if has_survival:
@@ -644,7 +658,7 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
             for ax in (labels_ax, values_ax):
                 ax.set_xlim(0, 1)
                 ax.axis("off")
-            labels_ax.text(0, 1.23, "D  Time to first post-landmark finding", transform=labels_ax.transAxes,
+            labels_ax.text(0, 1.23, "F  Time to first post-landmark finding", transform=labels_ax.transAxes,
                            fontsize=12, weight="bold")
             labels_ax.text(0, 1.04, "Outcome / landmark\nEvents / analyzed patients", transform=labels_ax.transAxes,
                            fontsize=10, weight="bold")
@@ -652,9 +666,9 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
                 values_ax.text(x, 1.04, header, transform=values_ax.transAxes, fontsize=9, weight="bold")
             hr_ax.axvline(1, color=".65", linestyle="--", linewidth=1)
             for i, r in data.iterrows():
-                short = "IHC testing" if r.outcome == "ihc_tested" else "NE-positive IHC"
-                labels_ax.text(0, y[i] - .12, f"{short} · day {int(r.landmark_days)}", weight="bold", va="center")
-                labels_ax.text(0, y[i] + .20, f"{int(r.tte_events):,}/{int(r.tte_n):,} patients", color=".35", fontsize=9, va="center")
+                short = PREDICTION_SHORT[r.outcome]
+                labels_ax.text(0, y[i] - .22, f"{short} · day {int(r.landmark_days)}", weight="bold", va="center")
+                labels_ax.text(0, y[i] + .30, f"{int(r.tte_events):,}/{int(r.tte_n):,} patients", color=".35", fontsize=9, va="center")
                 finite = np.isfinite([r.tte_hr_per_sd, r.tte_hr_low, r.tte_hr_high]).all() and r.tte_hr_low > 0
                 if finite:
                     hr_ax.errorbar(r.tte_hr_per_sd, y[i],

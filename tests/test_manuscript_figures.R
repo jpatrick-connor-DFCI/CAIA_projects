@@ -81,7 +81,7 @@ stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_k
   grepl("4,429/133",captions[["federated_04_multivariable"]],fixed=TRUE),
   # Main Figure 5 is the manuscript caption verbatim (AUC a, Cox HRs b, KM c–e, probabilities f–h).
   startsWith(main5,"Figure 5. Transfer of platinum-trained federated models to DFCI. "),
-  grepl("federated XGBoost and dynamic DeepHit models",main5,fixed=TRUE),
+  grepl("federated XGBoost, dynamic DeepHit and Elastic-Net Cox models",main5,fixed=TRUE),
   grepl("for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC",main5,fixed=TRUE),
   grepl("(b) Separate univariable Cox HRs",main5,fixed=TRUE),
   grepl("(c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves",main5,fixed=TRUE),
@@ -328,6 +328,15 @@ stopifnot(identical(fig5_dh_models,c("Federated XGBoost","Federated dynamic Deep
     inherits(l$position,"PositionDodge"),logical(1))),
   fig5_dh$spec$height==MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["single"]],
   grepl("Federated XGBoost and Federated dynamic DeepHit models",fig5_dh$legend,fixed=TRUE))
+# Main Figure 5a adds elastic-net Cox (2026-12-13) as a third dodged bar.
+fig5_en <- manuscript_federated_transfer_no_dfci(bind_rows(dh_metrics,mutate(filter(transfer_metrics,
+    model_family=="xgboost_cox"),bundle="elastic_net_federated_model_adt",model_family="elastic_net_cox",mean_auc=.64)),
+  NULL,include=character(),model_families="xgboost_cox",
+  discrimination_families=c("xgboost_cox","dynamic_deephit","elastic_net_cox"),discrimination_bars=TRUE)
+stopifnot(identical(levels(droplevels(fig5_en$panels[[1]]$data$model)),
+    c("Federated XGBoost","Federated dynamic DeepHit","Federated elastic-net Cox")),
+  grepl("Federated XGBoost, Federated dynamic DeepHit and Federated elastic-net Cox models",fig5_en$legend,fixed=TRUE),
+  identical(figure_and_list(c("a","b")),"a and b"))
 # Federated Figure 5 e-h: patient-level transfer scores -> aggregate KM tables.
 km_patients_fixture <- function(n=900) {
   set.seed(11)

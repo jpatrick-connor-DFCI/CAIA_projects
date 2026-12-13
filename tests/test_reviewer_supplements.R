@@ -71,6 +71,12 @@ local({
   p8 <- avpc_criteria_panels(s8_prepared$tables)
   stopifnot(identical(c(p8$counts$labels$tag,p8$bars$labels$tag,p8$transfer$plot$labels$tag),c("a","b","c")),
     identical(levels(p8$bars$data$pattern),s8_prepared$tables$criterion_patterns$pattern))
+  # Panel b draws only the 10 most frequent combinations; the table keeps all of them.
+  many <- data.frame(pattern=paste0("C",c(1:7,"1+C2","1+C3","1+C4","1+C5","1+C6")),cases=12:1,
+    n_criteria=c(rep(1,7),rep(2,5)))
+  top <- avpc_criterion_upset_panels(many)
+  stopifnot(identical(levels(top$bars$data$pattern),many$pattern[1:10]),
+    identical(levels(top$matrix$data$pattern),many$pattern[1:10]))
   # Render works from the snapshot with the notebook inputs offline.
   stopifnot(file.rename(inputs,paste0(inputs,".hidden")))
   entry("run_figure_render")

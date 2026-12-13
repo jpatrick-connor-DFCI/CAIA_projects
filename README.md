@@ -107,14 +107,14 @@ COMPASS/
 │   │   ├── 03c_multivariate_adjust_only.ipynb # adjust-only refits into *_adjust_only trees
 │   │   ├── 03d_shallow_decision_tree.ipynb
 │   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v3 bundles scored on local DFCI endpoints
-│   │   ├── 05_LR_for_IHC.ipynb           # risk score -> future OncoPanel IHC / NE marker+ / NE+/AR- / AR marker- (LR + survival, Fig 6 export)
+│   │   ├── 05_IHC_v2.ipynb               # Figure 6 v2: IHC testing, NE-positive IHC, prostate-lineage loss and AR loss; OR/ROC/Cox/C-index
+│   │   ├── deprecated_05_LR_for_IHC.ipynb           # DEPRECATED: original OncoPanel IHC analysis; use 05_IHC_v2.ipynb
 │   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
 │   ├── testing/                          # v3 TODO co-author requests (helpers: federated_models/reviewer_v3.py)
 │   │   └── reviewer_v3_testing.ipynb     # one notebook, collapsed sections 04-08 (outputs in reviewer_v3{,_data}/<section>/):
 │   │                                     #   04 metastatic transfer (S7) · 05 lead time + SHAP · 06 PSA direction
 │   │                                     #   07 AVPC C1-C7 (S8) · 08 Fig 5 f-h all quintiles
 │   ├── text_interpretability/            # what the clinical text says about the risk score
-│   │   ├── 12_figure_6_testing.ipynb     # compiled Figure 6: IHC/NE-positive IHC ORs, quintile percentages, ROC/AUC and time-to-event Cox/C-index panels
 │   │   ├── 13_pathology_topics_vs_risk.ipynb # TF-IDF on notes AFTER each landmark (ADT + lm < date <= ADT + 10 y): top vs bottom decile
 │   │   ├── 14_clinical_notes_topics_vs_risk.ipynb # same on pooled Clinician/Imaging/Pathology notes
 │   │   ├── 15_pathology_bertopic_vs_risk.ipynb # BERTopic on pathology reports; topic enrichment + continuous risk
