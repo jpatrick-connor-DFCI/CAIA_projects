@@ -266,6 +266,88 @@ def auc_curve(d, n_boot=0, seed=0):
                 uno_c=summary['uno_c']), curve
 
 
+def deephit_bundle(run, arm='dynamic'):
+    """(stem, bundle) for the dynamic DeepHit family recorded in notebook 04's transfer_run.json.
+
+    DeepHit is not in transfer_scores.csv (notebook 04 scores it for Figure 5a only), so it is
+    re-scored here; only `arm`'s full models are kept, as in notebook 04.
+    """
+    from survival_common.federated_inference import load_bundle, merge_bundles
+    stems = [s for s, b in run['bundles'].items() if b.get('model_family') == 'dynamic_deephit']
+    if len(stems) != 1: raise ValueError(f'Expected one dynamic_deephit bundle in transfer_run.json, found {stems}')
+    paths = run['bundles'][stems[0]]['paths']
+    bundle = fet.keep_training_arm(merge_bundles([load_bundle(p) for p in paths], sources=paths), arm)
+    return stems[0], bundle
+
+
+def deephit_landmark_cif(local, bundle, endpoint, landmark, lab_mapping, exclusion='none', arm='dynamic'):
+    """Score the full DeepHit model once on one endpoint x landmark frame (notebook 04's exact build).
+
+    Returns (frame, model, cif): `frame` has person_id / risk_score (CIF_total, as notebook 04's C) /
+    duration_days / event in landmark-frame order, `cif` the per-week CIF rows aligned with it.
+    """
+    from survival_common import federated_scoring as fs
+    from survival_common.federated_inference import model_identity, predict_cif
+    models = [m for m in bundle['models'] if int(m['landmark_days']) == int(landmark)
+              and str(m.get('config')) != 'baseline' and model_identity(bundle, m)[2] == arm]
+    if len(models) != 1: raise ValueError(f'Expected one {arm} DeepHit full model at day {landmark}, found {len(models)}')
+    model = models[0]
+    long_df, _ = fet.to_federated_long(local, endpoint, lab_mapping)
+    long_df, _ = fs.apply_exclusion(long_df, exclusion)
+    wide, _ = fs.build_landmark_frame(long_df, int(landmark), max_followup_days=fs.DEFAULT_MAX_FOLLOWUP_DAYS)
+    ids = wide[fs.ID_COL].tolist()
+    got, cif = predict_cif(long_df, model, ids=ids, cohort=wide, age_col=fs.AGE_COL)
+    if list(got) != ids: raise ValueError('DeepHit predictions are not aligned to landmark patients')
+    cif = np.asarray(cif, float)
+    frame = pd.DataFrame({'person_id': pd.to_numeric(wide[fs.ID_COL]).astype('Int64').astype('string').to_numpy(),
+                          'risk_score': cif[:, -1], 'duration_days': wide[fs.DURATION_COL].to_numpy(float),
+                          'event': wide[fs.EVENT_COL].to_numpy(int)})
+    return frame, model, cif
+
+
+def deephit_auc_curve(frame, cif, model, n_boot=0, seed=0):
+    """auc_curve for DeepHit: AUC(t) scores CIF(h) at each week of the grid rebuilt on `frame`.
+
+    `frame` and `cif` are row-aligned subsets of deephit_landmark_cif's output, so a cohort
+    subset gets its own grid exactly as notebook 04's full cohort does.
+    """
+    from survival_common.federated_inference import deephit_survival
+    t = frame.duration_days.to_numpy(float); e = frame.event.to_numpy(int)
+    cif = np.asarray(cif, float)
+    if len(cif) != len(frame): raise ValueError('DeepHit CIF rows are not aligned to the frame')
+    grid = fet.auc_horizon_grid(t, e)
+    cif_h = (1.0 - deephit_survival(cif, model, grid * fet.DEFAULT_AUC_TIME_UNIT_DAYS).to_numpy(float)
+             if grid.size else np.zeros((len(t), 0)))
+    summary, curve = fet.ipcw_metrics(t, e, frame.risk_score.to_numpy(float), grid, auc_score=cif_h)
+    lo = hi = np.nan
+    if n_boot and grid.size:
+        lo, hi = fet._ci(fet.bootstrap_mean_auc(t, e, {'s': cif_h}, grid, n_boot, seed)['s'])
+    return dict(n=len(frame), events=int(e.sum()), mean_auc=summary['mean_auc'], lower=lo, upper=hi,
+                uno_c=summary['uno_c']), curve
+
+
+def write_figure_manifest(directory, files, **metadata):
+    """figure_manifest.json for a manuscript supplement renderer: md5 of each aggregate file, written last.
+
+    The R renderer (figures/reviewer_supplements.R) refuses files whose checksum no longer matches.
+    """
+    import hashlib, json
+    directory = Path(directory)
+    def md5(path):
+        digest = hashlib.md5()
+        with Path(path).open('rb') as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b''): digest.update(block)
+        return digest.hexdigest()
+    missing = [f for f in files if not (directory / f).is_file()]
+    if missing: raise FileNotFoundError(f'Missing aggregate files in {directory}: {missing}')
+    manifest = {'schema_version': 1, 'status': 'complete', **metadata,
+                'files': [{'name': f, 'md5': md5(directory / f)} for f in files]}
+    temporary = directory / 'figure_manifest.json.tmp'
+    temporary.write_text(json.dumps(manifest, indent=2, default=str))
+    temporary.replace(directory / 'figure_manifest.json')
+    return manifest
+
+
 # ----------------------------------------------------------------------------- lead time
 def score_at_times(long_df, bundle, model, times, max_followup_days=None):
     """Score every at-risk patient at each time since ADT with one frozen model.

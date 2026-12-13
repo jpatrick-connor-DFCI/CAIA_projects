@@ -1854,6 +1854,8 @@ FEDERATED_TRANSFER_GRADIENT <- list(
   score_decile=list(clock="sequencing",levels=c("Bottom 10%","Top 10%"),label="Federated score"),
   score_extreme=list(clock="sequencing",levels=c("Bottom 20%","Top 20%"),label="Federated score"),
   score_tertile=list(clock="sequencing",levels=c("Bottom tertile","Top tertile"),label="Federated score"),
+  # Figure 5 f-h (2026-12-11): median split; ties at the median go to the bottom half.
+  score_half=list(clock="sequencing",levels=c("low score","high score"),label="Federated score"),
   gleason_group=list(clock="sequencing",levels=FEDERATED_TRANSFER_GLEASON,label="Gleason"),
   trio_group=list(clock="sequencing",levels=FEDERATED_TRANSFER_TRIO,label="TP53/RB1/PTEN"),
   trio_pattern=list(clock="sequencing",
@@ -2295,7 +2297,7 @@ plot_federated_transfer_gradient <- function(tables, model_family, landmark, tit
 # bounds swap. Low vs high group per stratifier, all on the sequencing clock.
 plot_federated_transfer_horizon_risk <- function(tables, model_family, landmark, endpoint="platinum",
                                                   score_stratifier="score_decile") {
-  stopifnot(score_stratifier %in% c("score_decile", "score_extreme", "score_tertile"))
+  stopifnot(score_stratifier %in% c("score_decile", "score_extreme", "score_tertile", "score_half"))
   stratifiers <- c(score_stratifier, "gleason_group", "trio_group")
   d <- federated_transfer_km_pick(tables$gradient,endpoint,model_family,landmark)
   d <- d[d$stratifier %in% stratifiers,,drop=FALSE]
@@ -2325,6 +2327,10 @@ plot_federated_transfer_horizon_risk <- function(tables, model_family, landmark,
     # Bottom/top 20% of the score are its first and fifth quintiles.
     display <- replace(display,match(shown$score_extreme$levels,groups),c("Q1","Q5"))
     labels[["score_extreme"]] <- paste(model_name,"Quintiles")
+  }
+  if(score_stratifier=="score_half") {
+    # Median split of the score: at or below vs above the median.
+    display <- replace(display,match(shown$score_half$levels,groups),c("Bottom 50%","Top 50%"))
   }
   d <- mutate(d,tier=if_else(group %in% groups[c(FALSE,TRUE)],"high","low"),
     group=factor(group,levels=groups,labels=display),
@@ -3035,7 +3041,7 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
 # now also shows the dynamic DeepHit arm (rhino_data_v3), so its first two
 # sentences were edited here; mirror them in the manuscript.
 manuscript_transfer_main_caption <- function() paste0(
-  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost and dynamic DeepHit models at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. (b–h) use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by score quintiles Q1/Q5, Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark.")
+  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost and dynamic DeepHit models at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. (b–h) use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top halves of the score (at or below vs above the median), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark.")
 
 # Supplementary Figure 9: the Cox hazard ratios of the three displayed cohorts.
 manuscript_transfer_cox_hr_cohorts_caption <- function() paste(c(
@@ -3660,7 +3666,7 @@ manuscript_transfer_panel_rows <- function(indices) {
 manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
     include=names(FEDERATED_TRANSFER_CLINICAL),key="federated_05_transfer_no_dfci",
     settings=manuscript_transfer_settings(),model_families=NULL,probability=FALSE, extreme_percent=10L,
-    probability_endpoints=FALSE,probability_tertile=FALSE,cox_hr=NULL,
+    probability_endpoints=FALSE,probability_tertile=FALSE,probability_half=FALSE,cox_hr=NULL,
     endpoints=NULL,km_endpoints=NULL,discrimination_families=model_families,
     discrimination_bars=length(discrimination_families)==1L) {
   # discrimination_families limits panel a; model_families the Cox HR / KM / probability panels.
@@ -3756,7 +3762,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
     rep("hr",n_hr),rep("clinical",n-1L-n_hr))]
   extra <- if(is.null(km)) NULL else manuscript_federated_transfer_km(km,first=n+1L,
     probability=probability,extreme_percent=extreme_percent,probability_endpoints=probability_endpoints,
-    probability_tertile=probability_tertile,endpoints=km_endpoints)
+    probability_tertile=probability_tertile,probability_half=probability_half,endpoints=km_endpoints)
   if(!is.null(km) && !length(extra$plots)) message("Federated Figure 5: no KM panels estimable; omitting them")
   k <- length(extra$km)
   main_figure <- identical(key,"federated_05_transfer_no_dfci__top_bottom_20_all_endpoints")
@@ -3816,8 +3822,8 @@ manuscript_transfer_km_panel <- function(p, endpoint, landmark) {
 # alteration. Panels that are not estimable are dropped.
 manuscript_federated_transfer_km <- function(km, first=1L, figure=FEDERATED_TRANSFER_KM_FIGURE,
                                               probability=FALSE, extreme_percent=10L, probability_endpoints=FALSE,
-                                              probability_tertile=FALSE, endpoints=NULL) {
-  stopifnot(extreme_percent %in% c(10L, 20L))
+                                              probability_tertile=FALSE, probability_half=FALSE, endpoints=NULL) {
+  stopifnot(extreme_percent %in% c(10L, 20L), !(isTRUE(probability_tertile) && isTRUE(probability_half)))
   shown <- names(FEDERATED_TRANSFER_ENDPOINTS)
   if(!is.null(endpoints)) shown <- intersect(shown,endpoints)
   view <- if(extreme_percent == 20L) "score" else "score_decile"
@@ -3856,7 +3862,7 @@ manuscript_federated_transfer_km <- function(km, first=1L, figure=FEDERATED_TRAN
       federated_transfer_km_pick(km$gradient,NULL,family,landmark)$endpoint)))
     for(endpoint in shown_endpoints) {
       p <- plot_federated_transfer_horizon_risk(km,family,landmark,endpoint,
-        score_stratifier=if(probability_tertile) "score_tertile" else stratifier)
+        score_stratifier=if(probability_tertile) "score_tertile" else if(probability_half) "score_half" else stratifier)
       if(is.null(p)) p <- ggplot2::ggplot() + ggplot2::annotate("text",x=0,y=0,label="No data") + ggplot2::theme_void()
       else levels(p$data$stratifier_label) <- c(model, "Gleason", "TSG")
       p <- p + ggplot2::labs(y=paste0(horizon," ",short[[endpoint]],"\nprobability")) +
@@ -3866,7 +3872,8 @@ manuscript_federated_transfer_km <- function(km, first=1L, figure=FEDERATED_TRAN
       add(p,paste(horizon,short[[endpoint]],"probability"),sprintf(
         "Kaplan-Meier %s %s probability (1 - event-free; 95%% CI) from %d days after sequencing, by %s of the transferred %s score, Gleason score, and TSG status (WT vs ≥1 MT in TP53/RB1/PTEN); sequenced patients.",
         horizon,short[[endpoint]],as.integer(landmark),
-        if(probability_tertile) "top and bottom tertile" else if(extreme_percent==20L) "the first (Q1) and fifth (Q5) quintiles" else
+        if(probability_tertile) "top and bottom tertile" else
+          if(probability_half) "the top and bottom halves (above vs at or below the median)" else if(extreme_percent==20L) "the first (Q1) and fifth (Q5) quintiles" else
           sprintf("top and bottom %d%%",extreme_percent),model))
     }
     legend <- c(legend,"Score cutpoints were computed in the Dana-Farber patients at risk for each endpoint at each landmark.")
@@ -4130,7 +4137,8 @@ manuscript_build <- function(items,tables,root) {
     km <- if(all(!vapply(km,is.null,logical(1)))) km else NULL
     clinical <- read("^transfer_clinical_comparison_no_dfci__platinum[.]csv$")
     # XGBoost main figure: mean AUC(t) for MANUSCRIPT_TRANSFER_AUC_ENDPOINTS; Cox HR (b), KM and
-    # 5-year probability panels for MANUSCRIPT_TRANSFER_KM_ENDPOINTS.
+    # 5-year probability panels for MANUSCRIPT_TRANSFER_KM_ENDPOINTS. KM curves (c-e) compare score
+    # quintiles Q1/Q5; the 5-year probabilities (f-h) compare score halves (2026-12-11).
     cox_hr <- read(paste0("^",FEDERATED_TRANSFER_COX_HR_TABLE,"__platinum[.]csv$"))
     if (!is.null(km)) {
       if (is.null(cox_hr) || !nrow(cox_hr)) message("Federated Figure 5: missing captured ",
@@ -4140,7 +4148,7 @@ manuscript_build <- function(items,tables,root) {
         model_families="xgboost_cox",discrimination_families=c("xgboost_cox","dynamic_deephit"),
         discrimination_bars=TRUE,
         probability=TRUE,extreme_percent=20L,probability_endpoints=TRUE,
-        probability_tertile=FALSE,cox_hr=if(is.null(cox_hr) || !nrow(cox_hr)) NULL else cox_hr,
+        probability_tertile=FALSE,probability_half=TRUE,cox_hr=if(is.null(cox_hr) || !nrow(cox_hr)) NULL else cox_hr,
         endpoints=manuscript_transfer_endpoints(),km_endpoints=manuscript_transfer_endpoints(km=TRUE))
     }
     # Supplement: the Cox hazard ratios in every landmark cohort.
@@ -4686,7 +4694,12 @@ FIGURE_GROUPS <- list(
   transfer_survival = list(jobs = "federated", prefix = "05_transfer_survival/"),
   transfer_checklists = list(jobs = "federated", prefix = "06_transfer_checklists/"),
   ihc_validation = list(jobs = "ihc_validation", prefix = "main/ihc_validation/"),
-  nepc_tier_specificity = list(jobs = "nepc_tier_specificity", prefix = "supplement/nepc_tier_specificity/"))
+  nepc_tier_specificity = list(jobs = "nepc_tier_specificity", prefix = "supplement/nepc_tier_specificity/"),
+  # Supplementary Figures S7/S8: aggregate exports of testing notebooks 04 and 07 (reviewer_supplements.R).
+  metastatic_transfer = list(jobs = "metastatic_transfer", prefix = "supplement/metastatic_transfer/"),
+  avpc_criteria = list(jobs = "avpc_criteria", prefix = "supplement/avpc_criteria/"))
+# Groups with their own aggregate-only renderer, outside notebook 06's prepared manifest.
+STANDALONE_FIGURE_GROUPS <- c("ihc_validation","nepc_tier_specificity","metastatic_transfer","avpc_criteria")
 
 run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     prepare_workers = 1L, render_workers = 2L, dpi = 200, pdf = FALSE,
@@ -4705,6 +4718,14 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     groups <- setdiff(groups,"nepc_tier_specificity")
     if(!length(groups)) return(invisible(list(tiers=tiers)))
   }
+  reviewer <- list()
+  for(key in intersect(c("metastatic_transfer","avpc_criteria"),groups)) {
+    source(file.path(dirname(pipeline_path),"reviewer_supplements.R"),local=TRUE)
+    reviewer[[key]] <- run_reviewer_supplement_workflow(config,key,stage,dirname(pipeline_path),
+      prepare_overwrite=prepare_overwrite,render_overwrite=render_overwrite,dpi=dpi)
+    groups <- setdiff(groups,key)
+  }
+  if(!length(groups)) return(invisible(list(tiers=tiers,reviewer=reviewer)))
   # Notebook 05 supplies its own aggregate-only snapshot, independent of notebook 06.
   ihc <- NULL
   if("ihc_validation" %in% groups) {
@@ -4712,10 +4733,10 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     ihc <- run_ihc_validation_workflow(config,stage,dirname(pipeline_path),
       prepare_overwrite=prepare_overwrite,render_overwrite=render_overwrite,dpi=dpi)
     groups <- setdiff(groups,"ihc_validation")
-    if(!length(groups)) return(invisible(list(ihc=ihc,tiers=tiers)))
+    if(!length(groups)) return(invisible(list(ihc=ihc,tiers=tiers,reviewer=reviewer)))
   }
   # Archiving/flattening sweeps the whole export tree, so only a full run does it.
-  all_groups <- setequal(groups, setdiff(names(FIGURE_GROUPS),c("ihc_validation","nepc_tier_specificity")))
+  all_groups <- setequal(groups, setdiff(names(FIGURE_GROUPS),STANDALONE_FIGURE_GROUPS))
   started <- proc.time()[["elapsed"]]
   for (name in c("data_root", "cache_root", "fig_root"))
     config[[name]] <- figure_absolute_path(config[[name]])

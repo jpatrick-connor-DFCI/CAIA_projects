@@ -177,3 +177,74 @@ def test_shap_family_sums():
     f = v3.shap_family_sums(shap)
     assert f.loc['1', 'PSA'] == pytest.approx(.6) and f.loc['2', 'Alkaline phosphatase'] == pytest.approx(.4)
     assert f.loc['2', 'Total'] == pytest.approx(.3)
+
+
+# ----------------------------------------------------------------------------- DeepHit metastatic subsets
+def _deephit_fixture(n=80):
+    """A random-weight dynamic DeepHit bundle (plus landmark age baseline) on the transfer test frame."""
+    sys.path.insert(0, str(ROOT / 'tests'))
+    import test_federated_endpoint_transfer as tf
+    from survival_common import federated_scoring as fs
+    rng = np.random.default_rng(3)
+
+    def weights(input_dim):
+        shapes = {'gru.weight_ih_l0': (6, input_dim), 'gru.weight_hh_l0': (6, 2), 'gru.bias_ih_l0': (6,),
+                  'gru.bias_hh_l0': (6,), 'head.1.weight': (2, 2), 'head.1.bias': (2,),
+                  'head.4.weight': (301, 2), 'head.4.bias': (301,)}
+        return {k: {'shape': list(s), 'values': rng.normal(0, 1, s).astype(np.float32).ravel().tolist()}
+                for k, s in shapes.items()}
+
+    def entry(config, arm):
+        age = config == 'baseline'
+        return {'landmark_days': 0, 'config': config, 'training_arm': arm,
+                'architecture': {'input_dim': 1 if age else 4, 'hidden_dim': 2, 'dropout': 0.0,
+                                 'n_events': 1, 'max_pred_window': 300},
+                'preprocessing': ({'input_kind': 'age', 'covariate_cols': ['age'], 'centers': {'age': 65.0},
+                                   'scales': {'age': 10.0}, 'source_cols': {'age': fs.AGE_COL}, 'time_unit_days': 7}
+                                  if age else
+                                  {'input_kind': 'labs', 'lab_names': [tf.HGB_OMOP], 'clip_lo': [None], 'clip_hi': [None],
+                                   'mean': [12.0], 'std': [2.0], 'max_observed_time': 8, 'time_unit_days': 7,
+                                   'include_age': True, 'age_mean': 65.0, 'age_std': 10.0,
+                                   'age_source_col': fs.AGE_COL}),
+                'state_dict': weights(1 if age else 4)}
+
+    bundle = {'format': 'caia-federated-model-bundle', 'format_version': 3, 'model_family': 'dynamic_deephit',
+              'analysis_label': 'adt', 'models': [entry('both', 'landmark'), entry('both', 'dynamic'),
+                                                  entry('baseline', 'landmark')]}
+    return tf, tf._local(n=n), bundle
+
+
+def test_deephit_subset_auc_matches_notebook_04_scoring():
+    from survival_common import federated_endpoint_transfer as fet
+    tf, local, bundle = _deephit_fixture()
+    dynamic = fet.keep_training_arm(bundle, 'dynamic')
+    frame, model, cif = v3.deephit_landmark_cif(local, dynamic, 'nepc', 0, tf.MAPPING)
+    assert model['training_arm'] == 'dynamic' and len(frame) == len(cif) and frame.risk_score.nunique() > 1
+    full, curve = v3.deephit_auc_curve(frame, cif, model)
+    ref = fet.evaluate_transfer(local, {'dh': dynamic}, endpoints=('nepc',), lab_mapping=tf.MAPPING,
+                                horizons_days=(1000,), n_bootstrap=0, verbose=False)['metrics']
+    ref = ref[ref.config.eq('both')].iloc[0]
+    assert np.isfinite(full['mean_auc']) and full['mean_auc'] == pytest.approx(ref.mean_auc)
+    assert full['uno_c'] == pytest.approx(ref.uno_c) and full['events'] == ref.n_events and len(curve)
+    # A patient subset gets its own grid: identical to notebook 04 run on that subset alone.
+    keep = frame.person_id.astype(int).lt(1000 + 60).to_numpy()
+    sub, _ = v3.deephit_auc_curve(frame[keep], cif[keep], model)
+    ref_sub = fet.evaluate_transfer(local[local.DFCI_MRN.lt(1060)], {'dh': dynamic}, endpoints=('nepc',),
+                                    lab_mapping=tf.MAPPING, horizons_days=(1000,), n_bootstrap=0,
+                                    verbose=False)['metrics']
+    assert sub['mean_auc'] == pytest.approx(ref_sub[ref_sub.config.eq('both')].mean_auc.iloc[0], nan_ok=True)
+    with pytest.raises(ValueError, match='aligned'):
+        v3.deephit_auc_curve(frame, cif[:-1], model)
+    with pytest.raises(ValueError, match='Expected one'):
+        v3.deephit_landmark_cif(local, dynamic, 'nepc', 180, tf.MAPPING)
+
+
+def test_write_figure_manifest_checksums(tmp_path):
+    import hashlib, json
+    pd.DataFrame({'a': [1, 2]}).to_csv(tmp_path / 'x.csv', index=False)
+    m = v3.write_figure_manifest(tmp_path, ['x.csv'], figure='S7', n_bootstrap=10)
+    saved = json.loads((tmp_path / 'figure_manifest.json').read_text())
+    assert saved == m and saved['status'] == 'complete' and saved['figure'] == 'S7'
+    assert saved['files'][0]['md5'] == hashlib.md5((tmp_path / 'x.csv').read_bytes()).hexdigest()
+    with pytest.raises(FileNotFoundError):
+        v3.write_figure_manifest(tmp_path, ['missing.csv'])

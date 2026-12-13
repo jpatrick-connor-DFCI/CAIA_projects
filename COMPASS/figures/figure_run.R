@@ -39,7 +39,9 @@ FIGURES <- c(
   transfer_survival       = TRUE,  # 05_transfer_survival: federated Fig 5 (no-DFCI transfer)
   transfer_checklists     = FALSE, # 06_transfer_checklists: checklist transfer grid, dropped 2026-12-03 (not cited)
   ihc_validation          = TRUE,  # notebook 05: raw-score AUC, Cox HR, time-dependent AUC
-  nepc_tier_specificity    = TRUE)  # notebook 04: NEPC tiers excluding higher tiers (supplement)
+  nepc_tier_specificity   = TRUE,  # notebook 04: NEPC tiers excluding higher tiers (S6)
+  metastatic_transfer     = TRUE,  # testing/04: transfer within metastatic cohorts, EN / XGBoost / DeepHit (S7)
+  avpc_criteria           = TRUE)  # testing/07: AVPC criterion distribution and transfer by criterion (S8)
 
 # Authoritative for both entry scripts, including existing RStudio sessions.
 SUBTYPE_LABEL_VARIANT <- "default"
@@ -134,7 +136,7 @@ for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
     next
   }
   # Groups drawn only from federated exports skip the DFCI patient-level checks.
-  federated_only <- all(vapply(FIGURE_GROUPS[setdiff(groups,c("ihc_validation","nepc_tier_specificity"))],
+  federated_only <- all(vapply(FIGURE_GROUPS[setdiff(groups,STANDALONE_FIGURE_GROUPS)],
     function(g) identical(g$jobs, "federated"), logical(1)))
 
   figure_config <- list(
@@ -153,6 +155,8 @@ for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
     ihc_validation_cohort = Sys.getenv("COMPASS_IHC_FIGURE_COHORT","all"),
     nepc_tier_specificity_path = Sys.getenv("COMPASS_NEPC_TIER_ROOT",
       file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"nepc_tier_specificity")),
+    # S7/S8: testing notebooks write <COMPASS_FIG_ROOT>/reviewer_v3_data/<notebook>/ (v3.output_dirs).
+    reviewer_v3_data_root = Sys.getenv("COMPASS_REVIEWER_V3_DATA_ROOT", file.path(FIG_ROOT, "reviewer_v3_data")),
     # An explicit COMPASS_MANUSCRIPT_FIG_ROOT is the original ADT_figures root; variants nest under it.
     manuscript_fig_root = if (!nzchar(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT"))) figure_arm_root(FIG_ROOT,"ADT") else
       variant_path(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT")),

@@ -1,0 +1,317 @@
+# Supplementary Figures S7 and S8 from the v3 testing notebooks (aggregate tables only; no fits).
+#   S7  testing/04_metastatic_transfer: transfer mean AUC(t) within metastatic cohorts.
+#   S8  testing/07_avpc_criteria: AVPC criterion distribution and transfer by criterion.
+# Each notebook writes its tables and figure_manifest.json (md5 per file) to
+# <COMPASS_FIG_ROOT>/reviewer_v3_data/<notebook>/; this renderer refuses changed or incomplete exports.
+
+# ---- S7: metastatic transfer -------------------------------------------------
+METASTATIC_TRANSFER_FAMILIES <- c(elastic_net_cox="Elastic-net Cox",xgboost_cox="XGBoost",
+  dynamic_deephit="Dynamic DeepHit")
+METASTATIC_TRANSFER_ENDPOINTS <- c(platinum="Platinum",nepc_t1_t2_t3="NEPC (t1–t3)",avpc="AVPC")
+METASTATIC_TRANSFER_COHORTS <- c(`Full`="All patients",`Metastatic (LLM)`="Metastatic (LLM)",
+  `Metastatic (ADT intent)`="Metastatic (ADT intent)",`Metastatic at landmark`="Metastatic at landmark")
+METASTATIC_TRANSFER_COLORS <- stats::setNames(c("#9E9E9E","#D55E00","#0072B2","#009E73"),
+  unname(METASTATIC_TRANSFER_COHORTS))
+METASTATIC_TRANSFER_LANDMARKS <- c(0,180)
+
+metastatic_transfer_tables <- function(tables) {
+  d <- tables$metastatic_mean_auc
+  keys <- c("model_family","landmark_days","endpoint","cohort")
+  needed <- c(keys,"n","events","mean_auc","lower","upper")
+  if(!all(needed %in% names(d))) stop("Missing columns in metastatic_mean_auc.csv: ",
+    paste(setdiff(needed,names(d)),collapse=", "))
+  d <- d[d$model_family %in% names(METASTATIC_TRANSFER_FAMILIES) & d$endpoint %in% names(METASTATIC_TRANSFER_ENDPOINTS) &
+    d$cohort %in% names(METASTATIC_TRANSFER_COHORTS) & d$landmark_days %in% METASTATIC_TRANSFER_LANDMARKS,
+    intersect(c(needed,"uno_c"),names(d)),drop=FALSE]
+  if(anyNA(d[keys]) || anyDuplicated(d[keys])) stop("Missing or duplicate S7 analysis keys")
+  expected <- length(METASTATIC_TRANSFER_FAMILIES)*length(METASTATIC_TRANSFER_ENDPOINTS)*
+    length(METASTATIC_TRANSFER_COHORTS)*length(METASTATIC_TRANSFER_LANDMARKS)
+  if(nrow(d)!=expected) stop("Incomplete S7 export (",nrow(d)," of ",expected,
+    " model x endpoint x cohort x landmark cells); rerun testing notebook 04")
+  if(any(!is.finite(d$n) | d$n<0 | !is.finite(d$events) | d$events<0 | d$events>d$n))
+    stop("Invalid S7 patient or event counts")
+  if(any(is.finite(d$lower)!=is.finite(d$upper)) || any(d$lower>d$upper,na.rm=TRUE) ||
+     any(c(d$mean_auc,d$lower,d$upper)<0 | c(d$mean_auc,d$lower,d$upper)>1,na.rm=TRUE))
+    stop("Invalid S7 mean AUC(t) or confidence interval")
+  # A metastatic cohort is a subset of the full cohort for the same model, endpoint and landmark.
+  full <- d[d$cohort=="Full",c("model_family","landmark_days","endpoint","n","events")]
+  m <- merge(d[d$cohort!="Full",],full,by=c("model_family","landmark_days","endpoint"),suffixes=c("","_full"))
+  if(any(m$n>m$n_full | m$events>m$events_full)) stop("A metastatic S7 cohort is larger than its full cohort")
+  d <- d[order(match(d$model_family,names(METASTATIC_TRANSFER_FAMILIES)),
+    match(d$endpoint,names(METASTATIC_TRANSFER_ENDPOINTS)),d$landmark_days,
+    match(d$cohort,names(METASTATIC_TRANSFER_COHORTS))),,drop=FALSE]
+  rownames(d) <- NULL
+  list(metastatic_mean_auc=d)
+}
+
+# One row per model family, laid out as Figure 5a: landmarks on x, one facet per endpoint,
+# bars dodged by cohort. Cells under the notebook's event floor are labelled n/e.
+metastatic_transfer_panel <- function(d, family, tag, legend=FALSE) {
+  z <- d[d$model_family==family,,drop=FALSE]
+  z$landmark <- factor(paste("Day",z$landmark_days),levels=paste("Day",METASTATIC_TRANSFER_LANDMARKS))
+  z$endpoint_label <- factor(METASTATIC_TRANSFER_ENDPOINTS[z$endpoint],levels=METASTATIC_TRANSFER_ENDPOINTS)
+  z$cohort_label <- factor(METASTATIC_TRANSFER_COHORTS[z$cohort],levels=METASTATIC_TRANSFER_COHORTS)
+  z$value <- z$mean_auc; z$lo <- z$lower; z$hi <- z$upper
+  dodge <- ggplot2::position_dodge(width=.84)
+  p <- ggplot2::ggplot(z,ggplot2::aes(landmark,value,fill=cohort_label,group=cohort_label)) +
+    ggplot2::geom_col(position=dodge,width=.8,na.rm=TRUE) +
+    ggplot2::geom_hline(yintercept=.5,color="grey40",linetype="dotted",linewidth=.5) +
+    ggplot2::geom_text(ggplot2::aes(y=.35,label=ifelse(is.finite(value),"","n/e")),position=dodge,
+      size=2.3,color="grey40",show.legend=FALSE) +
+    ggplot2::scale_fill_manual(values=METASTATIC_TRANSFER_COLORS,name=NULL,drop=FALSE) +
+    ggplot2::facet_grid(.~endpoint_label) +
+    ggplot2::labs(x="Landmark after ADT initiation",y=paste0(METASTATIC_TRANSFER_FAMILIES[[family]],"\nmean AUC(t)"),tag=tag) +
+    federated_transfer_theme() +
+    ggplot2::theme(legend.position=if(legend) "top" else "none",plot.tag.position="topleft",
+      plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1)) +
+    figure_mean_auc_layer(position=dodge,width=.25)
+  auc_break_axis(p,upper=1.04)
+}
+
+metastatic_transfer_panels <- function(tables) {
+  families <- names(METASTATIC_TRANSFER_FAMILIES)
+  lapply(seq_along(families),function(i)
+    metastatic_transfer_panel(tables$metastatic_mean_auc,families[[i]],letters[[i]],legend=i==1L))
+}
+
+figure_stack_grobs <- function(plots, heights) {
+  grobs <- lapply(plots,figure_plot_grob)
+  widths <- do.call(grid::unit.pmax,lapply(grobs,function(g) g$widths))
+  for(i in seq_along(grobs)) grobs[[i]]$widths <- widths
+  gridExtra::arrangeGrob(grobs=grobs,ncol=1,heights=grid::unit(heights,"null"))
+}
+
+metastatic_transfer_scene <- function(tables) figure_stack_grobs(metastatic_transfer_panels(tables),c(1.18,1,1))
+
+metastatic_transfer_caption <- function(manifest) c(
+  "Supplementary Figure S7. Transfer of platinum-trained federated models to Dana-Farber within metastatic cohorts.",
+  paste0("Mean AUC(t) of the frozen no-Dana-Farber elastic-net Cox (a), XGBoost (b) and dynamic DeepHit (c) models at ADT days 0 and 180",
+    " for platinum (the training endpoint), NEPC (pathology tiers 1–3) and strict AVPC, in all scored patients (as Figure 5a) and three metastatic cohorts:",
+    " LLM-abstracted metastatic disease anywhere in the record (Supplementary Figure S2), medication-based ADT intent for metastatic disease,",
+    " and a dated metastasis on or before ADT initiation plus the landmark (the only definition available at prediction time)."),
+  "The record-wide LLM and ADT-intent definitions use information after the landmark, so they are retrospective strata, not deployable subgroups. Nothing is refit; cohorts are subsets of the Figure 5a risk sets.",
+  paste0("Mean AUC(t) is the IPCW cumulative/dynamic AUC on the federated week grid rebuilt in each cohort (event-time quartiles, at most 25 points);",
+    " DeepHit scores CIF(h) at each grid week, elastic-net and XGBoost their risk score. 95% CIs from ",manifest$n_bootstrap,
+    " patient bootstrap draws stratified by event status. Cells with fewer than ",manifest$min_events," events are not estimated (n/e)."),
+  figure_mean_auc_note(),
+  "Patients and events for every cell are in the source table. ADT, androgen-deprivation therapy; AVPC, aggressive-variant prostate cancer; NEPC, neuroendocrine prostate cancer; LLM, large language model.")
+
+# ---- S8: AVPC criteria ---------------------------------------------------------
+AVPC_CRITERIA <- c(C1="Small-cell histology",C2="Exclusively visceral metastases",
+  C3="Predominantly lytic bone metastases",C4="Bulky nodal or prostate/pelvic mass",
+  C5="Low PSA with high-volume bone metastases",C6="NE markers with high LDH/CEA",
+  C7="Rapid progression on ADT")
+# Panel c rows: strict AVPC and the criteria with enough events to estimate (keys -> source endpoint).
+AVPC_CRITERIA_SHOWN <- c(avpc="AVPC (strict)",c1="C1",c3="C3",c4="C4",c7="C7")
+AVPC_CRITERIA_LABELS <- c(avpc="AVPC (strict)",c1="C1 small-cell",c3="C3 lytic bone",c4="C4 bulky mass",
+  c7="C7 rapid progression")
+
+avpc_criteria_tables <- function(tables) {
+  counts <- tables$avpc_criterion_counts; patterns <- tables$avpc_criterion_patterns
+  perf <- tables$transfer_by_avpc_criterion
+  need <- list(counts=c("criterion","cases","total_cases"),patterns=c("pattern","cases","n_criteria"),
+    perf=c("endpoint","landmark_days","n","events","mean_auc","lower","upper"))
+  have <- list(counts=counts,patterns=patterns,perf=perf)
+  for(name in names(need)) if(!all(need[[name]] %in% names(have[[name]])))
+    stop("Missing columns in AVPC criterion table ",name,": ",paste(setdiff(need[[name]],names(have[[name]])),collapse=", "))
+  total <- unique(counts$total_cases)
+  if(length(total)!=1L || !is.finite(total) || total<1) stop("Inconsistent AVPC case total")
+  per <- counts[counts$criterion %in% names(AVPC_CRITERIA),,drop=FALSE]
+  if(!setequal(per$criterion,names(AVPC_CRITERIA)) || anyDuplicated(per$criterion)) stop("AVPC counts need C1-C7 once each")
+  if(anyDuplicated(patterns$pattern) || any(patterns$cases<1) || sum(patterns$cases)!=total)
+    stop("AVPC criterion combinations do not add up to the AVPC cases")
+  on <- lapply(strsplit(patterns$pattern,"+",fixed=TRUE),function(x) setdiff(x,"none"))
+  if(any(!unlist(on) %in% names(AVPC_CRITERIA)) || any(lengths(on)!=patterns$n_criteria))
+    stop("Invalid AVPC criterion combination")
+  implied <- vapply(per$criterion,function(k) sum(patterns$cases[vapply(on,function(x) k %in% x,logical(1))]),numeric(1))
+  if(any(implied!=per$cases)) stop("AVPC per-criterion counts disagree with the combinations")
+  perf <- perf[perf$endpoint %in% AVPC_CRITERIA_SHOWN & perf$landmark_days %in% METASTATIC_TRANSFER_LANDMARKS,,drop=FALSE]
+  if(anyDuplicated(perf[c("endpoint","landmark_days")]) ||
+     nrow(perf)!=length(AVPC_CRITERIA_SHOWN)*length(METASTATIC_TRANSFER_LANDMARKS))
+    stop("Incomplete AVPC criterion transfer export; rerun testing notebook 07")
+  if(any(!is.finite(perf$n) | !is.finite(perf$events) | perf$events<0 | perf$events>perf$n) ||
+     any(is.finite(perf$lower)!=is.finite(perf$upper)) || any(perf$lower>perf$upper,na.rm=TRUE) ||
+     any(c(perf$mean_auc,perf$lower,perf$upper)<0 | c(perf$mean_auc,perf$lower,perf$upper)>1,na.rm=TRUE))
+    stop("Invalid AVPC criterion transfer estimates")
+  perf$outcome <- names(AVPC_CRITERIA_SHOWN)[match(perf$endpoint,AVPC_CRITERIA_SHOWN)]
+  per <- per[match(names(AVPC_CRITERIA),per$criterion),c("criterion","cases","total_cases"),drop=FALSE]
+  patterns <- patterns[order(-patterns$cases,patterns$n_criteria,patterns$pattern),c("pattern","cases","n_criteria"),drop=FALSE]
+  rownames(per) <- rownames(patterns) <- rownames(perf) <- NULL
+  list(criterion_counts=per,criterion_patterns=patterns,transfer_by_criterion=perf)
+}
+
+avpc_criteria_theme <- function() ggplot2::theme_classic() + figure_font_theme() +
+  ggplot2::theme(plot.tag.position="topleft",plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1),
+    plot.margin=ggplot2::margin(8,8,8,8))
+
+# a: cases meeting each criterion (not mutually exclusive), with the share of AVPC cases.
+avpc_criterion_count_panel <- function(counts) {
+  d <- counts
+  d$label <- factor(paste(d$criterion,AVPC_CRITERIA[d$criterion]),levels=rev(paste(names(AVPC_CRITERIA),AVPC_CRITERIA)))
+  d$text <- sprintf("%d (%.0f%%)",as.integer(d$cases),100*d$cases/d$total_cases)
+  ggplot2::ggplot(d,ggplot2::aes(cases,label)) +
+    ggplot2::geom_col(fill="#2a78d6",width=.7) +
+    ggplot2::geom_text(ggplot2::aes(label=text),hjust=-.12,size=2.5) +
+    ggplot2::scale_x_continuous(expand=ggplot2::expansion(mult=c(0,.32))) +
+    ggplot2::labs(x=sprintf("AVPC cases meeting the criterion (of %s)",format(d$total_cases[1],big.mark=",")),y=NULL,tag="a") +
+    avpc_criteria_theme()
+}
+
+# b: UpSet-style exact combinations; bars above a criterion matrix on the same x positions.
+avpc_criterion_upset_panels <- function(patterns) {
+  levels <- patterns$pattern
+  bars <- ggplot2::ggplot(transform(patterns,pattern=factor(pattern,levels=levels)),ggplot2::aes(pattern,cases)) +
+    ggplot2::geom_col(fill="#2a78d6",width=.7) +
+    ggplot2::geom_text(ggplot2::aes(label=cases),vjust=-.4,size=2.5) +
+    ggplot2::scale_y_continuous(expand=ggplot2::expansion(mult=c(0,.15))) +
+    ggplot2::labs(x=NULL,y="AVPC cases",tag="b") + avpc_criteria_theme() +
+    ggplot2::theme(axis.text.x=ggplot2::element_blank(),axis.ticks.x=ggplot2::element_blank(),
+      axis.line.x=ggplot2::element_blank(),plot.margin=ggplot2::margin(8,8,0,8))
+  grid_rows <- expand.grid(pattern=levels,criterion=names(AVPC_CRITERIA),stringsAsFactors=FALSE)
+  members <- stats::setNames(strsplit(levels,"+",fixed=TRUE),levels)
+  grid_rows$on <- mapply(function(p,k) k %in% members[[p]],grid_rows$pattern,grid_rows$criterion)
+  grid_rows$y <- length(AVPC_CRITERIA)+1L-match(grid_rows$criterion,names(AVPC_CRITERIA))
+  grid_rows$pattern <- factor(grid_rows$pattern,levels=levels)
+  spans <- do.call(rbind,lapply(levels,function(p) {
+    y <- grid_rows$y[grid_rows$pattern==p & grid_rows$on]
+    if(length(y)<2L) return(NULL)
+    data.frame(pattern=factor(p,levels=levels),lo=min(y),hi=max(y))
+  }))
+  matrix <- ggplot2::ggplot(grid_rows,ggplot2::aes(pattern,y)) +
+    ggplot2::geom_point(ggplot2::aes(color=on),size=2) +
+    (if(!is.null(spans)) ggplot2::geom_linerange(data=spans,ggplot2::aes(x=pattern,ymin=lo,ymax=hi),
+      inherit.aes=FALSE,color="#222222",linewidth=.6) else NULL) +
+    ggplot2::scale_color_manual(values=c(`TRUE`="#222222",`FALSE`="#DDDDDD"),guide="none") +
+    ggplot2::scale_y_continuous(breaks=seq_along(AVPC_CRITERIA),labels=rev(names(AVPC_CRITERIA)),
+      expand=ggplot2::expansion(add=.6)) +
+    # A blank tag keeps the gtable layout identical to the bars, so their columns align.
+    ggplot2::labs(x="Exact criterion combination",y=NULL,tag=" ") + avpc_criteria_theme() +
+    ggplot2::theme(axis.text.x=ggplot2::element_blank(),axis.ticks=ggplot2::element_blank(),
+      axis.line=ggplot2::element_blank(),plot.margin=ggplot2::margin(0,8,8,8))
+  list(bars=bars,matrix=matrix)
+}
+
+# c: transferred XGBoost score, strict AVPC and each criterion as its own endpoint (S6 layout).
+avpc_criterion_transfer_panel <- function(perf) figure_validation_panel(perf,AVPC_CRITERIA_LABELS,
+  "mean_auc","lower","upper",NULL,"Mean AUC(t)",tag="c",headers=FALSE)
+
+avpc_criteria_panels <- function(tables) c(list(counts=avpc_criterion_count_panel(tables$criterion_counts)),
+  avpc_criterion_upset_panels(tables$criterion_patterns),list(transfer=avpc_criterion_transfer_panel(tables$transfer_by_criterion)))
+
+avpc_criteria_scene <- function(tables) {
+  p <- avpc_criteria_panels(tables)
+  upset <- figure_stack_grobs(list(p$bars,p$matrix),c(1.5,1))
+  top <- gridExtra::arrangeGrob(figure_plot_grob(p$counts),upset,ncol=2,widths=c(4.2,5.8))
+  forest <- list(figure_plot_grob(p$transfer$plot),figure_plot_grob(p$transfer$labels))
+  heights <- do.call(grid::unit.pmax,lapply(forest,function(g) g$heights))
+  for(i in seq_along(forest)) forest[[i]]$heights <- heights
+  bottom <- gridExtra::arrangeGrob(grobs=forest,nrow=1,widths=c(6.2,3.8),
+    bottom=grid::textGrob(paste0("●  Day 0       ▲  Day 180     |     Landmarks after ADT initiation; ",
+      if(figure_mean_auc_ci()) "bars show 95% CIs" else "mean AUC(t) values label points"),gp=figure_text_gpar("legend")))
+  gridExtra::arrangeGrob(top,bottom,ncol=1,heights=grid::unit(c(1,1.15),"null"))
+}
+
+avpc_criteria_caption <- function(manifest) c(
+  "Supplementary Figure S8. Aparicio criteria supporting the AVPC labels and transfer of the federated XGBoost score by criterion.",
+  paste0("(a) Number (%) of the ",format(manifest$n_avpc_cases,big.mark=",")," LLM-labelled AVPC cases in the Dana-Farber analysis cohort meeting each criterion (C1–C7, Aparicio et al. 2013); criteria are not mutually exclusive.",
+    " (b) Exact criterion combinations among the same cases (bars) and the criteria in each combination (filled dots)."),
+  paste0("(c) Mean AUC(t) of the frozen no-Dana-Farber XGBoost platinum score at ADT days 0 and 180 for strict AVPC (as Figure 5a) and for criteria C1, C3, C4 and C7, each scored as its own endpoint",
+    " in the whole cohort (the first dated occurrence of the criterion, not only AVPC cases), with the transfer's feature build and incident-event gate.",
+    " Patients meeting a criterion without a date are excluded from that endpoint, not counted as event-free. C2, C5 and C6 had too few events to estimate."),
+  paste0("Text beside each estimate gives the mean AUC(t) (95% CI) and events/patients. 95% CIs from ",manifest$n_bootstrap,
+    " patient bootstrap draws stratified by event status; fewer than ",manifest$min_events," events are not estimated."),
+  figure_mean_auc_note(),
+  "AVPC, aggressive-variant prostate cancer; ADT, androgen-deprivation therapy; CEA, carcinoembryonic antigen; LDH, lactate dehydrogenase; LLM, large language model; NE, neuroendocrine; PSA, prostate-specific antigen.")
+
+# ---- Shared runner -------------------------------------------------------------------
+REVIEWER_SUPPLEMENTS <- list(
+  metastatic_transfer=list(notebook="04_metastatic_transfer",figure="S7_metastatic_transfer",
+    files="metastatic_mean_auc.csv",tables=metastatic_transfer_tables,scene=metastatic_transfer_scene,
+    panels=function(t) metastatic_transfer_panels(t),caption=metastatic_transfer_caption,height=8.2),
+  avpc_criteria=list(notebook="07_avpc_criteria",figure="S8_avpc_criteria",
+    files=c("avpc_criterion_counts.csv","avpc_criterion_patterns.csv","transfer_by_avpc_criterion.csv"),
+    tables=avpc_criteria_tables,scene=avpc_criteria_scene,
+    panels=function(t) {p <- avpc_criteria_panels(t); list(p$counts,p$bars,p$matrix,p$transfer$plot)},
+    caption=avpc_criteria_caption,height=8.4))
+
+reviewer_supplement_input <- function(config, key) {
+  root <- config$reviewer_v3_data_root
+  if(is.null(root)) root <- file.path(config$fig_root,"reviewer_v3_data")
+  file.path(root,REVIEWER_SUPPLEMENTS[[key]]$notebook)
+}
+
+run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare_overwrite=FALSE,render_overwrite=FALSE,dpi=200) {
+  stage <- match.arg(stage,c("all","prepare","render"))
+  spec <- REVIEWER_SUPPLEMENTS[[key]]
+  if(is.null(spec)) stop("Unknown reviewer supplement: ",key)
+  input <- reviewer_supplement_input(config,key)
+  cache <- file.path(config$cache_root,key)
+  output_root <- config$manuscript_fig_root
+  if(is.null(output_root)) output_root <- file.path(config$fig_root,"ADT_figures")
+  data_root <- figure_manuscript_data_root(config)
+  nested <- function(x,y) identical(figure_absolute_path(x),figure_absolute_path(y)) ||
+    startsWith(figure_absolute_path(x),paste0(figure_absolute_path(y),"/"))
+  if(nested(input,output_root) || nested(output_root,input) || nested(cache,output_root) || nested(output_root,cache) ||
+     nested(data_root,output_root))
+    stop(spec$figure," inputs/cache, figure exports and figure data must be separate, non-nested directories")
+  dir.create(cache,recursive=TRUE,showWarnings=FALSE)
+  snapshot <- file.path(cache,"prepared.rds")
+  if(stage!="render") {
+    path <- file.path(input,"figure_manifest.json")
+    if(!file.exists(path)) stop("Run the last cell of testing/",spec$notebook,".ipynb first: ",path)
+    manifest <- jsonlite::fromJSON(path)
+    if(!identical(as.integer(manifest$schema_version),1L) || !identical(manifest$status,"complete") ||
+       !identical(manifest$figure,spec$figure) || !setequal(manifest$landmarks,METASTATIC_TRANSFER_LANDMARKS) ||
+       !identical(manifest$config,"both"))
+      stop("Invalid ",spec$figure," manifest: ",path)
+    if(!setequal(manifest$files$name,spec$files) || anyDuplicated(manifest$files$name)) stop("Invalid ",spec$figure," file list")
+    paths <- file.path(input,manifest$files$name)
+    if(any(!file.exists(paths)) || !identical(unname(tools::md5sum(paths)),manifest$files$md5))
+      stop(spec$figure," exports changed; rerun testing/",spec$notebook,".ipynb")
+    signature <- list(manifest=unname(tools::md5sum(path)),
+      code=unname(tools::md5sum(file.path(script_dir,c("reviewer_supplements.R","figure_typography.R","manuscript_data.R")))),
+      font=FIGURE_FONT,typography=FIGURE_TYPOGRAPHY,mean_auc_display=figure_mean_auc_display())
+    old <- if(file.exists(snapshot)) readRDS(snapshot) else NULL
+    if(prepare_overwrite || is.null(old) || !identical(old$signature,signature)) {
+      source_tables <- stats::setNames(lapply(paths,function(p) utils::read.csv(p,stringsAsFactors=FALSE,check.names=FALSE)),
+        tools::file_path_sans_ext(manifest$files$name))
+      tables <- spec$tables(source_tables)
+      figure_atomic_rds(list(signature=signature,manifest=manifest,tables=tables,source_tables=source_tables,
+        plot=spec$scene(tables)),snapshot)
+    }
+  }
+  if(!file.exists(snapshot)) stop("No prepared ",spec$figure,"; run final_figure_data_prep.R first")
+  prepared <- readRDS(snapshot)
+  if(!identical(prepared$signature$mean_auc_display,figure_mean_auc_display()))
+    stop("Mean AUC(t) display changed; rerun final_figure_data_prep.R with COMPASS_MEAN_AUC_DISPLAY=",figure_mean_auc_display())
+  if(stage!="prepare") {
+    filename <- paste0(spec$figure,".pdf")
+    dir.create(file.path(output_root,"supplement"),recursive=TRUE,showWarnings=FALSE)
+    path <- file.path(output_root,"supplement",filename)
+    receipt <- file.path(cache,"rendered.rds")
+    signature <- list(prepared=prepared$signature,output=figure_absolute_path(path),
+      data=figure_absolute_path(data_root),dpi=dpi)
+    previous <- if(file.exists(receipt)) readRDS(receipt) else NULL
+    unchanged <- file.exists(path) && identical(previous$pdf,unname(tools::md5sum(path)))
+    if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
+      temporary <- tempfile(paste0(".",key,"-"),tmpdir=dirname(path),fileext=".pdf")
+      ggplot2::ggsave(temporary,prepared$plot,width=FIGURE_MANUSCRIPT_WIDTH,height=spec$height,dpi=dpi,
+        device=figure_pdf_device,bg="white")
+      if(!file.rename(temporary,path)) stop("Cannot publish ",spec$figure)
+    }
+    data_out <- file.path(data_root,"supplement",key)
+    dir.create(data_out,recursive=TRUE,showWarnings=FALSE)
+    for(name in names(prepared$tables))
+      utils::write.csv(prepared$tables[[name]],file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
+    jsonlite::write_json(prepared$manifest,file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)
+    writeLines(spec$caption(prepared$manifest),file.path(data_out,"caption.txt"))
+    figure_atomic_rds(list(signature=signature,pdf=unname(tools::md5sum(path))),receipt)
+    manuscript_publish_standalone(config,file.path("supplement",filename),spec$panels(prepared$tables),
+      c(stats::setNames(prepared$tables,paste0("shown_",names(prepared$tables))),
+        stats::setNames(prepared$source_tables,paste0("source_",names(prepared$source_tables)))),
+      file.path(data_out,"caption.txt"),
+      list(preparation=prepared$signature,analysis_manifest=prepared$manifest,figure_md5=unname(tools::md5sum(path))))
+    message(spec$figure,": ",path)
+  }
+  invisible(list(snapshot=snapshot,key=key))
+}

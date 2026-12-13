@@ -464,6 +464,23 @@ risk <- plot_federated_transfer_horizon_risk(km_tables,"xgboost_cox",180L)
 risk_q <- plot_federated_transfer_horizon_risk(km_tables,"xgboost_cox",180L,score_stratifier="score_extreme")
 stopifnot(identical(levels(risk_q$data$group)[1:2],c("Q1","Q5")),
   identical(levels(risk_q$data$stratifier_label)[1],"XGBoost Quintiles"))
+# Main Figure 5 f-h (2026-12-11): the score is split at its median; KM panels c-e keep Q1/Q5.
+risk_half <- plot_federated_transfer_horizon_risk(km_tables,"xgboost_cox",180L,score_stratifier="score_half")
+half_rows <- filter(km_tables$gradient,stratifier=="score_half",model_family=="xgboost_cox",landmark_days==180,endpoint=="platinum")
+seq_platinum <- filter(km_input,clock=="sequencing",endpoint=="platinum",model_family=="xgboost_cox",landmark_days==180)
+stopifnot(identical(levels(risk_half$data$group)[1:2],c("Bottom 50%","Top 50%")),
+  identical(levels(risk_half$data$stratifier_label)[1],"XGBoost score"),
+  setequal(half_rows$group,c("low score","high score")),all(half_rows$clock=="sequencing"),
+  sum(half_rows$n)==sum(is.finite(seq_platinum$risk_score)))
+fig5_half <- manuscript_federated_transfer_km(km_tables,probability=TRUE,extreme_percent=20L,
+  probability_endpoints=TRUE,probability_half=TRUE)
+stopifnot(all(vapply(fig5_half$km,function(p) setequal(as.character(p$data$stratum),c("Bottom 20%","Top 20%")),logical(1))),
+  all(vapply(fig5_half$probability_panels,function(p) any(p$data$stratifier=="score_half") &&
+    !any(p$data$stratifier=="score_extreme"),logical(1))),
+  grepl("the top and bottom halves (above vs at or below the median)",paste(fig5_half$legend,collapse="\n"),fixed=TRUE),
+  grepl("bottom and top halves of the score",manuscript_transfer_main_caption(),fixed=TRUE),
+  inherits(try(manuscript_federated_transfer_km(km_tables,probability=TRUE,probability_endpoints=TRUE,
+    probability_tertile=TRUE,probability_half=TRUE),silent=TRUE),"try-error"))
 stopifnot(inherits(fig5_main$plot,"gtable"),length(fig5_main$spec$titles)==5,
   tail(fig5_main$spec$titles,1)=="5-year platinum probability",
   all(fig5_main$data$model_family=="xgboost_cox"),

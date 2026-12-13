@@ -105,8 +105,11 @@ clock. Each gene counts once if it has any alteration. Each
 score uses the corresponding ADT-landmark model and pre-landmark laboratory
 values. Score and Gleason do not require sequencing; missing Gleason does not
 restrict the score or gene sets. The continuous score includes all quintiles.
-Rows run in letter order: a, b, c/d/e, f/g/h. Panels f/g/h show 5-year event
-probabilities (`FEDERATED_TRANSFER_KM_HORIZON = 1825`); a group whose follow-up
+Rows run in letter order: a, b, c/d/e, f/g/h. KM panels c/d/e compare score quintiles
+Q1 vs Q5. Panels f/g/h show 5-year event
+probabilities (`FEDERATED_TRANSFER_KM_HORIZON = 1825`) by score halves (median split,
+`score_half`; ties at the median go to the bottom half; `probability_half=TRUE`), Gleason
+≤7/≥8 and no/any TSG alteration; a group whose follow-up
 never reaches sequencing +5 years is labeled "Not estimable". Cox HR cells
 (panel b) are fitted whenever at least one event is observed
 (`FEDERATED_TRANSFER_COX_HR_MIN_EVENTS = 1`); KM curves still need 5 events. Rerun
@@ -119,6 +122,8 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
 | `main/06_ihc_validation.pdf` | `ihc_validation.R` (notebook 05): four outcome-specific maps of binary AUC versus survival mean AUC(t), with marginal CIs; four IHC outcomes (any IHC, NE marker-positive, AR marker-negative, strict NE+/AR-) |
 | `supplement/S6_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
+| `supplement/S7_metastatic_transfer.pdf` | `reviewer_supplements.R` (testing notebook 04): elastic-net Cox, XGBoost and dynamic DeepHit mean AUC(t) for platinum, NEPC (t1–t3) and strict AVPC in all patients and three metastatic cohorts |
+| `supplement/S8_avpc_criteria.pdf` | `reviewer_supplements.R` (testing notebook 07): AVPC criterion counts and exact combinations, and XGBoost mean AUC(t) for strict AVPC and C1, C3, C4, C7 |
 | `supplement/federated_checklist_transfer/*.pdf` | Landmark × horizon checklists; AUC for platinum, NEPC tiers 1 / 1–2 / 1–3 and AVPC, KM for platinum, NEPC tiers 1–3 and AVPC (as Figure 5) |
 
 The numbered checklist-transfer S7 and Cox-cohort S9 have been removed; the former
@@ -210,6 +215,8 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_checklists` | `06_transfer_checklists/` | Unnumbered transfer checklist alternatives, plus one panel per landmark x horizon |
 | `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation/`) | Main Fig 6, notebook 05: raw risk-score binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
 | `nepc_tier_specificity` (enabled by default) | `supplement/S6_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 6, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180 |
+| `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, testing notebook 04: one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
+| `avpc_criteria` (enabled by default) | `supplement/S8_avpc_criteria.pdf` (data in `ADT_figure_data/supplement/avpc_criteria/`) | Supplementary Fig 8, testing notebook 07: (a) cases per criterion, (b) UpSet combinations, (c) S6-style mean AUC(t) forest for strict AVPC, C1, C3, C4, C7 |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
 score export. It reuses frozen no-DFCI XGBoost scores for the union-NEPC endpoint.
@@ -254,6 +261,24 @@ Output: `supplement/S6_nepc_tier_specificity.pdf`, with aggregate CSVs, provenan
 caption in `supplement/nepc_tier_specificity/` under the figure data root (see below). A previous
 `nepc_tiers_excluding_higher.pdf` is moved into the cache. Validate with
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
+
+### S7 and S8 (testing notebooks 04 and 07)
+
+Both groups read the aggregate tables and `figure_manifest.json` (md5 per file) that the last
+cell of each testing notebook writes to `<COMPASS_FIG_ROOT>/reviewer_v3_data/<notebook>/`
+(`COMPASS_REVIEWER_V3_DATA_ROOT` overrides the root). Like S6 they have their own
+checksum-validated snapshot and do not need notebook 06:
+
+```bash
+COMPASS_FIGURE_GROUPS=metastatic_transfer,avpc_criteria Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+COMPASS_FIGURE_GROUPS=metastatic_transfer,avpc_criteria Rscript COMPASS/notebooks/figures/run_figure_render.R
+```
+
+S7 needs every model x endpoint x cohort x landmark cell; testing notebook 04 re-scores the
+dynamic DeepHit arm (not in `transfer_scores.csv`) with notebook 04's frame build, so it needs
+`torch`, and checks the full-cohort DeepHit estimates against `transfer_metrics.csv`. Cells below
+the notebook's 10-event floor are drawn as n/e. Validate with `pytest tests/test_reviewer_v3.py`
+and `Rscript tests/test_reviewer_supplements.R`.
 
 The IHC group consumes the aggregate exports and final `figure_manifest.json` from
 [`05_LR_for_IHC.ipynb`](../notebooks/manuscript/05_LR_for_IHC.ipynb).
