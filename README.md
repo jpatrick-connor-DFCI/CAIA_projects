@@ -110,8 +110,7 @@ COMPASS/
 │   │   ├── 05_LR_for_IHC.ipynb           # risk score -> future OncoPanel IHC / NE marker+ / NE+/AR- / AR marker- (LR + survival, Fig 6 export)
 │   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
 │   ├── testing/                          # v3 TODO co-author requests (helpers: federated_models/reviewer_v3.py)
-│   │   └── reviewer_v3_testing.ipynb     # one notebook, collapsed sections 01-08 (outputs in reviewer_v3{,_data}/<section>/):
-│   │                                     #   01 calibration · 02 decision curve + enrichment · 03 two-sided Fisher (Fig 2d)
+│   │   └── reviewer_v3_testing.ipynb     # one notebook, collapsed sections 04-08 (outputs in reviewer_v3{,_data}/<section>/):
 │   │                                     #   04 metastatic transfer (S7) · 05 lead time + SHAP · 06 PSA direction
 │   │                                     #   07 AVPC C1-C7 (S8) · 08 Fig 5 f-h all quintiles
 │   ├── text_interpretability/            # what the clinical text says about the risk score

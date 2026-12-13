@@ -20,56 +20,12 @@ def synthetic(n=600, seed=0, censor=True):
                          'duration_days': np.maximum(t, 1.0), 'event': (t_event <= t_cens).astype(int)})
 
 
-def test_net_benefit_matches_hand_calculation_without_censoring():
-    d = pd.DataFrame({'duration_days': [10, 20, 30, 400, 500, 600, 700, 800.],
-                      'event': [1, 1, 1, 0, 0, 0, 0, 0]})
-    prob = np.array([.9, .8, .1, .7, .1, .1, .1, .1])
-    nb = v3.net_benefit(d.duration_days, d.event, prob, 365, [0.2])
-    row = nb.iloc[0]
-    prevalence, odds = 3 / 8, .2 / .8
-    assert row.treat_all == pytest.approx(prevalence - (1 - prevalence) * odds)
-    # Flagged: 3 patients, 2 events -> TP 2/8, FP 1/8.
-    assert row.flagged_fraction == pytest.approx(3 / 8)
-    assert row.net_benefit == pytest.approx(2 / 8 - 1 / 8 * odds)
-    assert v3.net_benefit(d.duration_days, d.event, prob, 365, [0.95]).net_benefit.iloc[0] == 0
 
 
-def test_logistic_calibration_recovers_perfect_model():
-    rng = np.random.default_rng(0)
-    n = 4000
-    p = rng.uniform(.05, .6, n)
-    event_by_h = rng.uniform(size=n) < p
-    # Events before the horizon, everyone else followed well past it: no censoring before 365.
-    t = np.where(event_by_h, rng.uniform(1, 364, n), rng.uniform(400, 900, n))
-    intercept, slope = v3.logistic_calibration(p, t, event_by_h.astype(int), 365)
-    assert abs(intercept) < .1 and abs(slope - 1) < .15
-    a2, s2 = v3.logistic_calibration(np.clip(p * .5, 1e-3, 1), t, event_by_h.astype(int), 365)
-    assert a2 > .4   # underpredicted risk -> positive calibration intercept
 
 
-def test_recalibrated_risk_and_summary():
-    d = synthetic()
-    p = v3.recalibrated_risk(d, 730, 'baseline')
-    assert np.all((p > 0) & (p < 1))
-    # Baseline update makes mean predicted ~ KM observed.
-    from reviewer_questions import km_risk
-    assert p.mean() == pytest.approx(km_risk(d.duration_days, d.event, 730), rel=.15)
-    versions = {'baseline': lambda z, h: v3.recalibrated_risk(z, h, 'baseline'),
-                'slope': lambda z, h: v3.recalibrated_risk(z, h, 'slope')}
-    s = v3.calibration_summary(d, versions, (365, 730), n_boot=30)
-    assert set(s.version) == {'baseline', 'slope'} and len(s) == 4
-    assert s.loc[s.version.eq('slope'), 'calibration_slope'].between(.6, 1.6).all()
-    pts = v3.calibration_points(d, p, 730, n_boot=30)
-    assert (pts.events >= 10).all() and pts.n.sum() == len(d)
 
 
-def test_flag_rule_enrichment():
-    d = synthetic(seed=2)
-    out = v3.flag_rule(d, 730, .2)
-    assert out['flagged_fraction'] == pytest.approx(.2, abs=.01)
-    assert out['fold_enrichment'] > 1 and out['ppv'] > out['unflagged_risk']
-    assert out['number_needed_to_test'] == pytest.approx(1 / out['ppv'])
-    assert 0 < out['sensitivity'] < 1
 
 
 def test_score_quantile_matches_r_tie_contract():
@@ -88,10 +44,6 @@ def test_quintile_cox_and_event_probability():
     assert prob.probability.is_monotonic_increasing
 
 
-def test_enrichment_test_two_sided_vs_one_sided():
-    r = v3.enrichment_test(20, 30, 50, 900)
-    assert r['odds_ratio'] > 1 and r['or_lower'] > 1
-    assert r['p_one_sided_greater'] <= r['p_two_sided'] <= 2 * r['p_one_sided_greater'] + 1e-12
 
 
 def test_criterion_patterns_and_dates():
