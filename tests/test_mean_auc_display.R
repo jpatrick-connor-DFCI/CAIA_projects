@@ -35,6 +35,15 @@ local({
     FEDERATED_MODEL_COLORS,mean_auc_display="unlabelled")
   stopifnot(intervals(unlabelled)==0L,length(labels(unlabelled))==0L,
     identical(unlabelled$data$value,performance$auc),identical(unlabelled$data$lo,performance$auc_lo))
+  # rhino_data_v3 CI columns reach the Figure 4/S5 error bars; bad intervals are rejected.
+  v3 <- tibble(name="XGBoost Survival",landmark=c(0,180),auc=c(.7,.75),test_mean_auc_t=c(.7,.75),
+    test_mean_auc_t_ci_lower=c(.6,.65),test_mean_auc_t_ci_upper=c(.8,.85))
+  v3_plot <- plot_model_discrimination(v3,"auc","Mean AUC(t)",FEDERATED_MODEL_COLORS,mean_auc_display="ci")
+  stopifnot(intervals(v3_plot)==1L,identical(v3_plot$data$lo,c(.6,.65)),identical(v3_plot$data$hi,c(.8,.85)),
+    identical(federated_check_auc_ci(v3,"test")$test_mean_auc_t_ci_lower,c(.6,.65)),
+    all(is.na(federated_check_auc_ci(v3[c("test_mean_auc_t")],"test")$test_mean_auc_t_ci_upper)),
+    inherits(tryCatch(federated_check_auc_ci(mutate(v3,test_mean_auc_t_ci_upper=.5),"test"),
+      error=identity),"error"))
   for(mode in c("values","ci")) {
     Sys.setenv(COMPASS_MEAN_AUC_DISPLAY=mode)
     plots <- list(

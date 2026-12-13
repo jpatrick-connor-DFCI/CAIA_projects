@@ -853,7 +853,9 @@ plot_model_discrimination <- function(data, metric, ylabel, colors,
       value = .data[[metric]])
   # Optional exported CIs; never infer uncertainty from the point estimate.
   ci_column <- function(suffix) {
-    candidates <- c(paste0(metric,"_",suffix), if(metric=="auc") paste0("test_mean_auc_t_",suffix))
+    # Federated deliveries (rhino_data_v3) name them test_mean_auc_t_ci_lower/_ci_upper.
+    candidates <- c(paste0(metric,"_",suffix), if(metric=="auc") c(paste0("test_mean_auc_t_",suffix),
+      paste0("test_mean_auc_t_ci_",c(lo="lower",hi="upper")[[suffix]])))
     column <- intersect(candidates,names(data))
     if(length(column)) data[[column[1L]]] else rep(NA_real_,nrow(data))
   }

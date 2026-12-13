@@ -965,6 +965,22 @@ federated_deephit_metric_sources <- function(federated_path, variant="pooled") {
 federated_deephit_metric_paths <- function(federated_path, variant="pooled")
   unlist(federated_deephit_metric_sources(federated_path,variant),use.names=FALSE)
 
+# Federated held-out mean AUC(t) 95% CIs (rhino_data_v3: test_mean_auc_t_ci_lower/_ci_upper).
+# Missing columns become NA, so the figure marks those rows "CI unavailable".
+FEDERATED_AUC_CI_COLUMNS <- c("test_mean_auc_t_ci_lower","test_mean_auc_t_ci_upper")
+federated_check_auc_ci <- function(d,what) {
+  for(column in setdiff(FEDERATED_AUC_CI_COLUMNS,names(d))) d[[column]] <- NA_real_
+  lo <- d$test_mean_auc_t_ci_lower; hi <- d$test_mean_auc_t_ci_upper
+  if((!is.numeric(lo) && !all(is.na(lo))) || (!is.numeric(hi) && !all(is.na(hi))))
+    stop("Non-numeric mean AUC(t) CI in ",what)
+  lo <- suppressWarnings(as.numeric(lo)); hi <- suppressWarnings(as.numeric(hi))
+  if(any(xor(is.na(lo),is.na(hi))) || any(!is.na(lo) & (lo<0 | hi>1 | lo>hi)) ||
+     any(!is.na(lo) & !is.na(d$test_mean_auc_t) & (d$test_mean_auc_t<lo-1e-9 | d$test_mean_auc_t>hi+1e-9)))
+    stop("Invalid mean AUC(t) CI in ",what," (need 0 <= lower <= estimate <= upper <= 1)")
+  d$test_mean_auc_t_ci_lower <- lo; d$test_mean_auc_t_ci_upper <- hi
+  d
+}
+
 load_federated_dynamic_deephit <- function(federated_path,variant="pooled") {
   found <- FALSE
   for(paths in federated_deephit_metric_sources(federated_path,variant)) {
@@ -992,6 +1008,7 @@ load_federated_dynamic_deephit <- function(federated_path,variant="pooled") {
     stop("Invalid dynamic DeepHit held-out metrics in ",path)
   if(!any(is.finite(d$test_mean_auc_t))) return(NULL)
   if(!"test_c_index" %in% names(d)) d$test_c_index <- NA_real_
+  d <- federated_check_auc_ci(d,paste("federated dynamic DeepHit metrics",path))
   d <- d %>% tidyr::complete(landmark_days=c(0,180)) %>%
     dplyr::mutate(name=if(variant=="pooled") "Dynamic DeepHit" else "Dynamic DeepHit, no DFCI",
       landmark=landmark_days,auc=test_mean_auc_t,cindex=test_c_index,
@@ -1062,6 +1079,7 @@ load_federated_multivariable <- function(path, family=names(FEDERATED_MULTIVARIA
       if(any(!is.na(d[[column]]) & (!is.finite(d[[column]]) | d[[column]]<0 | d[[column]]>1)))
         stop("Invalid ",spec$label," metric: ",column)
     }
+    d <- federated_check_auc_ci(d,what)
     if(any(!is.na(d$n_test) & (!is.finite(d$n_test) | d$n_test<0)) ||
        any(!is.na(d$n_events_test) & (!is.finite(d$n_events_test) | d$n_events_test<0 | d$n_events_test>d$n_test),na.rm=TRUE))
       stop("Invalid ",spec$label," test counts")
@@ -3148,13 +3166,13 @@ manuscript_captions_default <- function() {
       "Panels a and b display features with finite estimates, absolute log hazard ratios of at most 4, and confidence-interval upper-to-lower ratios below 100; mean-feature q values were calculated before these display exclusions. Panels c-f were drawn from aggregate site exports (binned means and Kaplan-Meier curves) without patient-level data. Cohorts included 22,138 patients (664 platinum events) at day 0 and 21,216 (564) at day 180; by site at day 0, Dana-Farber contributed 5,853 (231 events), Fred Hutch 3,277 (90), Johns Hopkins 3,069 (35), and MSK 9,939 (308). The trajectory analyses include 22,035 patients for PSA and 17,937 for testosterone. Cutoffs, group sizes, events, and log-rank P values for d and f are reported in federated_km_quintile_summary.csv. Within-site versions are provided as supplementary figures. ADT, androgen-deprivation therapy; CBC, complete blood count; CMP, comprehensive metabolic panel; LFT, liver-function test; PSA, prostate-specific antigen; SD, standard deviation."),
     federated_04_multivariable=caption(
       "Federated Figure 4. Federated multivariable laboratory models for prediction of platinum treatment.",
-      "Mean AUC(t) bars are unlabelled; estimates and any supplied CIs remain in the source tables.",
-      "(a) Held-out test mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), at 0 and 180 days after ADT initiation for Elastic-Net Cox and XGBoost survival models trained on all four sites and an age-only Cox baseline (hatched). When available, the dynamic DeepHit arm is also shown in a. The dotted horizontal line marks 0.5. (b) Nonzero Elastic-Net Cox coefficients of the four-site model at each landmark, with up to 15 coefficients of largest absolute value displayed. Coefficients are plotted as hazard ratios (exponentiated coefficients) on a logarithmic axis centered at 1: ratios above 1 indicate higher platinum hazard and ratios below 1 lower hazard, conditional on the other selected features. Androgen-axis features are in bold in b and c. (c) XGBoost split-gain feature importance of the four-site model at each landmark, with up to 15 positive-gain features displayed. Colors in b and c identify laboratory categories.",
+      "Error bars on mean AUC(t) show 95% confidence intervals supplied with the federated held-out test metrics; bars without a supplied interval are marked CI unavailable.",
+      "(a) Held-out test mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), at 0 and 180 days after ADT initiation for Elastic-Net Cox and XGBoost survival models trained on all four sites and an age-only Cox baseline (hatched). When available, the dynamic DeepHit arm is also shown in a. Error bars denote 95% confidence intervals. The dotted horizontal line marks 0.5. (b) Nonzero Elastic-Net Cox coefficients of the four-site model at each landmark, with up to 15 coefficients of largest absolute value displayed. Coefficients are plotted as hazard ratios (exponentiated coefficients) on a logarithmic axis centered at 1: ratios above 1 indicate higher platinum hazard and ratios below 1 lower hazard, conditional on the other selected features. Androgen-axis features are in bold in b and c. (c) XGBoost split-gain feature importance of the four-site model at each landmark, with up to 15 positive-gain features displayed. Colors in b and c identify laboratory categories.",
       "Models were trained on pooled Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data; test-set sample sizes/events were 4,429/133 at day 0 and 4,245/113 at day 180. Performance values are from held-out test sets rather than training or tuning cross-validation. Age, body height, identifiers, observation counts and missingness indicators are excluded before ranking features in b and c. Elastic-Net coefficients are signed log hazard-ratio coefficients. XGBoost gains are unsigned measures of split improvement and are not signed effects or SHAP values. When shown, dynamic DeepHit has no age-only baseline or feature-level coefficients; its held-out metrics use the same horizon grid. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve; SHAP, Shapley additive explanations."),
     federated_04_multivariable__full_features=caption(
       "Federated Figure 4 supplement. Federated model performance and the strongest feature values.",
-      "Mean AUC(t) bars are unlabelled; estimates and any supplied CIs remain in the source tables.",
-      "(a) Held-out mean AUC(t) for the full models and both age-only baselines at each landmark. (b) Up to 20 Elastic-Net coefficients per landmark, ranked by absolute value. (c) Up to 20 XGBoost split gains per landmark. Panels b and c are chosen from all supplied features, including age, body height, observation counts, missingness indicators and zero-valued features when present. Colors identify feature categories.",
+      "Error bars on mean AUC(t) show 95% confidence intervals supplied with the federated held-out test metrics; bars without a supplied interval are marked CI unavailable.",
+      "(a) Held-out mean AUC(t) for the full models and both age-only baselines at each landmark; error bars denote 95% confidence intervals. (b) Up to 20 Elastic-Net coefficients per landmark, ranked by absolute value. (c) Up to 20 XGBoost split gains per landmark. Panels b and c are chosen from all supplied features, including age, body height, observation counts, missingness indicators and zero-valued features when present. Colors identify feature categories.",
       "Models pool four sites. Coefficients are signed log hazard ratios; gains measure split improvement and do not encode direction. Identifier features, if present, are retained for audit; consult the accompanying data legend."),
     federated_05_transfer_no_dfci__top_bottom_20_all_endpoints=manuscript_transfer_main_caption(),
     federated_05_transfer_no_dfci__cox_hr_cohorts=manuscript_transfer_cox_hr_cohorts_caption(),
@@ -3602,7 +3620,7 @@ federated_manuscript_features <- function(features, kind, landmark, full=FALSE) 
 # The separately numbered federated figure has a focused main view and an
 # exhaustive supplement.
 manuscript_federated_multivariable <- function(performance,coefficients,importance,
-                                               key="federated_04_multivariable", full=FALSE, mean_auc_display="unlabelled") {
+                                               key="federated_04_multivariable", full=FALSE, mean_auc_display=figure_mean_auc_display()) {
   focused <- identical(key,"federated_04_multivariable") && !full
   if(focused) performance <- performance[as.character(performance$name)!="XGBoost baseline (age)",,drop=FALSE]
   colors <- FEDERATED_MODEL_COLORS[names(FEDERATED_MODEL_COLORS) %in% unique(as.character(performance$name))]
