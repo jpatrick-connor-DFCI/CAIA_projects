@@ -1,5 +1,6 @@
 """Candidate Figure 6: synthetic pathology and score data only."""
 import json
+import os
 from pathlib import Path
 import sys
 import types
@@ -263,6 +264,18 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
     assert meta["analysis_sha256"] == f.sha256(f.__file__)
     assert meta["survival_sha256"] == f.sha256(fs.__file__)
     assert not (out.parent / "lexicon_note_review").exists()
+    # Figure 6 v2 (R group ihc_validation_v2): checksummed aggregate inputs, manifest written last.
+    import hashlib
+    manifest = json.loads((out / "figure_manifest.json").read_text())
+    assert manifest["figure"] == "06_ihc_validation_v2" and manifest["status"] == "complete"
+    assert manifest["landmarks"] == [0, 180] and manifest["config"] == "both"
+    assert "independent of testing" in manifest["caption"]
+    assert [x["name"] for x in manifest["files"]] == list(f.FIGURE_V2_FILES)
+    for x in manifest["files"]:
+        assert x["md5"] == hashlib.md5((out / x["name"]).read_bytes()).hexdigest()
+    if os.environ.get("COMPASS_KEEP_FIGURE6_FIXTURE"):
+        import shutil
+        shutil.copytree(out, os.environ["COMPASS_KEEP_FIGURE6_FIXTURE"], ignore=shutil.ignore_patterns("private"), dirs_exist_ok=True)
 
 
 def test_survival_clock_censoring_and_retained_prior_positives():

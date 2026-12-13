@@ -4697,9 +4697,12 @@ FIGURE_GROUPS <- list(
   nepc_tier_specificity = list(jobs = "nepc_tier_specificity", prefix = "supplement/nepc_tier_specificity/"),
   # Supplementary Figures S7/S8: aggregate exports of testing notebooks 04 and 07 (reviewer_supplements.R).
   metastatic_transfer = list(jobs = "metastatic_transfer", prefix = "supplement/metastatic_transfer/"),
-  avpc_criteria = list(jobs = "avpc_criteria", prefix = "supplement/avpc_criteria/"))
+  avpc_criteria = list(jobs = "avpc_criteria", prefix = "supplement/avpc_criteria/"),
+  # Main Figure 6 v2: notebook text_interpretability/12_figure_6_testing compiled panels (reviewer_supplements.R).
+  ihc_validation_v2 = list(jobs = "ihc_validation_v2", prefix = "main/ihc_validation_v2/"))
 # Groups with their own aggregate-only renderer, outside notebook 06's prepared manifest.
-STANDALONE_FIGURE_GROUPS <- c("ihc_validation","nepc_tier_specificity","metastatic_transfer","avpc_criteria")
+STANDALONE_FIGURE_GROUPS <- c("ihc_validation","nepc_tier_specificity","metastatic_transfer","avpc_criteria",
+  "ihc_validation_v2")
 
 run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     prepare_workers = 1L, render_workers = 2L, dpi = 200, pdf = FALSE,
@@ -4719,7 +4722,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     if(!length(groups)) return(invisible(list(tiers=tiers)))
   }
   reviewer <- list()
-  for(key in intersect(c("metastatic_transfer","avpc_criteria"),groups)) {
+  for(key in intersect(c("metastatic_transfer","avpc_criteria","ihc_validation_v2"),groups)) {
     source(file.path(dirname(pipeline_path),"reviewer_supplements.R"),local=TRUE)
     reviewer[[key]] <- run_reviewer_supplement_workflow(config,key,stage,dirname(pipeline_path),
       prepare_overwrite=prepare_overwrite,render_overwrite=render_overwrite,dpi=dpi)

@@ -1,8 +1,10 @@
-# Supplementary Figures S7 and S8 from the v3 testing notebooks (aggregate tables only; no fits).
-#   S7  testing/04_metastatic_transfer: transfer mean AUC(t) within metastatic cohorts.
-#   S8  testing/07_avpc_criteria: AVPC criterion distribution and transfer by criterion.
-# Each notebook writes its tables and figure_manifest.json (md5 per file) to
-# <COMPASS_FIG_ROOT>/reviewer_v3_data/<notebook>/; this renderer refuses changed or incomplete exports.
+# Notebook-fed figures rendered from aggregate tables only (no fits):
+#   S7  testing/reviewer_v3_testing.ipynb section 04: transfer mean AUC(t) within metastatic cohorts.
+#   S8  testing/reviewer_v3_testing.ipynb section 07: AVPC criterion distribution and transfer by criterion.
+#   Main Figure 6 v2  text_interpretability/12_figure_6_testing: IHC testing / NE-positive IHC panels.
+# Each notebook (section) writes its tables and figure_manifest.json (md5 per file); S7/S8 to
+# <COMPASS_FIG_ROOT>/reviewer_v3_data/<section folder>/, Figure 6 v2 to
+# <COMPASS_DATA_ROOT>/text_interpretation/post_landmark/figure_6_testing/. Changed or incomplete exports are refused.
 
 # ---- S7: metastatic transfer -------------------------------------------------
 METASTATIC_TRANSFER_FAMILIES <- c(elastic_net_cox="Elastic-net Cox",xgboost_cox="XGBoost",
@@ -27,7 +29,7 @@ metastatic_transfer_tables <- function(tables) {
   expected <- length(METASTATIC_TRANSFER_FAMILIES)*length(METASTATIC_TRANSFER_ENDPOINTS)*
     length(METASTATIC_TRANSFER_COHORTS)*length(METASTATIC_TRANSFER_LANDMARKS)
   if(nrow(d)!=expected) stop("Incomplete S7 export (",nrow(d)," of ",expected,
-    " model x endpoint x cohort x landmark cells); rerun testing notebook 04")
+    " model x endpoint x cohort x landmark cells); rerun section 04 of testing/reviewer_v3_testing.ipynb")
   if(any(!is.finite(d$n) | d$n<0 | !is.finite(d$events) | d$events<0 | d$events>d$n))
     stop("Invalid S7 patient or event counts")
   if(any(is.finite(d$lower)!=is.finite(d$upper)) || any(d$lower>d$upper,na.rm=TRUE) ||
@@ -128,7 +130,7 @@ avpc_criteria_tables <- function(tables) {
   perf <- perf[perf$endpoint %in% AVPC_CRITERIA_SHOWN & perf$landmark_days %in% METASTATIC_TRANSFER_LANDMARKS,,drop=FALSE]
   if(anyDuplicated(perf[c("endpoint","landmark_days")]) ||
      nrow(perf)!=length(AVPC_CRITERIA_SHOWN)*length(METASTATIC_TRANSFER_LANDMARKS))
-    stop("Incomplete AVPC criterion transfer export; rerun testing notebook 07")
+    stop("Incomplete AVPC criterion transfer export; rerun section 07 of testing/reviewer_v3_testing.ipynb")
   if(any(!is.finite(perf$n) | !is.finite(perf$events) | perf$events<0 | perf$events>perf$n) ||
      any(is.finite(perf$lower)!=is.finite(perf$upper)) || any(perf$lower>perf$upper,na.rm=TRUE) ||
      any(c(perf$mean_auc,perf$lower,perf$upper)<0 | c(perf$mean_auc,perf$lower,perf$upper)>1,na.rm=TRUE))
@@ -223,16 +225,196 @@ avpc_criteria_caption <- function(manifest) c(
   figure_mean_auc_note(),
   "AVPC, aggressive-variant prostate cancer; ADT, androgen-deprivation therapy; CEA, carcinoembryonic antigen; LDH, lactate dehydrogenase; LLM, large language model; NE, neuroendocrine; PSA, prostate-specific antigen.")
 
+# ---- Main Figure 6 v2: subsequent IHC testing and NE-positive IHC ---------------
+# The notebook 12 compiled figure (A-D), restyled for the manuscript: a continuous-score ORs with
+# top/bottom-quintile n/N (%), b-c frozen-score ROC curves, d cause-specific Cox HRs and Harrell C.
+FIGURE6_V2_OUTCOMES <- c(ihc_tested="Lineage-panel IHC testing",ne_ihc_positive="Documented NE-positive IHC")
+FIGURE6_V2_SHORT <- c(ihc_tested="IHC testing",ne_ihc_positive="NE-positive IHC")
+FIGURE6_V2_LANDMARKS <- c(`0`="Day 0",`180`="Day 180")
+FIGURE6_V2_COLORS <- c(`Day 0`="#B58900",`Day 180`="#0072B2")   # as Figure 6 and S6
+FIGURE6_V2_SHAPES <- c(`Day 0`=16,`Day 180`=17)
+
+figure6_v2_tables <- function(tables) {
+  d <- tables$figure6_compiled_data; roc <- tables$roc_points
+  keys <- c("outcome","landmark_days")
+  need <- c(keys,"population","n","events","odds_ratio","or_low","or_high","p_lrt","high_n","high_N","high_pct",
+    "low_n","low_N","low_pct","auc","auc_low","auc_high","tte_n_scored","tte_n","tte_events","tte_hr_per_sd",
+    "tte_hr_low","tte_hr_high","tte_p_lrt","tte_c_index","tte_c_low","tte_c_high")
+  if(!all(need %in% names(d))) stop("Missing Figure 6 v2 columns: ",paste(setdiff(need,names(d)),collapse=", "))
+  if(!all(c("landmark_days","population","outcome","fpr","tpr") %in% names(roc))) stop("Missing ROC point columns")
+  d <- d[d$population=="all_scored" & d$outcome %in% names(FIGURE6_V2_OUTCOMES) &
+    d$landmark_days %in% as.numeric(names(FIGURE6_V2_LANDMARKS)),,drop=FALSE]
+  if(anyDuplicated(d[keys]) || nrow(d)!=length(FIGURE6_V2_OUTCOMES)*length(FIGURE6_V2_LANDMARKS))
+    stop("Figure 6 v2 needs both outcomes at days 0 and 180; rerun notebook 12")
+  if(any(!is.finite(d$n) | d$events<0 | d$events>d$n | d$tte_n_scored!=d$n | d$tte_n>d$n | d$tte_events>d$tte_n |
+         d$tte_events>d$events)) stop("Inconsistent Figure 6 v2 counts")
+  if(any(d$high_n>d$high_N | d$low_n>d$low_N | d$high_N>d$n | d$low_N>d$n,na.rm=TRUE)) stop("Invalid quintile counts")
+  for(v in list(c("odds_ratio","or_low","or_high"),c("tte_hr_per_sd","tte_hr_low","tte_hr_high"),
+                c("auc","auc_low","auc_high"),c("tte_c_index","tte_c_low","tte_c_high"))) {
+    x <- d[[v[1]]]; lo <- d[[v[2]]]; hi <- d[[v[3]]]
+    if(any(is.finite(lo)!=is.finite(hi)) || any(lo>hi | x<lo | x>hi,na.rm=TRUE)) stop("Invalid interval: ",v[1])
+  }
+  if(any(c(d$auc,d$auc_low,d$auc_high,d$tte_c_index,d$tte_c_low,d$tte_c_high)<0 |
+         c(d$auc,d$auc_low,d$auc_high,d$tte_c_index,d$tte_c_low,d$tte_c_high)>1,na.rm=TRUE)) stop("AUC or C outside [0,1]")
+  # Only the plotted all-scored curves; raw score thresholds stay in the notebook output.
+  roc <- roc[roc$population=="all_scored" & roc$outcome %in% names(FIGURE6_V2_OUTCOMES) &
+    roc$landmark_days %in% d$landmark_days,c("landmark_days","outcome","fpr","tpr"),drop=FALSE]
+  if(any(roc$fpr<0 | roc$fpr>1 | roc$tpr<0 | roc$tpr>1)) stop("Invalid ROC points")
+  for(i in which(is.finite(d$auc))) if(!any(roc$outcome==d$outcome[i] & roc$landmark_days==d$landmark_days[i]))
+    stop("Missing ROC curve for ",d$outcome[i]," at day ",d$landmark_days[i])
+  d <- d[order(match(d$outcome,names(FIGURE6_V2_OUTCOMES)),d$landmark_days),,drop=FALSE]
+  rownames(d) <- rownames(roc) <- NULL
+  list(figure6_compiled_data=d,roc_points=roc)
+}
+
+figure6_v2_ci <- function(x,lo,hi,digits=2) ifelse(!is.finite(x),"Not estimable",ifelse(is.finite(lo),
+  sprintf(paste0("%.",digits,"f (%.",digits,"f–%.",digits,"f)"),x,lo,hi),sprintf(paste0("%.",digits,"f; CI unavailable"),x)))
+figure6_v2_p <- function(p) ifelse(!is.finite(p),"—",ifelse(p<.001,"<0.001",sprintf("%.3f",p)))
+figure6_v2_count <- function(k,n) ifelse(is.finite(n) & n>0,sprintf("%s/%s (%.1f%%)",format(k,big.mark=",",trim=TRUE),
+  format(n,big.mark=",",trim=TRUE),100*k/n),"Unavailable")
+
+# Rows top to bottom: IHC testing day 0/180, then NE-positive IHC day 0/180, with a gap between outcomes.
+figure6_v2_rows <- function(d) {
+  d$landmark <- factor(unname(FIGURE6_V2_LANDMARKS[as.character(d$landmark_days)]),levels=FIGURE6_V2_LANDMARKS)
+  d$y <- -(seq_len(nrow(d))-1) - .45*(match(d$outcome,names(FIGURE6_V2_OUTCOMES))-1)
+  d
+}
+
+# A forest (log scale) beside its text table; both share rows and heights. `columns` maps headers
+# to label vectors; `counts` gives the events/patients shown under each row label.
+figure6_v2_forest <- function(d, estimate, lo, hi, counts, columns, xlab, tag, positions) {
+  d <- figure6_v2_rows(d)
+  d$value <- d[[estimate]]; d$lo <- d[[lo]]; d$hi <- d[[hi]]
+  d$row_label <- paste0(FIGURE6_V2_SHORT[d$outcome]," · ",tolower(as.character(d$landmark)),"\n",counts)
+  ylim <- c(min(d$y)-.6,1.05)
+  ok <- is.finite(d$value) & is.finite(d$lo) & d$lo>0
+  bounds <- c(d$lo[ok],d$hi[ok])
+  xlim <- c(if(length(bounds)) min(.8,min(bounds)*.9) else .5,if(length(bounds)) max(2,max(bounds)*1.1) else 2)
+  breaks <- c(.1,.25,.5,.75,1,1.5,2,3,5,10); breaks <- breaks[breaks>=xlim[1] & breaks<=xlim[2]]
+  theme <- ggplot2::theme_classic() + figure_font_theme() +
+    ggplot2::theme(legend.position="none",axis.ticks.y=ggplot2::element_blank(),axis.line.y=ggplot2::element_blank(),
+      plot.margin=ggplot2::margin(8,4,8,8),plot.tag.position="topleft",
+      plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1))
+  forest <- ggplot2::ggplot(d,ggplot2::aes(value,y,color=landmark,shape=landmark)) +
+    ggplot2::geom_vline(xintercept=1,linetype="dashed",color="grey65") +
+    ggplot2::geom_errorbar(data=d[ok,,drop=FALSE],ggplot2::aes(xmin=lo,xmax=hi),orientation="y",width=.18,linewidth=.6) +
+    ggplot2::geom_point(data=d[ok,,drop=FALSE],size=2.5) +
+    ggplot2::scale_color_manual(values=FIGURE6_V2_COLORS,drop=FALSE) +
+    ggplot2::scale_shape_manual(values=FIGURE6_V2_SHAPES,drop=FALSE) +
+    ggplot2::scale_x_log10(limits=xlim,breaks=breaks,labels=function(x) format(x,drop0trailing=TRUE)) +
+    ggplot2::scale_y_continuous(limits=ylim,breaks=d$y,labels=d$row_label,expand=ggplot2::expansion(0)) +
+    ggplot2::labs(x=xlab,y=NULL,tag=tag) + theme
+  cells <- do.call(rbind,lapply(seq_along(columns),function(j) data.frame(x=positions[j],y=d$y,label=columns[[j]],
+    hjust=if(j==length(columns) && positions[j]>.9) 1 else 0)))
+  headers <- data.frame(x=positions,y=.75,label=names(columns),hjust=ifelse(positions>.9,1,0))
+  table <- ggplot2::ggplot(cells,ggplot2::aes(x,y,label=label,hjust=hjust)) +
+    ggplot2::geom_text(size=FIGURE_FONT_SIZES[["body"]]/ggplot2::.pt,family=FIGURE_FONT) +
+    ggplot2::geom_text(data=headers,fontface="bold",size=FIGURE_FONT_SIZES[["body"]]/ggplot2::.pt,family=FIGURE_FONT) +
+    ggplot2::scale_x_continuous(limits=c(0,1),expand=ggplot2::expansion(0)) +
+    ggplot2::scale_y_continuous(limits=ylim,expand=ggplot2::expansion(0)) +
+    # Blank tag and white axis title keep this gtable aligned with the forest's.
+    ggplot2::labs(x=xlab,y=NULL,tag=" ") + theme +
+    ggplot2::theme(axis.text=ggplot2::element_blank(),axis.ticks=ggplot2::element_blank(),axis.line=ggplot2::element_blank(),
+      axis.title.x=ggplot2::element_text(color="white"),plot.margin=ggplot2::margin(8,8,8,4))
+  list(plot=forest,labels=table,data=d)
+}
+
+figure6_v2_association_panel <- function(d, tail_percent=20) figure6_v2_forest(d,"odds_ratio","or_low","or_high",
+  counts=sprintf("%s/%s all scored patients",format(d$events,big.mark=",",trim=TRUE),format(d$n,big.mark=",",trim=TRUE)),
+  columns=stats::setNames(list(figure6_v2_count(d$high_n,d$high_N),figure6_v2_count(d$low_n,d$low_N),
+    figure6_v2_ci(d$odds_ratio,d$or_low,d$or_high),figure6_v2_p(d$p_lrt)),
+    c(sprintf("Top %g%% of scores",tail_percent),sprintf("Bottom %g%%",tail_percent),"OR (95% CI)","P (LRT)")),
+  xlab="Odds ratio per score SD",tag="a",positions=c(0,.28,.55,1))
+
+figure6_v2_survival_panel <- function(d) figure6_v2_forest(d,"tte_hr_per_sd","tte_hr_low","tte_hr_high",
+  counts=sprintf("%s/%s analyzed patients",format(d$tte_events,big.mark=",",trim=TRUE),format(d$tte_n,big.mark=",",trim=TRUE)),
+  columns=stats::setNames(list(figure6_v2_ci(d$tte_hr_per_sd,d$tte_hr_low,d$tte_hr_high),figure6_v2_p(d$tte_p_lrt),
+    figure6_v2_ci(d$tte_c_index,d$tte_c_low,d$tte_c_high)),c("Cox HR (95% CI)","P (LRT)","Harrell C (95% CI)")),
+  xlab="Hazard ratio per score SD",tag="d",positions=c(0,.40,.60))
+
+# b-c: one ROC panel per outcome, both landmarks; the legend gives each frozen-score AUC (95% CI).
+figure6_v2_roc_panel <- function(d, roc, outcome, tag) {
+  rows <- d[d$outcome==outcome,,drop=FALSE]
+  rows$landmark <- unname(FIGURE6_V2_LANDMARKS[as.character(rows$landmark_days)])
+  legend <- stats::setNames(paste0(rows$landmark,": ",figure6_v2_ci(rows$auc,rows$auc_low,rows$auc_high)),rows$landmark)
+  z <- roc[roc$outcome==outcome,,drop=FALSE]
+  z$landmark <- factor(unname(FIGURE6_V2_LANDMARKS[as.character(z$landmark_days)]),levels=FIGURE6_V2_LANDMARKS)
+  z <- z[order(z$landmark,z$fpr,z$tpr),,drop=FALSE]
+  ggplot2::ggplot(z,ggplot2::aes(fpr,tpr,color=landmark,linetype=landmark)) +
+    ggplot2::geom_abline(slope=1,intercept=0,linetype="dotted",color="grey65") +
+    ggplot2::geom_path(linewidth=.8) +
+    ggplot2::scale_color_manual(values=FIGURE6_V2_COLORS,labels=legend,drop=FALSE,name="Frozen-score AUC (95% CI)") +
+    ggplot2::scale_linetype_manual(values=c(`Day 0`="solid",`Day 180`="dashed"),labels=legend,drop=FALSE,
+      name="Frozen-score AUC (95% CI)") +
+    ggplot2::coord_equal(xlim=c(0,1),ylim=c(0,1),expand=FALSE) +
+    ggplot2::labs(x="False-positive rate",y="True-positive rate",title=FIGURE6_V2_OUTCOMES[[outcome]],tag=tag) +
+    ggplot2::theme_classic() + figure_font_theme() +
+    ggplot2::theme(legend.position="inside",legend.position.inside=c(.98,.03),legend.justification=c(1,0),legend.background=ggplot2::element_blank(),
+      legend.key.width=grid::unit(1.4,"lines"),plot.tag.position="topleft",
+      plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1),plot.margin=ggplot2::margin(8,14,8,8))
+}
+
+figure6_v2_panels <- function(tables, tail_percent=20) {
+  d <- tables$figure6_compiled_data
+  list(association=figure6_v2_association_panel(d,tail_percent),
+    roc_ihc=figure6_v2_roc_panel(d,tables$roc_points,"ihc_tested","b"),
+    roc_ne=figure6_v2_roc_panel(d,tables$roc_points,"ne_ihc_positive","c"),
+    survival=figure6_v2_survival_panel(d))
+}
+
+figure6_v2_row <- function(panel, widths) {
+  grobs <- list(figure_plot_grob(panel$plot),figure_plot_grob(panel$labels))
+  heights <- do.call(grid::unit.pmax,lapply(grobs,function(g) g$heights))
+  for(i in seq_along(grobs)) grobs[[i]]$heights <- heights
+  gridExtra::arrangeGrob(grobs=grobs,nrow=1,widths=widths)
+}
+
+figure6_v2_scene <- function(tables, manifest=NULL) {
+  tail <- if(is.null(manifest$tail_fraction)) 20 else 100*manifest$tail_fraction
+  p <- figure6_v2_panels(tables,tail)
+  roc <- gridExtra::arrangeGrob(figure_plot_grob(p$roc_ihc),figure_plot_grob(p$roc_ne),ncol=2)
+  gridExtra::arrangeGrob(figure6_v2_row(p$association,c(4.6,5.4)),roc,figure6_v2_row(p$survival,c(4.6,5.4)),
+    ncol=1,heights=grid::unit(c(1,1.45,1),"null"),
+    bottom=grid::textGrob(paste("●  Day 0       ▲  Day 180     |     Landmarks after ADT initiation; bars show 95% CIs.",
+      "NE-positive IHC includes focal/weak staining; morphology-only diagnoses do not qualify."),
+      gp=figure_text_gpar("legend")))
+}
+
+# The notebook's caption, with the manuscript's lower-case panel letters.
+figure6_v2_caption <- function(manifest) {
+  x <- manifest$caption
+  if(is.null(x) || !nzchar(x)) stop("Figure 6 v2 manifest has no caption; rerun notebook 12")
+  for(k in c("A","B–C","D")) x <- gsub(paste0("(",k,")"),paste0("(",tolower(k),")"),x,fixed=TRUE)
+  x <- sub("^Figure 6\\.","Figure 6 (v2).",x)
+  x <- gsub("panel A","panel a",x,fixed=TRUE)
+  c(x,"The extraction is rule-based from pathology reports; testing opportunities and follow-up vary between patients.")
+}
+
 # ---- Shared runner -------------------------------------------------------------------
+# section: main or supplement; input(config) overrides the reviewer_v3_data/<notebook> location (for the testing
+# sections, <notebook> is the section's output folder inside notebook_file);
+# scene(tables, manifest) may use the manifest (e.g. Figure 6 v2's quintile fraction).
 REVIEWER_SUPPLEMENTS <- list(
-  metastatic_transfer=list(notebook="04_metastatic_transfer",figure="S7_metastatic_transfer",
+  metastatic_transfer=list(notebook="04_metastatic_transfer",notebook_file="reviewer_v3_testing.ipynb",figure="S7_metastatic_transfer",
     files="metastatic_mean_auc.csv",tables=metastatic_transfer_tables,scene=metastatic_transfer_scene,
     panels=function(t) metastatic_transfer_panels(t),caption=metastatic_transfer_caption,height=8.2),
-  avpc_criteria=list(notebook="07_avpc_criteria",figure="S8_avpc_criteria",
+  avpc_criteria=list(notebook="07_avpc_criteria",notebook_file="reviewer_v3_testing.ipynb",figure="S8_avpc_criteria",
     files=c("avpc_criterion_counts.csv","avpc_criterion_patterns.csv","transfer_by_avpc_criterion.csv"),
     tables=avpc_criteria_tables,scene=avpc_criteria_scene,
     panels=function(t) {p <- avpc_criteria_panels(t); list(p$counts,p$bars,p$matrix,p$transfer$plot)},
-    caption=avpc_criteria_caption,height=8.4))
+    caption=avpc_criteria_caption,height=8.4),
+  ihc_validation_v2=list(notebook="12_figure_6_testing",notebook_dir="text_interpretability",figure="06_ihc_validation_v2",
+    section="main",files=c("figure6_compiled_data.csv","roc_points.csv"),
+    input=function(config) {
+      root <- config$figure6_testing_root
+      if(is.null(root)) root <- file.path(config$data_root,"text_interpretation","post_landmark","figure_6_testing")
+      root
+    },
+    tables=figure6_v2_tables,scene=figure6_v2_scene,
+    panels=function(t) {p <- figure6_v2_panels(t); list(p$association$plot,p$association$labels,p$roc_ihc,p$roc_ne,
+      p$survival$plot,p$survival$labels)},
+    # Raw score thresholds are per-patient values; they never enter the snapshot or manuscript_data.
+    private_columns="threshold",caption=figure6_v2_caption,height=11))
 
 reviewer_supplement_input <- function(config, key) {
   root <- config$reviewer_v3_data_root
@@ -244,7 +426,10 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
   stage <- match.arg(stage,c("all","prepare","render"))
   spec <- REVIEWER_SUPPLEMENTS[[key]]
   if(is.null(spec)) stop("Unknown reviewer supplement: ",key)
-  input <- reviewer_supplement_input(config,key)
+  input <- if(is.null(spec$input)) reviewer_supplement_input(config,key) else spec$input(config)
+  section <- if(is.null(spec$section)) "supplement" else spec$section
+  notebook <- if(!is.null(spec$notebook_file)) paste0(file.path("testing",spec$notebook_file)," (section ",substr(spec$notebook,1,2),")") else
+    file.path(if(is.null(spec$notebook_dir)) "testing" else spec$notebook_dir,paste0(spec$notebook,".ipynb"))
   cache <- file.path(config$cache_root,key)
   output_root <- config$manuscript_fig_root
   if(is.null(output_root)) output_root <- file.path(config$fig_root,"ADT_figures")
@@ -258,7 +443,7 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
   snapshot <- file.path(cache,"prepared.rds")
   if(stage!="render") {
     path <- file.path(input,"figure_manifest.json")
-    if(!file.exists(path)) stop("Run the last cell of testing/",spec$notebook,".ipynb first: ",path)
+    if(!file.exists(path)) stop("Run the export cell of ",notebook," first: ",path)
     manifest <- jsonlite::fromJSON(path)
     if(!identical(as.integer(manifest$schema_version),1L) || !identical(manifest$status,"complete") ||
        !identical(manifest$figure,spec$figure) || !setequal(manifest$landmarks,METASTATIC_TRANSFER_LANDMARKS) ||
@@ -267,7 +452,7 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
     if(!setequal(manifest$files$name,spec$files) || anyDuplicated(manifest$files$name)) stop("Invalid ",spec$figure," file list")
     paths <- file.path(input,manifest$files$name)
     if(any(!file.exists(paths)) || !identical(unname(tools::md5sum(paths)),manifest$files$md5))
-      stop(spec$figure," exports changed; rerun testing/",spec$notebook,".ipynb")
+      stop(spec$figure," exports changed; rerun ",notebook)
     signature <- list(manifest=unname(tools::md5sum(path)),
       code=unname(tools::md5sum(file.path(script_dir,c("reviewer_supplements.R","figure_typography.R","manuscript_data.R")))),
       font=FIGURE_FONT,typography=FIGURE_TYPOGRAPHY,mean_auc_display=figure_mean_auc_display())
@@ -275,9 +460,10 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
     if(prepare_overwrite || is.null(old) || !identical(old$signature,signature)) {
       source_tables <- stats::setNames(lapply(paths,function(p) utils::read.csv(p,stringsAsFactors=FALSE,check.names=FALSE)),
         tools::file_path_sans_ext(manifest$files$name))
+      source_tables <- lapply(source_tables,function(x) x[,setdiff(names(x),spec$private_columns),drop=FALSE])
       tables <- spec$tables(source_tables)
       figure_atomic_rds(list(signature=signature,manifest=manifest,tables=tables,source_tables=source_tables,
-        plot=spec$scene(tables)),snapshot)
+        plot=if(length(formals(spec$scene))>1L) spec$scene(tables,manifest) else spec$scene(tables)),snapshot)
     }
   }
   if(!file.exists(snapshot)) stop("No prepared ",spec$figure,"; run final_figure_data_prep.R first")
@@ -286,8 +472,8 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
     stop("Mean AUC(t) display changed; rerun final_figure_data_prep.R with COMPASS_MEAN_AUC_DISPLAY=",figure_mean_auc_display())
   if(stage!="prepare") {
     filename <- paste0(spec$figure,".pdf")
-    dir.create(file.path(output_root,"supplement"),recursive=TRUE,showWarnings=FALSE)
-    path <- file.path(output_root,"supplement",filename)
+    dir.create(file.path(output_root,section),recursive=TRUE,showWarnings=FALSE)
+    path <- file.path(output_root,section,filename)
     receipt <- file.path(cache,"rendered.rds")
     signature <- list(prepared=prepared$signature,output=figure_absolute_path(path),
       data=figure_absolute_path(data_root),dpi=dpi)
@@ -299,14 +485,14 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
         device=figure_pdf_device,bg="white")
       if(!file.rename(temporary,path)) stop("Cannot publish ",spec$figure)
     }
-    data_out <- file.path(data_root,"supplement",key)
+    data_out <- file.path(data_root,section,key)
     dir.create(data_out,recursive=TRUE,showWarnings=FALSE)
     for(name in names(prepared$tables))
       utils::write.csv(prepared$tables[[name]],file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
     jsonlite::write_json(prepared$manifest,file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)
     writeLines(spec$caption(prepared$manifest),file.path(data_out,"caption.txt"))
     figure_atomic_rds(list(signature=signature,pdf=unname(tools::md5sum(path))),receipt)
-    manuscript_publish_standalone(config,file.path("supplement",filename),spec$panels(prepared$tables),
+    manuscript_publish_standalone(config,file.path(section,filename),spec$panels(prepared$tables),
       c(stats::setNames(prepared$tables,paste0("shown_",names(prepared$tables))),
         stats::setNames(prepared$source_tables,paste0("source_",names(prepared$source_tables)))),
       file.path(data_out,"caption.txt"),
