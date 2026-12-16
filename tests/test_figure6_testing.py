@@ -197,15 +197,21 @@ def test_associations_and_prediction_share_population_flags_and_cutoffs():
     reports, _ = f.classify_reports(pd.DataFrame(notes), anchors)
     p = f.build_patient_frame(scores, reports)
     a = f.association_table(p)
-    pred, curves = f.prediction_tables(p, n_bootstrap=20)
+    pred, curves, oof = f.prediction_tables(p, n_bootstrap=20, return_predictions=True)
     main = a[a.population.eq("all_scored")].set_index("outcome")
     assert main.n.eq(100).all() and main.high_N.eq(20).all() and main.low_N.eq(20).all()
+    assert set(pred.outcome) == set(f.ROC_OUTCOMES) and set(curves.outcome) == set(f.ROC_OUTCOMES)
     for r in pred.itertuples():
         g = p if r.population == "all_scored" else p[p.ne_tested]
         matched = a[a.population.eq(r.population) & a.outcome.eq(r.outcome)].iloc[0]
         assert r.n == matched.n == len(g) and r.events == matched.events
-        assert r.auc == pytest.approx(roc_auc_score(g[r.outcome], g.risk_score))
+        lp, fold, cv_note = f.oof_logistic(g[r.outcome].to_numpy(int), g.risk_z.to_numpy(float))
+        assert not cv_note and r.n_folds == fold.max() + 1 == 5
+        assert r.auc == pytest.approx(roc_auc_score(g[r.outcome], lp))
         assert 0 <= r.auc_low <= r.auc_high <= 1
+        rows = oof[oof.population.eq(r.population) & oof.outcome.eq(r.outcome)]
+        assert rows.DFCI_MRN.tolist() == g.DFCI_MRN.tolist()
+        assert roc_auc_score(rows.event, rows.oof_probability) == pytest.approx(r.auc)
     conditioned = a[a.population.eq("ne_tested") & a.outcome.eq("ne_ihc_positive")].iloc[0]
     assert conditioned.high_N == (p.ne_tested & p.risk_group.eq("top")).sum()
     assert conditioned.odds_ratio == pytest.approx(f.fit_continuous(p[p.ne_tested].ne_ihc_positive, p[p.ne_tested].risk_z)["odds_ratio"])
@@ -213,12 +219,38 @@ def test_associations_and_prediction_share_population_flags_and_cutoffs():
     compiled = f.compiled_figure_data(a, pred, landmarks=(0,))
     assert len(compiled) == 4 and compiled.population.eq("all_scored").all()
     assert set(compiled.outcome) == set(f.PREDICTION_OUTCOMES)
+    roc = compiled.outcome.isin(f.ROC_OUTCOMES)
+    assert compiled.auc[roc].notna().all() and compiled.auc[~roc].isna().all()
+    assert not {"high_n", "low_n", "high_pct", "low_pct"} & set(compiled)
     bad = pred.copy()
     bad.loc[bad.population.eq("all_scored"), "events"] += 1
     with pytest.raises(ValueError, match="populations/events disagree"):
         f.compiled_figure_data(a, bad, landmarks=(0,))
     with pytest.raises(ValueError, match="Missing or duplicate"):
         f.compiled_figure_data(a, pred.iloc[1:], landmarks=(0,))
+
+
+def test_oof_logistic_folds_are_stratified_and_held_out():
+    rng = np.random.default_rng(3)
+    z = rng.normal(size=200)
+    y = (rng.random(200) < expit(z - 1)).astype(int)
+    lp, fold, note = f.oof_logistic(y, z, n_folds=5, seed=0)
+    assert not note and np.isfinite(lp).all() and set(fold) == set(range(5))
+    per_fold = pd.Series(y).groupby(fold).sum()
+    assert per_fold.max() - per_fold.min() <= 1  # stratified by event status
+    for k in range(5):  # each prediction comes from the fit without its own fold
+        train = fold != k
+        fit = f.fit_continuous(y[train], z[train], min_events=1)
+        slope = np.log(fit["odds_ratio"])
+        test = np.flatnonzero(fold == k)
+        assert np.diff(lp[test])[0] / np.diff(z[test])[0] == pytest.approx(slope, rel=1e-4)
+    # Same seed, same folds; separated training data suppresses every prediction.
+    assert np.array_equal(f.oof_logistic(y, z, seed=0)[1], fold)
+    sep = np.r_[np.zeros(20), np.ones(20)].astype(int)
+    lp, _, note = f.oof_logistic(sep, np.arange(40.))
+    assert np.isnan(lp).all() and "separated" in note
+    lp, fold, note = f.oof_logistic(np.r_[1, np.zeros(9)].astype(int), np.arange(10.))
+    assert np.isnan(lp).all() and (fold == -1).all() and "fewer than 2" in note
 
 
 def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_path, monkeypatch):
@@ -237,7 +269,8 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
                   "LAST_CONTACT_DATE": "2023-01-01", "DEATH": 0}).to_csv(tmp_path / "longitudinal_prediction_data_adt.csv", index=False)
     notes_dir = tmp_path / "CLINICAL_NOTES"
     notes_dir.mkdir()
-    notes = [note(100001 + i, 200,
+    # Reports go to a permuted set of patients so testing is not separated by score (OOF LR needs overlap).
+    notes = [note(100001 + (7 * i) % 40, 200,
                   "Prostatic carcinoma. Synaptophysin is " + ("positive." if i % 3 == 0 else "negative.")
                   + " NKX3.1 is " + ("negative." if i % 4 == 0 else "positive.")
                   + " AR is " + ("weakly positive." if i % 5 == 0 else "positive."), str(i)) for i in range(30)]
@@ -249,7 +282,6 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
         exec(compile(c.source, f"{NOTEBOOK}:{c.id}", "exec"), env)
         if c.id == "config":
             env["N_BOOTSTRAP"] = 10
-            env["TTE_N_BOOTSTRAP"] = 10
             env["display"] = lambda *args: None
     out = env["OUTPUT_DIR"]
     assert (out / "figure6_compiled.pdf").exists()
@@ -261,12 +293,15 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
     assert compiled.outcome.tolist() == ["ihc_tested"] * 2 + ["ne_ihc_positive"] * 2 + ["pr_loss"] * 2 + ["ar_loss"] * 2
     assert compiled.loc[compiled.outcome.eq("pr_loss"), "events"].tolist() == [8, 8]
     assert compiled.loc[compiled.outcome.eq("ar_loss"), "events"].tolist() == [6, 6]
-    assert compiled.auc.notna().all()
+    roc = compiled.outcome.isin(f.ROC_OUTCOMES)
+    assert compiled.auc[roc].notna().all() and compiled.auc[~roc].isna().all()
     titles = [ax.get_title(loc="left") for ax in env["compiled_figure"].axes]
-    assert "D  Prostate-lineage loss" in titles and "E  AR loss" in titles
-    assert {"tte_hr_per_sd", "tte_c_index", "tte_n", "tte_events"} <= set(compiled)
-    assert (out / "time_to_event_summary.csv").exists()
-    assert (out / "private/time_to_event_audit.parquet").exists()
+    assert "B  Lineage-panel IHC testing" in titles and "C  Documented NE-positive IHC" in titles
+    assert not any(t[:1] in "DEF" and t[1:3] == "  " for t in titles)
+    assert not any(c.startswith("tte_") for c in compiled)
+    assert not (out / "time_to_event_summary.csv").exists()
+    oof = pd.read_parquet(out / "private/oof_predictions.parquet")
+    assert set(oof.outcome) == set(f.ROC_OUTCOMES) and oof.cv_fold.ge(0).all()
     assert "independent of testing" in (out / "figure6_compiled_caption.txt").read_text()
     for path in out.glob("*.csv"):
         table = pd.read_csv(path)
@@ -275,7 +310,8 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
     meta = json.loads((out / "run_meta.json").read_text())
     assert meta["review_mode"] == "automatic-only" and meta["score_endpoint_population"] == "platinum"
     assert meta["analysis_sha256"] == f.sha256(f.__file__)
-    assert meta["survival_sha256"] == f.sha256(fs.__file__)
+    assert meta["n_folds"] == 5 and meta["prediction_outcomes"] == list(f.ROC_OUTCOMES)
+    assert "survival_sha256" not in meta and "time_to_event" not in meta
     assert not (out.parent / "lexicon_note_review").exists()
     # Figure 6 v2 (R group ihc_validation_v2): checksummed aggregate inputs, manifest written last.
     import hashlib
@@ -329,15 +365,6 @@ def test_survival_clock_censoring_and_retained_prior_positives():
         assert p.loc[100008, "duration_days"] == 3470  # cap is ADT +3650, not landmark +3650
         assert p.loc[100009, "prior_event"] and p.loc[100009, "event"] == 1
         assert p.loc[100010, "event"] == 0
-    a = f.association_table(patients)
-    pred, _ = f.prediction_tables(patients, n_bootstrap=0)
-    summary = fs.survival_summary(audit, n_bootstrap=10)
-    compiled = f.compiled_figure_data(a, pred, survival=summary)
-    assert (compiled.tte_n <= compiled.n).all() and (compiled.tte_events <= compiled.events).all()
-    bad = summary.copy()
-    bad["n_scored"] += 1
-    with pytest.raises(ValueError, match="starting population"):
-        f.compiled_figure_data(a, pred, survival=bad)
 
 
 def test_loss_event_dates_are_outcome_specific_and_include_weak_staining():

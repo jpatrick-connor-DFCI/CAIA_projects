@@ -42,7 +42,7 @@ FIGURES <- c(
   nepc_tier_specificity   = TRUE,  # notebook 04: NEPC tiers excluding higher tiers (S6)
   metastatic_transfer     = TRUE,  # testing/04: transfer within metastatic cohorts, EN / XGBoost / DeepHit (S7)
   avpc_criteria           = TRUE,  # testing/07: AVPC criterion distribution and transfer by criterion (S8)
-  ihc_validation_v2       = TRUE)  # manuscript/05_IHC_v2: Figure 6 v2, IHC testing / lineage findings (a-f)
+  ihc_validation_v2       = TRUE)  # manuscript/05_IHC_v2: Figure 6 v2, lineage-finding ORs (a) + OOF LR ROCs (b-c)
 
 # Authoritative for both entry scripts, including existing RStudio sessions.
 SUBTYPE_LABEL_VARIANT <- "default"

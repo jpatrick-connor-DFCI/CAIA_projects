@@ -232,12 +232,13 @@ avpc_criteria_caption <- function(manifest) c(
   "AVPC, aggressive-variant prostate cancer; ADT, androgen-deprivation therapy; CEA, carcinoembryonic antigen; LDH, lactate dehydrogenase; LLM, large language model; NE, neuroendocrine; PSA, prostate-specific antigen.")
 
 # ---- Main Figure 6 v2: subsequent IHC testing and lineage findings ---------------
-# The notebook 05_IHC_v2 compiled figure (A-F), restyled for the manuscript: a continuous-score ORs with
-# top/bottom-quintile n/N (%), b-e frozen-score ROC curves, f cause-specific Cox HRs and Harrell C.
+# The notebook 05_IHC_v2 compiled figure, restyled for the manuscript: a continuous-score ORs (OR and LRT P
+# table) for four outcomes; b-c out-of-fold LR ROC curves for IHC testing and NE-positive IHC.
 FIGURE6_V2_OUTCOMES <- c(ihc_tested="Lineage-panel IHC testing",ne_ihc_positive="Documented NE-positive IHC",
   pr_loss="Prostate-lineage loss",ar_loss="AR loss")
 FIGURE6_V2_SHORT <- c(ihc_tested="IHC testing",ne_ihc_positive="NE-positive IHC",
   pr_loss="Prostate-lineage loss",ar_loss="AR loss")
+FIGURE6_V2_ROC_OUTCOMES <- c("ihc_tested","ne_ihc_positive")
 FIGURE6_V2_LANDMARKS <- c(`0`="Day 0",`180`="Day 180")
 FIGURE6_V2_COLORS <- c(`Day 0`="#B58900",`Day 180`="#0072B2")   # as Figure 6 and S6
 FIGURE6_V2_SHAPES <- c(`Day 0`=16,`Day 180`=17)
@@ -245,27 +246,23 @@ FIGURE6_V2_SHAPES <- c(`Day 0`=16,`Day 180`=17)
 figure6_v2_tables <- function(tables) {
   d <- tables$figure6_compiled_data; roc <- tables$roc_points
   keys <- c("outcome","landmark_days")
-  need <- c(keys,"population","n","events","odds_ratio","or_low","or_high","p_lrt","high_n","high_N","high_pct",
-    "low_n","low_N","low_pct","auc","auc_low","auc_high","tte_n_scored","tte_n","tte_events","tte_hr_per_sd",
-    "tte_hr_low","tte_hr_high","tte_p_lrt","tte_c_index","tte_c_low","tte_c_high")
+  need <- c(keys,"population","n","events","odds_ratio","or_low","or_high","p_lrt","auc","auc_low","auc_high")
   if(!all(need %in% names(d))) stop("Missing Figure 6 v2 columns: ",paste(setdiff(need,names(d)),collapse=", "))
   if(!all(c("landmark_days","population","outcome","fpr","tpr") %in% names(roc))) stop("Missing ROC point columns")
   d <- d[d$population=="all_scored" & d$outcome %in% names(FIGURE6_V2_OUTCOMES) &
     d$landmark_days %in% as.numeric(names(FIGURE6_V2_LANDMARKS)),,drop=FALSE]
   if(anyDuplicated(d[keys]) || nrow(d)!=length(FIGURE6_V2_OUTCOMES)*length(FIGURE6_V2_LANDMARKS))
     stop("Figure 6 v2 needs all four outcomes at days 0 and 180; rerun notebook 05_IHC_v2")
-  if(any(!is.finite(d$n) | d$events<0 | d$events>d$n | d$tte_n_scored!=d$n | d$tte_n>d$n | d$tte_events>d$tte_n |
-         d$tte_events>d$events)) stop("Inconsistent Figure 6 v2 counts")
-  if(any(d$high_n>d$high_N | d$low_n>d$low_N | d$high_N>d$n | d$low_N>d$n,na.rm=TRUE)) stop("Invalid quintile counts")
-  for(v in list(c("odds_ratio","or_low","or_high"),c("tte_hr_per_sd","tte_hr_low","tte_hr_high"),
-                c("auc","auc_low","auc_high"),c("tte_c_index","tte_c_low","tte_c_high"))) {
+  if(any(!is.finite(d$n) | d$events<0 | d$events>d$n)) stop("Inconsistent Figure 6 v2 counts")
+  if(any(is.finite(d$auc) & !d$outcome %in% FIGURE6_V2_ROC_OUTCOMES))
+    stop("Figure 6 v2 AUCs outside the ROC outcomes; rerun notebook 05_IHC_v2")
+  for(v in list(c("odds_ratio","or_low","or_high"),c("auc","auc_low","auc_high"))) {
     x <- d[[v[1]]]; lo <- d[[v[2]]]; hi <- d[[v[3]]]
     if(any(is.finite(lo)!=is.finite(hi)) || any(lo>hi | x<lo | x>hi,na.rm=TRUE)) stop("Invalid interval: ",v[1])
   }
-  if(any(c(d$auc,d$auc_low,d$auc_high,d$tte_c_index,d$tte_c_low,d$tte_c_high)<0 |
-         c(d$auc,d$auc_low,d$auc_high,d$tte_c_index,d$tte_c_low,d$tte_c_high)>1,na.rm=TRUE)) stop("AUC or C outside [0,1]")
-  # Only the plotted all-scored curves; raw score thresholds stay in the notebook output.
-  roc <- roc[roc$population=="all_scored" & roc$outcome %in% names(FIGURE6_V2_OUTCOMES) &
+  if(any(c(d$auc,d$auc_low,d$auc_high)<0 | c(d$auc,d$auc_low,d$auc_high)>1,na.rm=TRUE)) stop("AUC outside [0,1]")
+  # Only the plotted all-scored curves; OOF probability thresholds stay in the notebook output.
+  roc <- roc[roc$population=="all_scored" & roc$outcome %in% FIGURE6_V2_ROC_OUTCOMES &
     roc$landmark_days %in% d$landmark_days,c("landmark_days","outcome","fpr","tpr"),drop=FALSE]
   if(any(roc$fpr<0 | roc$fpr>1 | roc$tpr<0 | roc$tpr>1)) stop("Invalid ROC points")
   for(i in which(is.finite(d$auc))) if(!any(roc$outcome==d$outcome[i] & roc$landmark_days==d$landmark_days[i]))
@@ -278,8 +275,6 @@ figure6_v2_tables <- function(tables) {
 figure6_v2_ci <- function(x,lo,hi,digits=2) ifelse(!is.finite(x),"Not estimable",ifelse(is.finite(lo),
   sprintf(paste0("%.",digits,"f (%.",digits,"f–%.",digits,"f)"),x,lo,hi),sprintf(paste0("%.",digits,"f; CI unavailable"),x)))
 figure6_v2_p <- function(p) ifelse(!is.finite(p),"—",ifelse(p<.001,"<0.001",sprintf("%.3f",p)))
-figure6_v2_count <- function(k,n) ifelse(is.finite(n) & n>0,sprintf("%s/%s (%.1f%%)",format(k,big.mark=",",trim=TRUE),
-  format(n,big.mark=",",trim=TRUE),100*k/n),"Unavailable")
 
 # Rows top to bottom: IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; day 0/180 per outcome.
 figure6_v2_rows <- function(d) {
@@ -327,20 +322,14 @@ figure6_v2_forest <- function(d, estimate, lo, hi, counts, columns, xlab, tag, p
   list(plot=forest,labels=table,data=d)
 }
 
-figure6_v2_association_panel <- function(d, tail_percent=20) figure6_v2_forest(d,"odds_ratio","or_low","or_high",
+# a: OR forest with an OR (95% CI) / P (LRT) table; no quintile columns (they stay in the notebook's exports).
+figure6_v2_association_panel <- function(d) figure6_v2_forest(d,"odds_ratio","or_low","or_high",
   counts=sprintf("%s/%s all scored patients",format(d$events,big.mark=",",trim=TRUE),format(d$n,big.mark=",",trim=TRUE)),
-  columns=stats::setNames(list(figure6_v2_count(d$high_n,d$high_N),figure6_v2_count(d$low_n,d$low_N),
-    figure6_v2_ci(d$odds_ratio,d$or_low,d$or_high),figure6_v2_p(d$p_lrt)),
-    c(sprintf("Top %g%% of scores",tail_percent),sprintf("Bottom %g%%",tail_percent),"OR (95% CI)","P (LRT)")),
-  xlab="Odds ratio per score SD",tag="a",positions=c(0,.28,.55,1))
+  columns=stats::setNames(list(figure6_v2_ci(d$odds_ratio,d$or_low,d$or_high),figure6_v2_p(d$p_lrt)),
+    c("OR (95% CI)","P (LRT)")),
+  xlab="Odds ratio per score SD",tag="a",positions=c(.04,1))
 
-figure6_v2_survival_panel <- function(d) figure6_v2_forest(d,"tte_hr_per_sd","tte_hr_low","tte_hr_high",
-  counts=sprintf("%s/%s analyzed patients",format(d$tte_events,big.mark=",",trim=TRUE),format(d$tte_n,big.mark=",",trim=TRUE)),
-  columns=stats::setNames(list(figure6_v2_ci(d$tte_hr_per_sd,d$tte_hr_low,d$tte_hr_high),figure6_v2_p(d$tte_p_lrt),
-    figure6_v2_ci(d$tte_c_index,d$tte_c_low,d$tte_c_high)),c("Cox HR (95% CI)","P (LRT)","Harrell C (95% CI)")),
-  xlab="Hazard ratio per score SD",tag="f",positions=c(0,.40,.60))
-
-# b-e: one ROC panel per outcome, both landmarks; the legend gives each frozen-score AUC (95% CI).
+# b-c: one ROC panel per outcome, both landmarks; the legend gives each out-of-fold LR AUC (95% CI).
 figure6_v2_roc_panel <- function(d, roc, outcome, tag) {
   rows <- d[d$outcome==outcome,,drop=FALSE]
   rows$landmark <- unname(FIGURE6_V2_LANDMARKS[as.character(rows$landmark_days)])
@@ -351,9 +340,9 @@ figure6_v2_roc_panel <- function(d, roc, outcome, tag) {
   ggplot2::ggplot(z,ggplot2::aes(fpr,tpr,color=landmark,linetype=landmark)) +
     ggplot2::geom_abline(slope=1,intercept=0,linetype="dotted",color="grey65") +
     ggplot2::geom_path(linewidth=.8) +
-    ggplot2::scale_color_manual(values=FIGURE6_V2_COLORS,labels=legend,drop=FALSE,name="Frozen-score AUC (95% CI)") +
+    ggplot2::scale_color_manual(values=FIGURE6_V2_COLORS,labels=legend,drop=FALSE,name="Out-of-fold LR AUC (95% CI)") +
     ggplot2::scale_linetype_manual(values=c(`Day 0`="solid",`Day 180`="dashed"),labels=legend,drop=FALSE,
-      name="Frozen-score AUC (95% CI)") +
+      name="Out-of-fold LR AUC (95% CI)") +
     ggplot2::coord_equal(xlim=c(0,1),ylim=c(0,1),expand=FALSE) +
     ggplot2::labs(x="False-positive rate",y="True-positive rate",title=FIGURE6_V2_OUTCOMES[[outcome]],tag=tag) +
     ggplot2::theme_classic() + figure_font_theme() +
@@ -362,14 +351,11 @@ figure6_v2_roc_panel <- function(d, roc, outcome, tag) {
       plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1),plot.margin=ggplot2::margin(8,14,8,8))
 }
 
-figure6_v2_panels <- function(tables, tail_percent=20) {
+figure6_v2_panels <- function(tables) {
   d <- tables$figure6_compiled_data
-  list(association=figure6_v2_association_panel(d,tail_percent),
+  list(association=figure6_v2_association_panel(d),
     roc_ihc=figure6_v2_roc_panel(d,tables$roc_points,"ihc_tested","b"),
-    roc_ne=figure6_v2_roc_panel(d,tables$roc_points,"ne_ihc_positive","c"),
-    roc_pr=figure6_v2_roc_panel(d,tables$roc_points,"pr_loss","d"),
-    roc_ar=figure6_v2_roc_panel(d,tables$roc_points,"ar_loss","e"),
-    survival=figure6_v2_survival_panel(d))
+    roc_ne=figure6_v2_roc_panel(d,tables$roc_points,"ne_ihc_positive","c"))
 }
 
 figure6_v2_row <- function(panel, widths) {
@@ -379,13 +365,13 @@ figure6_v2_row <- function(panel, widths) {
   gridExtra::arrangeGrob(grobs=grobs,nrow=1,widths=widths)
 }
 
-figure6_v2_scene <- function(tables, manifest=NULL) {
-  tail <- if(is.null(manifest$tail_fraction)) 20 else 100*manifest$tail_fraction
-  p <- figure6_v2_panels(tables,tail)
-  roc <- gridExtra::arrangeGrob(figure_plot_grob(p$roc_ihc),figure_plot_grob(p$roc_ne),
-    figure_plot_grob(p$roc_pr),figure_plot_grob(p$roc_ar),ncol=2)
-  gridExtra::arrangeGrob(figure6_v2_row(p$association,c(4.6,5.4)),roc,figure6_v2_row(p$survival,c(4.6,5.4)),
-    ncol=1,heights=grid::unit(c(1,2,1),"null"),
+# The OR forest takes the width freed by the removed top/bottom-quintile columns.
+FIGURE6_V2_ROW_WIDTHS <- c(7.2,2.8)
+figure6_v2_scene <- function(tables) {
+  p <- figure6_v2_panels(tables)
+  roc <- gridExtra::arrangeGrob(figure_plot_grob(p$roc_ihc),figure_plot_grob(p$roc_ne),ncol=2)
+  gridExtra::arrangeGrob(figure6_v2_row(p$association,FIGURE6_V2_ROW_WIDTHS),roc,
+    ncol=1,heights=grid::unit(c(1,1.05),"null"),
     bottom=grid::textGrob(paste("●  Day 0       ▲  Day 180     |     Landmarks after ADT initiation; bars show 95% CIs.",
       "NE-positive IHC includes focal/weak staining; morphology-only diagnoses do not qualify.",sep="\n"),
       gp=figure_text_gpar("legend")))
@@ -395,17 +381,15 @@ figure6_v2_scene <- function(tables, manifest=NULL) {
 figure6_v2_caption <- function(manifest) {
   x <- manifest$caption
   if(is.null(x) || !nzchar(x)) stop("Figure 6 v2 manifest has no caption; rerun notebook 05_IHC_v2")
-  for(k in c("A","B–E","F")) x <- gsub(paste0("(",k,")"),paste0("(",tolower(k),")"),x,fixed=TRUE)
+  for(k in c("A","B","C")) x <- gsub(paste0("(",k,")"),paste0("(",tolower(k),")"),x,fixed=TRUE)
   x <- sub("^Figure 6\\.","Figure 6 (v2).",x)
-  x <- gsub("panel A","panel a",x,fixed=TRUE)
-  x <- gsub("Panel F","Panel f",x,fixed=TRUE)
   c(x,"The extraction is rule-based from pathology reports; testing opportunities and follow-up vary between patients.")
 }
 
 # ---- Shared runner -------------------------------------------------------------------
 # section: main or supplement; input(config) overrides the reviewer_v3_data/<notebook> location (for the testing
 # sections, <notebook> is the section's output folder inside notebook_file);
-# scene(tables, manifest) may use the manifest (e.g. Figure 6 v2's quintile fraction).
+# scene(tables, manifest) may use the manifest.
 REVIEWER_SUPPLEMENTS <- list(
   metastatic_transfer=list(notebook="04_metastatic_transfer",notebook_file="reviewer_v3_testing.ipynb",figure="S7_metastatic_transfer",
     files="metastatic_mean_auc.csv",tables=metastatic_transfer_tables,scene=metastatic_transfer_scene,
@@ -423,10 +407,9 @@ REVIEWER_SUPPLEMENTS <- list(
       root
     },
     tables=figure6_v2_tables,scene=figure6_v2_scene,
-    panels=function(t) {p <- figure6_v2_panels(t); list(p$association$plot,p$association$labels,p$roc_ihc,p$roc_ne,p$roc_pr,p$roc_ar,
-      p$survival$plot,p$survival$labels)},
-    # Raw score thresholds are per-patient values; they never enter the snapshot or manuscript_data.
-    private_columns="threshold",caption=figure6_v2_caption,height=17))
+    panels=function(t) {p <- figure6_v2_panels(t); list(p$association$plot,p$association$labels,p$roc_ihc,p$roc_ne)},
+    # OOF probability thresholds are per-patient values; they never enter the snapshot or manuscript_data.
+    private_columns="threshold",caption=figure6_v2_caption,height=9.6))
 
 reviewer_supplement_input <- function(config, key) {
   root <- config$reviewer_v3_data_root

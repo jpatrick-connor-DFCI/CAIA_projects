@@ -1,4 +1,4 @@
-# Synthetic end-to-end main Figure 6 v2 (notebook 05_IHC_v2 panels): Rscript tests/test_figure6_v2.R
+# Synthetic end-to-end main Figure 6 v2 (notebook 05_IHC_v2 panels a-c): Rscript tests/test_figure6_v2.R
 local({
   root <- tempfile("figure6-v2-",tmpdir=Sys.getenv("COMPASS_TEST_OUTPUT_ROOT",tempdir()))
   dir.create(root)
@@ -9,19 +9,16 @@ local({
   d <- expand.grid(landmark_days=c(0,180),outcome=outcomes,stringsAsFactors=FALSE)[,2:1]
   d$population <- "all_scored"; d$label <- "synthetic"; d$n <- 2200; d$events <- c(400,380,60,55)
   d$odds_ratio <- c(1.4,1.5,1.8,2.1); d$or_low <- d$odds_ratio-.2; d$or_high <- d$odds_ratio+.3; d$p_lrt <- c(1e-5,.002,.01,.2)
-  d$high_n <- c(120,118,25,24); d$high_N <- 440; d$high_pct <- 100*d$high_n/d$high_N
-  d$low_n <- c(50,48,4,3); d$low_N <- 441; d$low_pct <- 100*d$low_n/d$low_N
-  d$auc <- c(.62,.64,.70,.73); d$auc_low <- d$auc-.04; d$auc_high <- d$auc+.04
-  d$tte_n_scored <- d$n; d$tte_n <- 2150; d$tte_events <- d$events-10
-  d$tte_hr_per_sd <- c(1.3,1.35,1.7,NA); d$tte_hr_low <- d$tte_hr_per_sd-.1; d$tte_hr_high <- d$tte_hr_per_sd+.2
-  d$tte_p_lrt <- c(1e-4,.001,.02,NA); d$tte_c_index <- c(.6,.61,.69,.7); d$tte_c_low <- d$tte_c_index-.05
-  d$tte_c_high <- d$tte_c_index+.05
-  roc <- do.call(rbind,lapply(seq_len(nrow(d)),function(i) {
+  # Out-of-fold LR AUCs exist only for the two ROC outcomes (panels b-c).
+  roc_outcomes <- c("ihc_tested","ne_ihc_positive")
+  d$auc <- ifelse(d$outcome %in% roc_outcomes,c(.62,.64,.70,.73),NA); d$auc_low <- d$auc-.04; d$auc_high <- d$auc+.04
+  d$n_folds <- ifelse(d$outcome %in% roc_outcomes,5,NA)
+  roc <- do.call(rbind,lapply(which(d$outcome %in% roc_outcomes),function(i) {
     x <- seq(0,1,length.out=21)
     data.frame(landmark_days=d$landmark_days[i],population="all_scored",outcome=d$outcome[i],fpr=x,tpr=pmin(1,x^.6),threshold=rev(x))
   }))
   roc <- rbind(roc,transform(roc[roc$outcome=="ne_ihc_positive",],population="ne_tested"))
-  caption <- "Figure 6. Synthetic. (A) ORs. (B–E) ROC curves. (F) Time to event, as panel A. Tested independent of testing."
+  caption <- "Figure 6. Synthetic. (A) ORs. (B) IHC testing and (C) NE-positive IHC: out-of-fold ROC curves. Tested independent of testing."
   publish <- function(compiled=d) {
     write.csv(compiled,file.path(input,"figure6_compiled_data.csv"),row.names=FALSE,na="")
     write.csv(roc,file.path(input,"roc_points.csv"),row.names=FALSE,na="")
@@ -45,16 +42,17 @@ local({
   prepared <- readRDS(file.path(root,"cache","ihc_validation_v2","prepared.rds"))
   stopifnot(nrow(prepared$tables$figure6_compiled_data)==8L,
     !"threshold" %in% names(prepared$tables$roc_points),!"threshold" %in% names(prepared$source_tables$roc_points),
-    setequal(prepared$tables$roc_points$outcome,outcomes),
-    nrow(prepared$tables$roc_points)==8L*21L)
+    setequal(prepared$tables$roc_points$outcome,roc_outcomes),
+    nrow(prepared$tables$roc_points)==4L*21L)
   source("COMPASS/figures/figure_typography.R"); source("COMPASS/figures/reviewer_supplements.R")
   p <- figure6_v2_panels(prepared$tables)
-  stopifnot(identical(c(p$association$plot$labels$tag,p$roc_ihc$labels$tag,p$roc_ne$labels$tag,
-      p$roc_pr$labels$tag,p$roc_ar$labels$tag,p$survival$plot$labels$tag),c("a","b","c","d","e","f")),
+  table_columns <- unique(ggplot2::layer_data(p$association$labels,2)$label)
+  stopifnot(identical(names(p),c("association","roc_ihc","roc_ne")),
+    identical(c(p$association$plot$labels$tag,p$roc_ihc$labels$tag,p$roc_ne$labels$tag),c("a","b","c")),
     identical(p$association$data$outcome,rep(outcomes,each=2)),
-    identical(p$survival$data$outcome,rep(outcomes,each=2)),
-    identical(p$roc_pr$labels$title,"Prostate-lineage loss"),identical(p$roc_ar$labels$title,"AR loss"),
-    grepl("(b–e)",paste(figure6_v2_caption(prepared$manifest),collapse=" "),fixed=TRUE),
+    identical(table_columns,c("OR (95% CI)","P (LRT)")),
+    identical(p$roc_ihc$labels$title,"Lineage-panel IHC testing"),identical(p$roc_ne$labels$title,"Documented NE-positive IHC"),
+    grepl("(c) NE-positive",paste(figure6_v2_caption(prepared$manifest),collapse=" "),fixed=TRUE),
     grepl("^Figure 6 \\(v2\\)\\.",figure6_v2_caption(prepared$manifest)[1]))
   stopifnot(file.rename(input,paste0(input,".hidden")))
   entry("run_figure_render")
@@ -66,7 +64,8 @@ local({
     !any(grepl("threshold",unlist(lapply(list.files(bundle,pattern="[.]csv$",recursive=TRUE,full.names=TRUE),
       function(f) names(read.csv(f,check.names=FALSE)))))))
   stopifnot(file.rename(paste0(input,".hidden"),input))
-  bad <- d; bad$tte_events[1] <- bad$events[1]+1; publish(bad); entry("final_figure_data_prep",success=FALSE)
+  bad <- d; bad$events[1] <- bad$n[1]+1; publish(bad); entry("final_figure_data_prep",success=FALSE)
+  bad <- d; bad$auc[d$outcome=="pr_loss"] <- .6; publish(bad); entry("final_figure_data_prep",success=FALSE)
   publish(d[-1,]); entry("final_figure_data_prep",success=FALSE)
   publish(d[d$outcome %in% c("ihc_tested","ne_ihc_positive"),]); entry("final_figure_data_prep",success=FALSE)
   publish(); write("",file.path(input,"roc_points.csv"),append=TRUE); entry("final_figure_data_prep",success=FALSE)

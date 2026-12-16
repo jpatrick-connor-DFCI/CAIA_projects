@@ -121,7 +121,7 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
 | `main/06_ihc_validation.pdf` | `ihc_validation.R` (deprecated notebook `deprecated_05_LR_for_IHC`): four outcome-specific maps of binary AUC versus survival mean AUC(t), with marginal CIs; four IHC outcomes (any IHC, NE marker-positive, AR marker-negative, strict NE+/AR-) |
-| `main/06_ihc_validation_v2.pdf` | `reviewer_supplements.R` (notebook `manuscript/05_IHC_v2`): candidate Figure 6 v2; (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss with top/bottom-quintile n/N (%), (b–e) frozen-score ROC curves, (f) Cox HR and Harrell C for time to first post-landmark finding; days 0/180 |
+| `main/06_ihc_validation_v2.pdf` | `reviewer_supplements.R` (notebook `manuscript/05_IHC_v2`): candidate Figure 6 v2; (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss, with an OR (95% CI) / P (LRT) table, (b–c) ROC curves of out-of-fold LR predictions (stratified 5-fold by event status) for IHC testing and NE-positive IHC; days 0/180 |
 | `supplement/S6_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
 | `supplement/S7_metastatic_transfer.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 04): elastic-net Cox, XGBoost and dynamic DeepHit mean AUC(t) for platinum, NEPC (t1–t3) and strict AVPC in all patients and three metastatic cohorts |
 | `supplement/S8_avpc_criteria.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 07): AVPC criterion counts and exact combinations, and XGBoost mean AUC(t) for strict AVPC and C1, C3, C4, C7 |
@@ -216,7 +216,7 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_checklists` | `06_transfer_checklists/` | Unnumbered transfer checklist alternatives, plus one panel per landmark x horizon |
 | `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation/`) | Original Fig 6, deprecated notebook `deprecated_05_LR_for_IHC`: raw risk-score binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
 | `nepc_tier_specificity` (enabled by default) | `supplement/S6_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 6, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180 |
-| `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation_v2.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 v2, notebook 05_IHC_v2: the notebook's compiled A–F panels restyled for the manuscript; the original Fig 6 is still rendered |
+| `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation_v2.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 v2, notebook 05_IHC_v2: the notebook's compiled A–C panels restyled for the manuscript; the original Fig 6 is still rendered |
 | `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, testing section 04: one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
 | `avpc_criteria` (enabled by default) | `supplement/S8_avpc_criteria.pdf` (data in `ADT_figure_data/supplement/avpc_criteria/`) | Supplementary Fig 8, testing section 07: (a) cases per criterion, (b) UpSet combinations, (c) S6-style mean AUC(t) forest for strict AVPC, C1, C3, C4, C7 |
 
@@ -272,10 +272,11 @@ It supersedes the deprecated `deprecated_05_LR_for_IHC.ipynb`.
 `ihc_validation_v2` reads `figure6_compiled_data.csv`, `roc_points.csv` and the `figure_manifest.json`
 (md5 per file, plus the notebook's caption) that notebook 05_IHC_v2's export cell writes last to
 `<COMPASS_DATA_ROOT>/text_interpretation/post_landmark/figure_6_testing/`
-(`COMPASS_FIGURE6_TESTING_ROOT` overrides). ROC score thresholds are dropped before the snapshot.
-All four outcomes are required at both landmarks (eight rows); rerun notebook 05_IHC_v2 to regenerate
-older two-outcome exports. Prostate-lineage loss and AR loss retain the existing negative-or-weak/focal
-definitions and extraction safeguards. The four ROC panels form a 2 × 2 grid.
+(`COMPASS_FIGURE6_TESTING_ROOT` overrides). ROC thresholds (out-of-fold probabilities) are dropped before the snapshot.
+All four outcomes are required at both landmarks (eight OR rows); AUCs are allowed only for IHC testing and
+NE-positive IHC, the two ROC panels (b–c), side by side. Prostate-lineage loss and AR loss appear in panel a only
+and retain the existing negative-or-weak/focal definitions and extraction safeguards. Top/bottom-quintile
+percentages and the time-to-event panel are no longer part of the figure; rerun notebook 05_IHC_v2 to regenerate older exports.
 It shares the S7/S8 runner and does not need notebook 06:
 
 ```bash
