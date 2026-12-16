@@ -7,12 +7,15 @@ static covariates) are fit during training and then dropped, so the shipped
 bundle's ``covariate_cols`` hold only the predictors and it scores with the
 ordinary :mod:`survival_common.federated_inference` path.  Delivered:
 
-=========================  ========  ========
-family                     w_DFCI    no_DFCI
-=========================  ========  ========
-elastic-net Cox            --        yes
-XGBoost                    yes       yes
-=========================  ========  ========
+=========================  ==========  ========
+family                     w_DFCI      no_DFCI
+=========================  ==========  ========
+elastic-net Cox            expected*   yes
+XGBoost                    yes         yes
+=========================  ==========  ========
+
+* Not in the 2026-12-16 copy; read from the same path once delivered. Until then its
+  row is kept empty (``delivered=False``) and S10 draws an empty placeholder slot.
 
 Notebook 04 (last section) uses this module to
 

@@ -310,8 +310,8 @@ and `Rscript tests/test_reviewer_supplements.R`.
 ### S10 (notebook 04, models without adjustment terms)
 
 rhino_data_v3 ships each multivariable family refit with `adjust_only_mode="drop"` in
-`<pool>/<family>_wo_adjustment_terms/` (elastic-net Cox and XGBoost without Dana-Farber, XGBoost only with
-Dana-Farber). The folders reuse the regular file names, so notebook 04's `find_bundles` and
+`<pool>/<family>_wo_adjustment_terms/` (elastic-net Cox and XGBoost for both pools; the with-Dana-Farber elastic-net
+refit is expected but not yet delivered). The folders reuse the regular file names, so notebook 04's `find_bundles` and
 `federated_v2_export_files()` (R and Python) skip them; Figure 4/5 inputs are unchanged. The last section of
 `04_federated_transfer.ipynb` (`COMPASS/federated_models/adjustment_terms.py`) compiles both pools' federated
 held-out metrics, scores the no-DFCI refits on DFCI with the Figure 5 frames, seed and bootstrap, computes the paired
@@ -325,8 +325,9 @@ COMPASS_FIGURE_GROUPS=adjustment_terms Rscript COMPASS/notebooks/figures/run_fig
 ```
 
 The renderer requires the regular models of both pools and both no-DFCI refits, and checks that each refit was
-tested on its regular model's federated test patients and DFCI risk sets. An undelivered refit is drawn as
-"Not delivered" and named in the caption. Validate with `pytest tests/test_adjustment_terms.py` and
+tested on its regular model's federated test patients and DFCI risk sets. An undelivered refit (currently the with-Dana-Farber
+elastic-net Cox) keeps an empty placeholder slot labelled "Not yet available" and is named in the caption; it fills in
+once its folder exists and notebook 04 is rerun. Validate with `pytest tests/test_adjustment_terms.py` and
 `Rscript tests/test_adjustment_terms_figure.R`.
 
 The legacy `ihc_validation` group consumes the aggregate exports and final `figure_manifest.json` from

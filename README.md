@@ -1071,7 +1071,7 @@ bundles trained with DFCI are not scored (DFCI patients would be in-sample).
   federated figure loaders); only the last section scores them.
 - **Refits without adjustment terms (Supplementary Figure S10, last section).** rhino_data_v3 ships the
   elastic-net Cox and XGBoost refit with `adjust_only_mode="drop"` (`no_DFCI/{elastic_net,xgboost}_wo_adjustment_terms/`;
-  with-DFCI XGBoost only). `adjustment_terms.py` compiles both pools' federated held-out test metrics, scores the
+  with-DFCI elastic-net Cox expected, an empty placeholder in S10 until delivered). `adjustment_terms.py` compiles both pools' federated held-out test metrics, scores the
   no-DFCI refits on platinum, NEPC (t1–t3) and strict AVPC with the Figure 5 frames, seed and bootstrap, and
   computes the paired mean AUC(t) difference against the regular models on the same resamples. Aggregates go to
   `federated_transfer_adt_no_DFCI/wo_adjustment_terms/` with `figure_manifest.json`, read by the R group

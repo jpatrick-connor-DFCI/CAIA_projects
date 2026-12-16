@@ -493,13 +493,13 @@ adjustment_terms_theme <- function() ggplot2::theme_classic() + figure_font_them
 
 # Bars by landmark, with vs without adjustment terms dodged; one facet row per model family.
 # columns maps the facet-column key (pool or endpoint) to its label. Labels above each CI give the mean AUC(t);
-# a missing estimate reads "Not delivered" (no refit shipped) or "n/e" (not estimable).
+# a missing estimate reads "Not yet available" (placeholder: refit not delivered yet) or "n/e" (not estimable).
 adjustment_terms_panel <- function(d, columns, tag, title, family_strips=TRUE) {
   d$landmark <- factor(paste("Day",d$landmark_days),levels=paste("Day",ADJUSTMENT_LANDMARKS))
   d$family_label <- factor(ADJUSTMENT_FAMILIES[d$model_family],levels=ADJUSTMENT_FAMILIES)
   d$adjustment_label <- factor(ADJUSTMENT_LEVELS[d$adjustment],levels=ADJUSTMENT_LEVELS)
   d$column_label <- factor(columns[d$column],levels=columns)
-  d$missing_label <- ifelse(is.finite(d$value),"",ifelse(d$delivered,"n/e","Not\ndelivered"))
+  d$missing_label <- ifelse(is.finite(d$value),"",ifelse(d$delivered,"n/e","Not yet\navailable"))
   dodge <- ggplot2::position_dodge(width=.8)
   p <- ggplot2::ggplot(d,ggplot2::aes(landmark,value,fill=adjustment_label,group=adjustment_label)) +
     ggplot2::geom_col(position=dodge,width=.75,na.rm=TRUE) +
@@ -549,7 +549,7 @@ adjustment_terms_caption <- function(manifest) c(
   paste0("(a) Held-out test mean AUC(t) for platinum (the training endpoint) in the federated cross-site evaluation, from the federated runs' metric files,",
     " for models trained on all four sites (Dana-Farber, Fred Hutch, Johns Hopkins and MSK; held-out patients from all four) and models trained without Dana-Farber",
     " (held-out patients from Fred Hutch, Johns Hopkins and MSK). Each refit is tested on the same held-out patients as its regular model.",
-    if(length(manifest$not_delivered)) paste0(" Not delivered: ",
+    if(length(manifest$not_delivered)) paste0(" Not yet available (empty placeholder until delivered): ",
       paste(adjustment_terms_not_delivered(unlist(manifest$not_delivered)),collapse="; "),".") else "",
     " 95% CIs from ",manifest$federated_n_bootstrap," patient bootstrap draws stratified by site."),
   paste0("(b) The models trained without Dana-Farber, frozen and applied to the Dana-Farber (DFCI-PROFILE) cohort at ADT days 0 and 180 for platinum,",

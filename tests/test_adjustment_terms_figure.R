@@ -8,7 +8,7 @@ local({
   input <- file.path(root,"wo_adjustment_terms"); dir.create(input)
   families <- c("elastic_net_cox","xgboost_cox")
   # Federated held-out metrics, as adj.heldout_metrics writes them: every pool x family x adjustment x landmark x config,
-  # the with-Dana-Farber elastic-net refit undelivered (empty metrics), the regular-model rows written as Python booleans.
+  # the with-Dana-Farber elastic-net refit not yet delivered (empty placeholder), the regular-model rows written as Python booleans.
   h <- expand.grid(config=c("both","baseline"),landmark_days=c(0,180),adjustment=c("with","without"),
     model_family=families,pool=c("w_DFCI","no_DFCI"),stringsAsFactors=FALSE)[,5:1]
   h$delivered <- ifelse(h$pool=="w_DFCI" & h$model_family=="elastic_net_cox" & h$adjustment=="without","False","True")
@@ -70,11 +70,12 @@ local({
   labels <- ggplot2::layer_data(panels$federated,length(panels$federated$layers))
   caption <- paste(adjustment_terms_caption(prepared$manifest),collapse=" ")
   stopifnot(identical(c(panels$federated$labels$tag,panels$transfer$labels$tag),c("a","b")),
-    sum(a$label=="Not\ndelivered")==2L,sum(b$label=="n/e")==2L,
+    sum(a$label=="Not yet\navailable")==2L,sum(b$label=="n/e")==2L,
     # Mean AUC(t) printed above each estimable bar: 14 federated (16 less 2 undelivered).
     sum(nzchar(labels$label))==14L,"0.82" %in% labels$label,"0.80" %in% labels$label,
     grepl("^Supplementary Figure S10\\.",caption),
-    grepl("Not delivered: the elastic-net Cox refit trained with Dana-Farber.",caption,fixed=TRUE),
+    grepl("Not yet available (empty placeholder until delivered): the elastic-net Cox refit trained with Dana-Farber.",
+      caption,fixed=TRUE),
     grepl("1000 patient bootstrap draws stratified by site",caption,fixed=TRUE),
     grepl("200 patient bootstrap draws stratified by event status",caption,fixed=TRUE))
   stopifnot(file.rename(input,paste0(input,".hidden")))
