@@ -81,6 +81,23 @@ local({
       if(mode=="ci") "CI unavailable" %in% text else "0.700" %in% text)
   }
 
+  # Figures 4 and 5 (2026-12-16): in ci mode, values=TRUE prints each estimate (2 dp) above its CI top.
+  Sys.setenv(COMPASS_MEAN_AUC_DISPLAY="ci")
+  bars <- plot_federated_transfer_bars(prepared)
+  fig4 <- plot_model_discrimination(performance,"auc","Mean AUC(t)",FEDERATED_MODEL_COLORS,values=TRUE)
+  plain4 <- plot_model_discrimination(performance,"auc","Mean AUC(t)",FEDERATED_MODEL_COLORS)
+  above <- function(p) {
+    built <- ggplot2::ggplot_build(p)$data
+    built[[which(vapply(built,function(x) "label" %in% names(x) && any(x$label %in% c("0.70","1.00")),logical(1)))[1]]]
+  }
+  stopifnot(intervals(bars)==1L,"0.70" %in% labels(bars),all(above(bars)$y==.8),
+    all(c("0.70","1.00") %in% labels(fig4)),isTRUE(all.equal(sort(above(fig4)$y),c(.8,1))),
+    !any(c("0.70","1.00") %in% labels(plain4)))
+  missing_ci <- performance; missing_ci$auc_lo <- missing_ci$auc_hi <- NA_real_
+  stopifnot("0.70\nCI unavailable" %in% labels(plot_model_discrimination(missing_ci,"auc","Mean AUC(t)",
+    FEDERATED_MODEL_COLORS,values=TRUE)))
+  invisible(figure_plot_grob(bars)); invisible(figure_plot_grob(fig4))
+
   # A fresh Rscript inherits shell variables too. Execute the actual entry
   # script's display configuration with the old values-mode environment.
   Sys.setenv(COMPASS_MEAN_AUC_DISPLAY="values")

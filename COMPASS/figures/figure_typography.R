@@ -64,9 +64,10 @@ figure_mean_auc_note <- function() if(figure_mean_auc_ci())
   "Mean AUC(t) error bars show 95% CIs where available; missing CIs are marked unavailable." else
   "Mean AUC(t) values are printed above the bars or points to three decimal places; CIs remain in the source tables where available."
 
-# Callers supply value/lo/hi and preserve their existing grouping/dodge.
+# Callers supply value/lo/hi and preserve their existing grouping/dodge. values=TRUE (vertical bars, ci
+# display) also prints each estimate to two decimals above the top of its CI (Figures 4 and 5, 2026-12-16).
 figure_mean_auc_layer <- function(position=ggplot2::position_identity(), horizontal=FALSE, width=.22,
-    display=figure_mean_auc_display()) {
+    display=figure_mean_auc_display(), values=FALSE) {
   display <- match.arg(display,c("ci","values","unlabelled"))
   if(display=="unlabelled") return(NULL)
   text <- ggplot2::geom_text(
@@ -76,6 +77,10 @@ figure_mean_auc_layer <- function(position=ggplot2::position_identity(), horizon
   interval <- if(horizontal) ggplot2::geom_errorbar(
     ggplot2::aes(xmin=lo,xmax=hi),orientation="y",position=position,width=width,linewidth=.5,na.rm=TRUE) else
     ggplot2::geom_errorbar(ggplot2::aes(ymin=lo,ymax=hi),position=position,width=width,linewidth=.5,na.rm=TRUE)
+  if(isTRUE(values) && !horizontal) return(list(interval,ggplot2::geom_text(
+    ggplot2::aes(y=ifelse(is.finite(hi),hi,value),label=ifelse(!is.finite(value),"",
+      ifelse(is.finite(lo) & is.finite(hi),sprintf("%.2f",value),sprintf("%.2f\nCI unavailable",value)))),
+    position=position,vjust=-.45,size=2.5,lineheight=.9,show.legend=FALSE,na.rm=TRUE)))
   list(interval,ggplot2::geom_text(
     ggplot2::aes(label=ifelse(is.finite(value) & (!is.finite(lo) | !is.finite(hi)),"CI unavailable","")),
     position=position,vjust=-.7,size=2.5,show.legend=FALSE,na.rm=TRUE))

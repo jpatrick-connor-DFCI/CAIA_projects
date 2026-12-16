@@ -582,13 +582,15 @@ def compiled_figure_data(associations, summary, *, landmarks=(0, 180)):
     if not np.array_equal(paired[["n", "events"]].to_numpy(), prediction[["n", "events"]].to_numpy()):
         raise ValueError("Association and prediction populations/events disagree")
     columns = ["population", "label", "family", "n", "events", "odds_ratio", "or_low", "or_high",
-               "p_wald", "p_lrt", "q_bh", "coefficient", "se", "converged", "fit_note"]
+               "p_wald", "p_lrt", "q_bh", "coefficient", "se", "converged", "fit_note",
+               *[f"{g}_{k}" for g in ("high", "low") for k in ("n", "N", "pct", "pct_low", "pct_high")]]
     out = association[columns].join(prediction[["auc", "auc_low", "auc_high", "n_folds", "n_bootstrap_valid", "note"]]
                                     .rename(columns={"note": "prediction_note"}))
     return out.reset_index()
 
 
-def compiled_figure_caption(*, max_days=3650, n_folds=5):
+def compiled_figure_caption(*, max_days=3650, n_folds=5, tail_fraction=.20):
+    tail = f"{100 * tail_fraction:g}%"
     return (
         "Figure 6. Risk-score associations with subsequent IHC testing, documented NE-positive IHC, "
         "prostate-lineage loss and AR loss. "
@@ -596,7 +598,8 @@ def compiled_figure_caption(*, max_days=3650, n_folds=5):
         "there is no OncoPanel or tested-patient restriction. "
         "(A) Unpenalized logistic odds ratios per score SD, with 95% Wald confidence intervals and "
         "two-sided likelihood-ratio p-values, use the full score distribution. P-values are nominal; "
-        "the exported tables retain the prespecified family-specific BH q-values. "
+        "the exported tables retain the prespecified family-specific BH q-values. The rightmost n/N (%) "
+        f"columns describe the top and bottom {tail} of scores within each landmark; tied scores stay together. "
         "(B) Lineage-panel IHC testing and (C) NE-positive IHC: ROC curves and AUCs of out-of-fold predicted "
         f"probabilities from a score-only logistic model (outcome ~ score), fit by {n_folds}-fold cross-validation "
         "stratified by event status within each landmark. 95% confidence intervals come from a patient bootstrap "
@@ -615,8 +618,8 @@ def compiled_figure_caption(*, max_days=3650, n_folds=5):
     )
 
 
-def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180)):
-    """A: continuous-score ORs with OR/P table; B-C: OOF LR ROC curves (all scored patients).
+def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), tail_fraction=.20):
+    """A: continuous-score ORs with OR/P and top/bottom-quintile table; B-C: OOF LR ROC curves (all scored patients).
 
     Landmark colors match manuscript Figure 6.
     """
@@ -630,8 +633,7 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180)):
                          "pdf.fonttype": 42, "ps.fonttype": 42, "svg.fonttype": "none"}):
         fig = plt.figure(figsize=(13, 11.5))
         outer = fig.add_gridspec(2, 1, height_ratios=[1, 1.05], left=.045, right=.985, bottom=.10, top=.87, hspace=.38)
-        # The OR forest takes the width the removed quintile columns used.
-        top = outer[0].subgridspec(1, 3, width_ratios=[2.05, 3.55, 1.6], wspace=.06)
+        top = outer[0].subgridspec(1, 3, width_ratios=[2.05, 2.3, 2.85], wspace=.06)
         label_ax, forest, table_ax = [fig.add_subplot(top[0, i]) for i in range(3)]
         y = np.arange(len(data), dtype=float) + np.repeat(np.arange(len(PREDICTION_OUTCOMES)) * .45, len(landmarks))
         for ax in (label_ax, forest, table_ax):
@@ -641,10 +643,11 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180)):
             ax.axis("off")
         label_ax.text(0, 1.04, "Outcome / landmark\nEvents / all scored patients", transform=label_ax.transAxes,
                       weight="bold", fontsize=10)
-        positions = (.04, .98)
-        for x, h in zip(positions, ("OR (95% CI)", "P (LRT)")):
-            table_ax.text(x, 1.04, h, transform=table_ax.transAxes, weight="bold", fontsize=9,
-                          ha="right" if x == positions[-1] else "left")
+        # OR and P first; descriptive top/bottom-quintile n/N (%) are the rightmost columns.
+        positions = (.02, .30, .44, .74)
+        headers = ("OR (95% CI)", "P (LRT)", f"Top {100 * tail_fraction:g}% of scores", f"Bottom {100 * tail_fraction:g}%")
+        for x, h in zip(positions, headers):
+            table_ax.text(x, 1.04, h, transform=table_ax.transAxes, weight="bold", fontsize=9)
         forest.axvline(1, color=".65", linestyle="--", linewidth=1)
         for i, r in data.iterrows():
             color, marker = colors[r.landmark_days], markers[r.landmark_days]
@@ -657,7 +660,10 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180)):
             estimate = f"{r.odds_ratio:.2f} ({r.or_low:.2f}–{r.or_high:.2f})" if finite else "Not estimable"
             table_ax.text(positions[0], y[i], estimate, va="center", fontsize=9)
             p = "<0.001" if r.p_lrt < .001 else f"{r.p_lrt:.3f}" if np.isfinite(r.p_lrt) else "—"
-            table_ax.text(positions[1], y[i], p, va="center", ha="right", fontsize=9)
+            table_ax.text(positions[1], y[i], p, va="center", fontsize=9)
+            for x, prefix in zip(positions[2:], ("high", "low")):
+                n, N, pct = r[prefix + "_n"], r[prefix + "_N"], r[prefix + "_pct"]
+                table_ax.text(x, y[i], f"{int(n):,}/{int(N):,} ({pct:.1f}%)" if N else "Unavailable", va="center", fontsize=9)
         forest.set_xscale("log")
         finite_bounds = data[["or_low", "or_high"]].to_numpy().ravel()
         finite_bounds = finite_bounds[np.isfinite(finite_bounds) & (finite_bounds > 0)]

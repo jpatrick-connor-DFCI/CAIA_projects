@@ -106,7 +106,7 @@ COMPASS/
 │   │   ├── 03b_multivariate_longitudinal.ipynb # Dynamic-DeepHit (torch, optional)
 │   │   ├── 03c_multivariate_adjust_only.ipynb # adjust-only refits into *_adjust_only trees
 │   │   ├── 03d_shallow_decision_tree.ipynb
-│   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v3 bundles scored on local DFCI endpoints
+│   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v3 bundles scored on local DFCI endpoints (+ S10: refits without adjustment terms, last section)
 │   │   ├── 05_IHC_v2.ipynb               # Figure 6 v2: ORs for IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; OOF LR ROCs for the first two
 │   │   ├── deprecated_05_LR_for_IHC.ipynb           # DEPRECATED: original OncoPanel IHC analysis; use 05_IHC_v2.ipynb
 │   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
@@ -135,6 +135,7 @@ COMPASS/
 │   ├── extract_prostate_ihc_v2.py        # v2 step 1 from v1 intermediate/ only (broader markers + fixed parser) -> ihc_extraction/v2/intermediate
 │   └── oncopanel_ihc_v2.py               # v2 step 2 (v1 specimen CSV matching, per-part calls) -> ihc_extraction/v2/results (CLI only)
 ├── federated_models/                     # 04
+│   ├── adjustment_terms.py               # S10: *_wo_adjustment_terms refits, federated held-out + DFCI transfer + paired ΔAUC
 │   └── federated_clinical_comparison.py  # clinical comparison and transfer tables
 └── figures/                              # 05 prep + R figures
     ├── figure_run.R                      # toggles/paths shared by the two entry scripts in notebooks/figures/
@@ -1066,6 +1067,15 @@ bundles trained with DFCI are not scored (DFCI patients would be in-sample).
   therefore do not matter. A family that has not been delivered yet is skipped
   with a warning. The checklist is read from its fixed path
   (`no_DFCI/predictive_checklists/`, else v2's `feature_set_models/no_DFCI/predictive_checklists/`).
+  The `*_wo_adjustment_terms/` refits reuse the regular file names and are skipped here (and by the
+  federated figure loaders); only the last section scores them.
+- **Refits without adjustment terms (Supplementary Figure S10, last section).** rhino_data_v3 ships the
+  elastic-net Cox and XGBoost refit with `adjust_only_mode="drop"` (`no_DFCI/{elastic_net,xgboost}_wo_adjustment_terms/`;
+  with-DFCI XGBoost only). `adjustment_terms.py` compiles both pools' federated held-out test metrics, scores the
+  no-DFCI refits on platinum, NEPC (t1–t3) and strict AVPC with the Figure 5 frames, seed and bootstrap, and
+  computes the paired mean AUC(t) difference against the regular models on the same resamples. Aggregates go to
+  `federated_transfer_adt_no_DFCI/wo_adjustment_terms/` with `figure_manifest.json`, read by the R group
+  `adjustment_terms` (`supplement/S10_models_without_adjustment_terms.pdf`).
 - **Dynamic DeepHit only.** `fet.keep_training_arm` cuts the merged DeepHit bundle to the
   dynamic arm's full models plus the landmark arm's age-only model, which is its paired
   comparator. DeepHit is scored in its own run (same seed, frames and bootstrap resamples) and
@@ -1198,7 +1208,8 @@ subfolder of its section (`03_univariate/federated/`, `04_multivariate/federated
 | `federated_03_univariable` | Figure 3 layout: pooled univariable Cox volcanoes at days 0/180 (with a log-HR direction arrow under the key), pooled PSA/testosterone trajectories and day-180 extreme-decile KM curves (site `extreme_fraction`, 10% by default) |
 | `federated_04_multivariable` | Pooled four-site models; excludes the XGBoost age baseline and ranks measured features after excluding observation counts and missingness indicators |
 | `federated_04_multivariable__full_features` | Complete model comparison and all supplied coefficients and gains, including observation counts and missingness indicators |
-| `federated_05_transfer_no_dfci__top_bottom_20_all_endpoints` | Main Figure 5 (XGBoost): a = mean AUC(t) for platinum, NEPC (t1, t1–t2, t1–t3) and AVPC; c–e = KM top vs bottom 20% for platinum, NEPC (t1–t3) and AVPC; b = Cox HRs (drawn below c–e) and f–h = 5-year probabilities for the same three endpoints. Copied to `main/05_federated_transfer_to_DFCI.pdf` |
+| `federated_05_transfer_no_dfci__top_bottom_20_all_endpoints` | Main Figure 5 (XGBoost): a = XGBoost-only mean AUC(t) bars, value printed above each bar, for platinum, NEPC (t1, t1–t2, t1–t3) and AVPC; c–e = KM top vs bottom 20% for platinum, NEPC (t1–t3) and AVPC; b = Cox HRs (drawn below c–e) and f–h = 5-year probabilities for the same three endpoints. Copied to `main/05_federated_transfer_to_DFCI.pdf` |
+| `federated_05_transfer_no_dfci__model_comparison` | Supplementary Figure 9: Figure 5a's labelled mean AUC(t) bars for XGBoost, dynamic DeepHit and elastic-net Cox; copied to `supplement/S9_transfer_model_comparison.pdf` |
 | `federated_05_transfer_no_dfci__no_d` | Panels a–c only (no KM curves or probability panel); caption `federated_figure5_no_d` |
 | `federated_06_checklist_no_dfci__lm{0,180}_h{365,1825}` | Figure 6 for each landmark × horizon, from `checklist_grid/` (notebook 04); copied with the main and supplement figures to `ADT_figures/manuscript_renders/` |
 | `federated_06_checklist_no_dfci` | Main Figure 6: the generalized (guideline) checklist at day 0 and 5 years, item thresholds rounded (<1 → nearest 0.25; single digits → whole number; tens → multiple of 5; hundreds → 10; thousands → 100, and so on), from `checklist_grid_guidelines/` (notebook 04). Accuracy panel: platinum, NEPC (t1, t1–t2, t1–t3) and AVPC; KM panels: platinum, NEPC (t1–t3) and AVPC. Copied to `ADT_figures/manuscript_renders/main/06_federated_checklist_transfer_to_DFCI.pdf` |

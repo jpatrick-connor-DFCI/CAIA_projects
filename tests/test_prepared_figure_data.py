@@ -1,5 +1,6 @@
 """Data-boundary and persistent-cache regressions for the figure migration."""
 import json
+import sys
 import math
 from pathlib import Path
 
@@ -168,8 +169,11 @@ def test_transfer_notebook_skips_feature_set_bundles(tmp_path):
     notebook = json.loads((Path(prep.__file__).parents[1] / "notebooks" / "manuscript" / "04_federated_transfer.ipynb").read_text())
     source = "".join(next(c["source"] for c in notebook["cells"] if "def find_bundles" in "".join(c["source"])))
     helpers = source[source.index("def is_no_dfci"):source.index("BUNDLE_PATHS, DELIVERY")]
+    sys.path.insert(0, str(Path(prep.__file__).parents[1] / "federated_models"))
+    import adjustment_terms
     namespace = {"re": __import__("re"), "OUTPUT_DIR": tmp_path / "federated_transfer_adt_no_DFCI",
-                 "FEATURE_SET_DIR": prep.FEDERATED_FEATURE_SET_ROOT, "CHECKLIST_DIR": "predictive_checklists"}
+                 "FEATURE_SET_DIR": prep.FEDERATED_FEATURE_SET_ROOT, "CHECKLIST_DIR": "predictive_checklists",
+                 "adj": adjustment_terms}
     exec(helpers, namespace)
     name = "predictive_checklist_federated_model_adt.json"
     regular = tmp_path / "federated_predictive_checklists" / "lm_0" / "no_DFCI" / name
@@ -188,6 +192,18 @@ def test_transfer_notebook_skips_feature_set_bundles(tmp_path):
         path.write_text("{}")
     assert namespace["find_bundles"](tmp_path, dh) == [
         tmp_path / "no_DFCI" / "deephit_lm0" / dh, tmp_path / "no_DFCI" / "deephit_lm180" / dh]
+    # rhino_data_v3 refits without adjustment terms reuse the regular names; only S10 (04's last section) scores them.
+    xgb = "xgboost_federated_model_adt.json"
+    xgb_paths = [tmp_path / "no_DFCI" / folder / xgb for folder in ("xgboost", "xgboost_wo_adjustment_terms")]
+    for path in xgb_paths:
+        path.parent.mkdir(parents=True)
+        path.write_text("{}")
+    assert namespace["find_bundles"](tmp_path, xgb) == xgb_paths[:1]
+    # The figure loaders' glob skips them too (mirrors federated_v2_export_files in figure_workflow.R).
+    metrics = "xgboost_federated_metrics_adt.csv"
+    for folder in ("xgboost", "xgboost_wo_adjustment_terms"):
+        (tmp_path / "no_DFCI" / folder / metrics).write_text("x\n")
+    assert prep.federated_v2_export_files(tmp_path / "results.csv", metrics) == [tmp_path / "no_DFCI" / "xgboost" / metrics]
 
 
 def test_federated_transfer_path_override(tmp_path):

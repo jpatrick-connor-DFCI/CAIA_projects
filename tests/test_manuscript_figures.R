@@ -60,11 +60,11 @@ grid_keys <- paste0("federated_06_checklist_no_dfci__lm",rep(c(0,180),each=2),"_
 federated_keys <- c("federated_03_univariable","federated_04_multivariable","federated_04_multivariable__full_features",
   "federated_05_transfer_no_dfci__top_bottom_20_all_endpoints","federated_05_transfer_no_dfci__no_d",
   "federated_05_transfer_no_dfci__cox_hr_cohorts","federated_06_checklist_no_dfci",
-  grid_keys)
+  "federated_05_transfer_no_dfci__model_comparison",grid_keys)
 local_keys <- c("01_cohort_overview","02_llm_nepc_avpc__lm0","03_cohort_sensitivity_supplement")
 main5 <- captions[["federated_05_transfer_no_dfci__top_bottom_20_all_endpoints"]]
 main6 <- captions[["federated_06_checklist_no_dfci"]]
-stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_keys)),
+stopifnot(length(captions)==15,setequal(names(captions),c(local_keys,federated_keys)),
   all(startsWith(unname(captions[local_keys]),paste0("Figure ",c(1,2,3),". "))),
   all(grepl("^Federated Figure ([3-6])[. ]",unname(captions[federated_keys[c(1,2,5)]]))),
   setequal(unique(manuscript_base_key(names(captions))),names(MANUSCRIPT_SECTIONS)),
@@ -81,7 +81,16 @@ stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_k
   grepl("4,429/133",captions[["federated_04_multivariable"]],fixed=TRUE),
   # Main Figure 5 is the manuscript caption verbatim (AUC a, Cox HRs b, KM c–e, probabilities f–h).
   startsWith(main5,"Figure 5. Transfer of platinum-trained federated models to DFCI. "),
-  grepl("federated XGBoost, dynamic DeepHit and Elastic-Net Cox models",main5,fixed=TRUE),
+  # 2026-12-16: panel a is XGBoost only, with values above the bars; the three models moved to S9.
+  grepl("federated XGBoost model at ADT days 0 and 180",main5,fixed=TRUE),
+  grepl("values above the bars give each mean AUC(t)",main5,fixed=TRUE),
+  grepl("compared in Supplementary Figure 9",main5,fixed=TRUE),
+  !grepl("dynamic DeepHit and Elastic-Net Cox models at",main5,fixed=TRUE),
+  startsWith(captions[["federated_05_transfer_no_dfci__model_comparison"]],
+    "Supplementary Figure 9. Transfer of the three platinum-trained federated models to DFCI."),
+  grepl("federated XGBoost, dynamic DeepHit and Elastic-Net Cox models",
+    captions[["federated_05_transfer_no_dfci__model_comparison"]],fixed=TRUE),
+  grepl("values above the bars give each mean AUC(t)",captions[["federated_04_multivariable"]],fixed=TRUE),
   grepl("for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC",main5,fixed=TRUE),
   grepl("(b) Separate univariable Cox HRs",main5,fixed=TRUE),
   grepl("(c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves",main5,fixed=TRUE),
@@ -105,13 +114,14 @@ stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_k
   !grepl("each of TP53, RB1, and PTEN",captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE))
 caption_root <- tempfile("manuscript-caption-test-")
 caption_paths <- manuscript_write_captions(caption_root)
-stopifnot(length(caption_paths)==28,all(file.exists(caption_paths)))
+stopifnot(length(caption_paths)==30,all(file.exists(caption_paths)))
 # The federated set is numbered on its own; each caption sits in the
 # manuscript folder of its figure's section.
 caption_md <- caption_paths[endsWith(caption_paths,".md")]
 stopifnot(setequal(basename(caption_md),paste0(c("figure1","figure2_lm0","figure3_supplement",
   paste0("federated_figure",c(3,4,6)),"federated_figure4_full_features","federated_figure5_no_d",
   "federated_figure5_top_bottom_20_all_endpoints","federated_figure5_cox_hr_cohorts",
+  "federated_figure5_model_comparison",
   paste0("federated_figure6_lm",rep(c(0,180),each=2),"_h",c(365,1825))),".md")))
 for(path in caption_md) stopifnot(identical(readLines(path,warn=FALSE),
   readLines(sub("[.]md$",".txt",path),warn=FALSE)))
@@ -328,14 +338,24 @@ stopifnot(identical(fig5_dh_models,c("Federated XGBoost","Federated dynamic Deep
     inherits(l$position,"PositionDodge"),logical(1))),
   fig5_dh$spec$height==MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["single"]],
   grepl("Federated XGBoost and Federated dynamic DeepHit models",fig5_dh$legend,fixed=TRUE))
-# Main Figure 5a adds elastic-net Cox (2026-12-13) as a third dodged bar.
-fig5_en <- manuscript_federated_transfer_no_dfci(bind_rows(dh_metrics,mutate(filter(transfer_metrics,
-    model_family=="xgboost_cox"),bundle="elastic_net_federated_model_adt",model_family="elastic_net_cox",mean_auc=.64)),
-  NULL,include=character(),model_families="xgboost_cox",
-  discrimination_families=c("xgboost_cox","dynamic_deephit","elastic_net_cox"),discrimination_bars=TRUE)
+# Supplementary Figure 9 (2026-12-16): the three transferred models as dodged bars, moved out of Figure 5a,
+# which now shows XGBoost only. Every bar carries its mean AUC(t) above the CI.
+three_models <- bind_rows(dh_metrics,mutate(filter(transfer_metrics,
+    model_family=="xgboost_cox"),bundle="elastic_net_federated_model_adt",model_family="elastic_net_cox",mean_auc=.64))
+fig5_en <- manuscript_federated_transfer_no_dfci(three_models,NULL,NULL,include=character(),
+  key=FEDERATED_TRANSFER_MODEL_COMPARISON_KEY,model_families=FEDERATED_TRANSFER_MODEL_COMPARISON_FAMILIES,
+  discrimination_bars=TRUE,endpoints=manuscript_transfer_endpoints())
+fig5_xgb <- manuscript_federated_transfer_no_dfci(three_models,NULL,include=character(),model_families="xgboost_cox",
+  discrimination_families="xgboost_cox",discrimination_bars=TRUE)
+bar_labels <- function(p) unlist(lapply(ggplot2::ggplot_build(p)$data,function(layer) layer$label))
 stopifnot(identical(levels(droplevels(fig5_en$panels[[1]]$data$model)),
     c("Federated XGBoost","Federated dynamic DeepHit","Federated elastic-net Cox")),
   grepl("Federated XGBoost, Federated dynamic DeepHit and Federated elastic-net Cox models",fig5_en$legend,fixed=TRUE),
+  length(fig5_en$panels)==1L,fig5_en$spec$width==FIGURE_MANUSCRIPT_WIDTH*1.20*1.10,
+  isTRUE(all.equal(fig5_en$spec$height,MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["single"]]*1.3,check.attributes=FALSE)),
+  identical(levels(droplevels(fig5_xgb$panels[[1]]$data$model)),"Federated XGBoost"),
+  "0.64" %in% bar_labels(fig5_en$panels[[1]]),
+  sum(nzchar(bar_labels(fig5_xgb$panels[[1]])))==sum(is.finite(fig5_xgb$panels[[1]]$data$value)),
   identical(figure_and_list(c("a","b")),"a and b"))
 # Federated Figure 5 e-h: patient-level transfer scores -> aggregate KM tables.
 km_patients_fixture <- function(n=900) {
@@ -473,7 +493,7 @@ risk <- plot_federated_transfer_horizon_risk(km_tables,"xgboost_cox",180L)
 risk_q <- plot_federated_transfer_horizon_risk(km_tables,"xgboost_cox",180L,score_stratifier="score_extreme")
 stopifnot(identical(levels(risk_q$data$group)[1:2],c("Q1","Q5")),
   identical(levels(risk_q$data$stratifier_label)[1],"XGBoost Quintiles"))
-# Main Figure 5 f-h (2026-12-11): the score is split at its median; KM panels c-e keep Q1/Q5.
+# Optional median split (Figure 5 f-h used it 2026-12-11 to 12-16); still available via probability_half.
 risk_half <- plot_federated_transfer_horizon_risk(km_tables,"xgboost_cox",180L,score_stratifier="score_half")
 half_rows <- filter(km_tables$gradient,stratifier=="score_half",model_family=="xgboost_cox",landmark_days==180,endpoint=="platinum")
 seq_platinum <- filter(km_input,clock=="sequencing",endpoint=="platinum",model_family=="xgboost_cox",landmark_days==180)
@@ -487,7 +507,9 @@ stopifnot(all(vapply(fig5_half$km,function(p) setequal(as.character(p$data$strat
   all(vapply(fig5_half$probability_panels,function(p) any(p$data$stratifier=="score_half") &&
     !any(p$data$stratifier=="score_extreme"),logical(1))),
   grepl("the top and bottom halves (above vs at or below the median)",paste(fig5_half$legend,collapse="\n"),fixed=TRUE),
-  grepl("bottom and top halves of the score",manuscript_transfer_main_caption(),fixed=TRUE),
+  # Main Figure 5 f-h are back on Q1/Q5 (2026-12-16), matching the KM panels.
+  grepl("bottom and top score quintiles (Q1 vs Q5)",manuscript_transfer_main_caption(),fixed=TRUE),
+  !grepl("halves",manuscript_transfer_main_caption(),fixed=TRUE),
   inherits(try(manuscript_federated_transfer_km(km_tables,probability=TRUE,probability_endpoints=TRUE,
     probability_tertile=TRUE,probability_half=TRUE),silent=TRUE),"try-error"))
 stopifnot(inherits(fig5_main$plot,"gtable"),length(fig5_main$spec$titles)==5,
@@ -795,9 +817,10 @@ expected_names <- c(
   "supplement/S2_llm_metastatic_vs_adt_intent.pdf"="03_univariate/cohort_sensitivity/adt_vs_llm__platinum__all__incl.pdf",
   "supplement/S3_cohort_sensitivity.pdf"="03_univariate/cohort_sensitivity/manuscript/03_cohort_sensitivity_supplement.pdf",
   "supplement/S4_checklist_supplement_platinum.pdf"="04_multivariate/federated/checklist_supplement__platinum.pdf",
-  "supplement/S5_multivariable_full_features.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable__full_features.pdf")
+  "supplement/S5_multivariable_full_features.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable__full_features.pdf",
+  "supplement/S9_transfer_model_comparison.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__model_comparison.pdf")
 stopifnot(!any(grepl("S6_full_transfer", renders_plan$target)),
-  nrow(renders_plan)==4L+1L+3L+1L,!anyDuplicated(renders_plan$target),
+  nrow(renders_plan)==4L+1L+4L+1L,!anyDuplicated(renders_plan$target),
   identical(unname(renders_plan$source[match(names(expected_names),renders_plan$target)]),unname(expected_names)),
   setequal(dirname(renders_plan$target),c("main","supplement")),
   !any(grepl("extension|guideline|cox_hr[.]pdf$",renders_plan$source)),

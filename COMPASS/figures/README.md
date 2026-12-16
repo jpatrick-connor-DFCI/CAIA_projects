@@ -107,8 +107,8 @@ values. Score and Gleason do not require sequencing; missing Gleason does not
 restrict the score or gene sets. The continuous score includes all quintiles.
 Rows run in letter order: a, b, c/d/e, f/g/h. KM panels c/d/e compare score quintiles
 Q1 vs Q5. Panels f/g/h show 5-year event
-probabilities (`FEDERATED_TRANSFER_KM_HORIZON = 1825`) by score halves (median split,
-`score_half`; ties at the median go to the bottom half; `probability_half=TRUE`), Gleason
+probabilities (`FEDERATED_TRANSFER_KM_HORIZON = 1825`) by score quintiles Q1 vs Q5 (`score_extreme`,
+as in c/d/e; `probability_half=FALSE`; the `score_half` median split remains available), Gleason
 ≤7/≥8 and no/any TSG alteration; a group whose follow-up
 never reaches sequencing +5 years is labeled "Not estimable". Cox HR cells
 (panel b) are fitted whenever at least one event is observed
@@ -121,13 +121,15 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
 | `main/06_ihc_validation.pdf` | `ihc_validation.R` (deprecated notebook `deprecated_05_LR_for_IHC`): four outcome-specific maps of binary AUC versus survival mean AUC(t), with marginal CIs; four IHC outcomes (any IHC, NE marker-positive, AR marker-negative, strict NE+/AR-) |
-| `main/06_ihc_validation_v2.pdf` | `reviewer_supplements.R` (notebook `manuscript/05_IHC_v2`): candidate Figure 6 v2; (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss, with an OR (95% CI) / P (LRT) table, (b–c) ROC curves of out-of-fold LR predictions (stratified 5-fold by event status) for IHC testing and NE-positive IHC; days 0/180 |
+| `main/06_ihc_validation_v2.pdf` | `reviewer_supplements.R` (notebook `manuscript/05_IHC_v2`): candidate Figure 6 v2; (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss, with an OR (95% CI) / P (LRT) table and top/bottom-quintile n/N (%) as the rightmost columns, (b–c) ROC curves of out-of-fold LR predictions (stratified 5-fold by event status) for IHC testing and NE-positive IHC; days 0/180 |
 | `supplement/S6_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
 | `supplement/S7_metastatic_transfer.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 04): elastic-net Cox, XGBoost and dynamic DeepHit mean AUC(t) for platinum, NEPC (t1–t3) and strict AVPC in all patients and three metastatic cohorts |
 | `supplement/S8_avpc_criteria.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 07): AVPC criterion counts and exact combinations, and XGBoost mean AUC(t) for strict AVPC and C1, C3, C4, C7 |
+| `supplement/S9_transfer_model_comparison.pdf` | `manuscript_renders_plan()` (`federated_05_transfer_no_dfci__model_comparison`): Figure 5a's mean AUC(t) bars for all three transferred models (XGBoost, dynamic DeepHit, elastic-net Cox); Figure 5a itself shows XGBoost only |
+| `supplement/S10_models_without_adjustment_terms.pdf` | `reviewer_supplements.R` (notebook `manuscript/04_federated_transfer` last section): elastic-net Cox and XGBoost refit without adjustment terms vs the regular models; (a) federated held-out test mean AUC(t), platinum, trained with and without Dana-Farber, (b) DFCI transfer of the no-Dana-Farber models for platinum, NEPC (t1–t3) and strict AVPC |
 | `supplement/federated_checklist_transfer/*.pdf` | Landmark × horizon checklists; AUC for platinum, NEPC tiers 1 / 1–2 / 1–3 and AVPC, KM for platinum, NEPC tiers 1–3 and AVPC (as Figure 5) |
 
-The numbered checklist-transfer S7 and Cox-cohort S9 have been removed; the former
+The numbered checklist-transfer S7 and Cox-cohort S9 have been removed (S9 is now the transfer model comparison); the former
 NEPC-tier S8/S7 is now S6, and the former S6 full-transfer comparison is removed. Removed numbered PDFs are archived after a successful render
 of their group. The unnumbered checklist alternatives remain available. Figure 3 gives
 the day-0 and day-180 univariable panels identical panel widths and heights.
@@ -219,6 +221,7 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation_v2.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 v2, notebook 05_IHC_v2: the notebook's compiled A–C panels restyled for the manuscript; the original Fig 6 is still rendered |
 | `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, testing section 04: one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
 | `avpc_criteria` (enabled by default) | `supplement/S8_avpc_criteria.pdf` (data in `ADT_figure_data/supplement/avpc_criteria/`) | Supplementary Fig 8, testing section 07: (a) cases per criterion, (b) UpSet combinations, (c) S6-style mean AUC(t) forest for strict AVPC, C1, C3, C4, C7 |
+| `adjustment_terms` (enabled by default) | `supplement/S10_models_without_adjustment_terms.pdf` (data in `ADT_figure_data/supplement/adjustment_terms/`) | Supplementary Fig 10, notebook 04's last section: rows elastic-net Cox / XGBoost, bars with vs without adjustment terms by landmark; (a) federated held-out test by training pool, (b) DFCI transfer by endpoint |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
 score export. It reuses frozen no-DFCI XGBoost scores for the union-NEPC endpoint.
@@ -275,8 +278,8 @@ It supersedes the deprecated `deprecated_05_LR_for_IHC.ipynb`.
 (`COMPASS_FIGURE6_TESTING_ROOT` overrides). ROC thresholds (out-of-fold probabilities) are dropped before the snapshot.
 All four outcomes are required at both landmarks (eight OR rows); AUCs are allowed only for IHC testing and
 NE-positive IHC, the two ROC panels (b–c), side by side. Prostate-lineage loss and AR loss appear in panel a only
-and retain the existing negative-or-weak/focal definitions and extraction safeguards. Top/bottom-quintile
-percentages and the time-to-event panel are no longer part of the figure; rerun notebook 05_IHC_v2 to regenerate older exports.
+and retain the existing negative-or-weak/focal definitions and extraction safeguards. The time-to-event
+panel is no longer part of the figure; rerun notebook 05_IHC_v2 to regenerate older exports.
 It shares the S7/S8 runner and does not need notebook 06:
 
 ```bash
@@ -303,6 +306,28 @@ dynamic DeepHit arm (not in `transfer_scores.csv`) with notebook 04's frame buil
 `torch`, and checks the full-cohort DeepHit estimates against `transfer_metrics.csv`. Cells below
 the notebook's 10-event floor are drawn as n/e. Validate with `pytest tests/test_reviewer_v3.py`
 and `Rscript tests/test_reviewer_supplements.R`.
+
+### S10 (notebook 04, models without adjustment terms)
+
+rhino_data_v3 ships each multivariable family refit with `adjust_only_mode="drop"` in
+`<pool>/<family>_wo_adjustment_terms/` (elastic-net Cox and XGBoost without Dana-Farber, XGBoost only with
+Dana-Farber). The folders reuse the regular file names, so notebook 04's `find_bundles` and
+`federated_v2_export_files()` (R and Python) skip them; Figure 4/5 inputs are unchanged. The last section of
+`04_federated_transfer.ipynb` (`COMPASS/federated_models/adjustment_terms.py`) compiles both pools' federated
+held-out metrics, scores the no-DFCI refits on DFCI with the Figure 5 frames, seed and bootstrap, computes the paired
+mean AUC(t) difference against the regular models, and writes `federated_heldout_metrics.csv`,
+`transfer_metrics.csv`, `transfer_paired_delta.csv` and `figure_manifest.json` to
+`<transfer_no_dfci>/wo_adjustment_terms/` (`COMPASS_ADJUSTMENT_TERMS_ROOT` overrides). It shares the S7/S8 runner:
+
+```bash
+COMPASS_FIGURE_GROUPS=adjustment_terms Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+COMPASS_FIGURE_GROUPS=adjustment_terms Rscript COMPASS/notebooks/figures/run_figure_render.R
+```
+
+The renderer requires the regular models of both pools and both no-DFCI refits, and checks that each refit was
+tested on its regular model's federated test patients and DFCI risk sets. An undelivered refit is drawn as
+"Not delivered" and named in the caption. Validate with `pytest tests/test_adjustment_terms.py` and
+`Rscript tests/test_adjustment_terms_figure.R`.
 
 The legacy `ihc_validation` group consumes the aggregate exports and final `figure_manifest.json` from
 the deprecated [`deprecated_05_LR_for_IHC.ipynb`](../notebooks/manuscript/deprecated_05_LR_for_IHC.ipynb).

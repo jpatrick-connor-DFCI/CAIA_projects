@@ -9,6 +9,8 @@ local({
   d <- expand.grid(landmark_days=c(0,180),outcome=outcomes,stringsAsFactors=FALSE)[,2:1]
   d$population <- "all_scored"; d$label <- "synthetic"; d$n <- 2200; d$events <- c(400,380,60,55)
   d$odds_ratio <- c(1.4,1.5,1.8,2.1); d$or_low <- d$odds_ratio-.2; d$or_high <- d$odds_ratio+.3; d$p_lrt <- c(1e-5,.002,.01,.2)
+  d$high_n <- c(120,118,25,24); d$high_N <- 440; d$high_pct <- 100*d$high_n/d$high_N
+  d$low_n <- c(50,48,4,3); d$low_N <- 441; d$low_pct <- 100*d$low_n/d$low_N
   # Out-of-fold LR AUCs exist only for the two ROC outcomes (panels b-c).
   roc_outcomes <- c("ihc_tested","ne_ihc_positive")
   d$auc <- ifelse(d$outcome %in% roc_outcomes,c(.62,.64,.70,.73),NA); d$auc_low <- d$auc-.04; d$auc_high <- d$auc+.04
@@ -50,7 +52,7 @@ local({
   stopifnot(identical(names(p),c("association","roc_ihc","roc_ne")),
     identical(c(p$association$plot$labels$tag,p$roc_ihc$labels$tag,p$roc_ne$labels$tag),c("a","b","c")),
     identical(p$association$data$outcome,rep(outcomes,each=2)),
-    identical(table_columns,c("OR (95% CI)","P (LRT)")),
+    identical(table_columns,c("OR (95% CI)","P (LRT)","Top 20% of scores","Bottom 20%")),
     identical(p$roc_ihc$labels$title,"Lineage-panel IHC testing"),identical(p$roc_ne$labels$title,"Documented NE-positive IHC"),
     grepl("(c) NE-positive",paste(figure6_v2_caption(prepared$manifest),collapse=" "),fixed=TRUE),
     grepl("^Figure 6 \\(v2\\)\\.",figure6_v2_caption(prepared$manifest)[1]))
@@ -65,6 +67,7 @@ local({
       function(f) names(read.csv(f,check.names=FALSE)))))))
   stopifnot(file.rename(paste0(input,".hidden"),input))
   bad <- d; bad$events[1] <- bad$n[1]+1; publish(bad); entry("final_figure_data_prep",success=FALSE)
+  bad <- d; bad$high_n[1] <- bad$high_N[1]+1; publish(bad); entry("final_figure_data_prep",success=FALSE)
   bad <- d; bad$auc[d$outcome=="pr_loss"] <- .6; publish(bad); entry("final_figure_data_prep",success=FALSE)
   publish(d[-1,]); entry("final_figure_data_prep",success=FALSE)
   publish(d[d$outcome %in% c("ihc_tested","ne_ihc_positive"),]); entry("final_figure_data_prep",success=FALSE)

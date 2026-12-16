@@ -221,7 +221,7 @@ def test_associations_and_prediction_share_population_flags_and_cutoffs():
     assert set(compiled.outcome) == set(f.PREDICTION_OUTCOMES)
     roc = compiled.outcome.isin(f.ROC_OUTCOMES)
     assert compiled.auc[roc].notna().all() and compiled.auc[~roc].isna().all()
-    assert not {"high_n", "low_n", "high_pct", "low_pct"} & set(compiled)
+    assert compiled.high_N.eq(20).all() and compiled.low_N.eq(20).all()
     bad = pred.copy()
     bad.loc[bad.population.eq("all_scored"), "events"] += 1
     with pytest.raises(ValueError, match="populations/events disagree"):
@@ -295,6 +295,8 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
     assert compiled.loc[compiled.outcome.eq("ar_loss"), "events"].tolist() == [6, 6]
     roc = compiled.outcome.isin(f.ROC_OUTCOMES)
     assert compiled.auc[roc].notna().all() and compiled.auc[~roc].isna().all()
+    texts = [t.get_text() for ax in env["compiled_figure"].axes for t in ax.texts]
+    assert {"OR (95% CI)", "P (LRT)", "Top 20% of scores", "Bottom 20%"} <= set(texts)
     titles = [ax.get_title(loc="left") for ax in env["compiled_figure"].axes]
     assert "B  Lineage-panel IHC testing" in titles and "C  Documented NE-positive IHC" in titles
     assert not any(t[:1] in "DEF" and t[1:3] == "  " for t in titles)

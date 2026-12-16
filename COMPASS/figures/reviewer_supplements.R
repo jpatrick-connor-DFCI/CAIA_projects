@@ -1,6 +1,7 @@
 # Notebook-fed figures rendered from aggregate tables only (no fits):
 #   S7  testing/reviewer_v3_testing.ipynb section 04: transfer mean AUC(t) within metastatic cohorts.
 #   S8  testing/reviewer_v3_testing.ipynb section 07: AVPC criterion distribution and transfer by criterion.
+#   S10 manuscript/04_federated_transfer.ipynb (last section): models refit without adjustment terms.
 #   Main Figure 6 v2  manuscript/05_IHC_v2: IHC testing / lineage findings.
 # Each notebook (section) writes its tables and figure_manifest.json (md5 per file); S7/S8 to
 # <COMPASS_FIG_ROOT>/reviewer_v3_data/<section folder>/, Figure 6 v2 to
@@ -232,8 +233,8 @@ avpc_criteria_caption <- function(manifest) c(
   "AVPC, aggressive-variant prostate cancer; ADT, androgen-deprivation therapy; CEA, carcinoembryonic antigen; LDH, lactate dehydrogenase; LLM, large language model; NE, neuroendocrine; PSA, prostate-specific antigen.")
 
 # ---- Main Figure 6 v2: subsequent IHC testing and lineage findings ---------------
-# The notebook 05_IHC_v2 compiled figure, restyled for the manuscript: a continuous-score ORs (OR and LRT P
-# table) for four outcomes; b-c out-of-fold LR ROC curves for IHC testing and NE-positive IHC.
+# The notebook 05_IHC_v2 compiled figure, restyled for the manuscript: a continuous-score ORs for four outcomes
+# (table: OR, LRT P, then top/bottom-quintile n/N (%)); b-c out-of-fold LR ROC curves for IHC testing and NE-positive IHC.
 FIGURE6_V2_OUTCOMES <- c(ihc_tested="Lineage-panel IHC testing",ne_ihc_positive="Documented NE-positive IHC",
   pr_loss="Prostate-lineage loss",ar_loss="AR loss")
 FIGURE6_V2_SHORT <- c(ihc_tested="IHC testing",ne_ihc_positive="NE-positive IHC",
@@ -246,7 +247,8 @@ FIGURE6_V2_SHAPES <- c(`Day 0`=16,`Day 180`=17)
 figure6_v2_tables <- function(tables) {
   d <- tables$figure6_compiled_data; roc <- tables$roc_points
   keys <- c("outcome","landmark_days")
-  need <- c(keys,"population","n","events","odds_ratio","or_low","or_high","p_lrt","auc","auc_low","auc_high")
+  need <- c(keys,"population","n","events","odds_ratio","or_low","or_high","p_lrt","high_n","high_N","high_pct",
+    "low_n","low_N","low_pct","auc","auc_low","auc_high")
   if(!all(need %in% names(d))) stop("Missing Figure 6 v2 columns: ",paste(setdiff(need,names(d)),collapse=", "))
   if(!all(c("landmark_days","population","outcome","fpr","tpr") %in% names(roc))) stop("Missing ROC point columns")
   d <- d[d$population=="all_scored" & d$outcome %in% names(FIGURE6_V2_OUTCOMES) &
@@ -254,6 +256,7 @@ figure6_v2_tables <- function(tables) {
   if(anyDuplicated(d[keys]) || nrow(d)!=length(FIGURE6_V2_OUTCOMES)*length(FIGURE6_V2_LANDMARKS))
     stop("Figure 6 v2 needs all four outcomes at days 0 and 180; rerun notebook 05_IHC_v2")
   if(any(!is.finite(d$n) | d$events<0 | d$events>d$n)) stop("Inconsistent Figure 6 v2 counts")
+  if(any(d$high_n>d$high_N | d$low_n>d$low_N | d$high_N>d$n | d$low_N>d$n,na.rm=TRUE)) stop("Invalid quintile counts")
   if(any(is.finite(d$auc) & !d$outcome %in% FIGURE6_V2_ROC_OUTCOMES))
     stop("Figure 6 v2 AUCs outside the ROC outcomes; rerun notebook 05_IHC_v2")
   for(v in list(c("odds_ratio","or_low","or_high"),c("auc","auc_low","auc_high"))) {
@@ -275,6 +278,8 @@ figure6_v2_tables <- function(tables) {
 figure6_v2_ci <- function(x,lo,hi,digits=2) ifelse(!is.finite(x),"Not estimable",ifelse(is.finite(lo),
   sprintf(paste0("%.",digits,"f (%.",digits,"f–%.",digits,"f)"),x,lo,hi),sprintf(paste0("%.",digits,"f; CI unavailable"),x)))
 figure6_v2_p <- function(p) ifelse(!is.finite(p),"—",ifelse(p<.001,"<0.001",sprintf("%.3f",p)))
+figure6_v2_count <- function(k,n) ifelse(is.finite(n) & n>0,sprintf("%s/%s (%.1f%%)",format(k,big.mark=",",trim=TRUE),
+  format(n,big.mark=",",trim=TRUE),100*k/n),"Unavailable")
 
 # Rows top to bottom: IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; day 0/180 per outcome.
 figure6_v2_rows <- function(d) {
@@ -322,12 +327,13 @@ figure6_v2_forest <- function(d, estimate, lo, hi, counts, columns, xlab, tag, p
   list(plot=forest,labels=table,data=d)
 }
 
-# a: OR forest with an OR (95% CI) / P (LRT) table; no quintile columns (they stay in the notebook's exports).
-figure6_v2_association_panel <- function(d) figure6_v2_forest(d,"odds_ratio","or_low","or_high",
+# a: OR forest; table columns OR (95% CI), P (LRT), then descriptive top/bottom-quintile n/N (%) rightmost.
+figure6_v2_association_panel <- function(d, tail_percent=20) figure6_v2_forest(d,"odds_ratio","or_low","or_high",
   counts=sprintf("%s/%s all scored patients",format(d$events,big.mark=",",trim=TRUE),format(d$n,big.mark=",",trim=TRUE)),
-  columns=stats::setNames(list(figure6_v2_ci(d$odds_ratio,d$or_low,d$or_high),figure6_v2_p(d$p_lrt)),
-    c("OR (95% CI)","P (LRT)")),
-  xlab="Odds ratio per score SD",tag="a",positions=c(.04,1))
+  columns=stats::setNames(list(figure6_v2_ci(d$odds_ratio,d$or_low,d$or_high),figure6_v2_p(d$p_lrt),
+    figure6_v2_count(d$high_n,d$high_N),figure6_v2_count(d$low_n,d$low_N)),
+    c("OR (95% CI)","P (LRT)",sprintf("Top %g%% of scores",tail_percent),sprintf("Bottom %g%%",tail_percent))),
+  xlab="Odds ratio per score SD",tag="a",positions=c(0,.25,.40,.70))
 
 # b-c: one ROC panel per outcome, both landmarks; the legend gives each out-of-fold LR AUC (95% CI).
 figure6_v2_roc_panel <- function(d, roc, outcome, tag) {
@@ -351,9 +357,9 @@ figure6_v2_roc_panel <- function(d, roc, outcome, tag) {
       plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1),plot.margin=ggplot2::margin(8,14,8,8))
 }
 
-figure6_v2_panels <- function(tables) {
+figure6_v2_panels <- function(tables, tail_percent=20) {
   d <- tables$figure6_compiled_data
-  list(association=figure6_v2_association_panel(d),
+  list(association=figure6_v2_association_panel(d,tail_percent),
     roc_ihc=figure6_v2_roc_panel(d,tables$roc_points,"ihc_tested","b"),
     roc_ne=figure6_v2_roc_panel(d,tables$roc_points,"ne_ihc_positive","c"))
 }
@@ -365,10 +371,11 @@ figure6_v2_row <- function(panel, widths) {
   gridExtra::arrangeGrob(grobs=grobs,nrow=1,widths=widths)
 }
 
-# The OR forest takes the width freed by the removed top/bottom-quintile columns.
-FIGURE6_V2_ROW_WIDTHS <- c(7.2,2.8)
-figure6_v2_scene <- function(tables) {
-  p <- figure6_v2_panels(tables)
+# Forest wider than the original A-F layout (4.6); the table still fits four columns.
+FIGURE6_V2_ROW_WIDTHS <- c(5.2,4.8)
+figure6_v2_scene <- function(tables, manifest=NULL) {
+  tail <- if(is.null(manifest$tail_fraction)) 20 else 100*manifest$tail_fraction
+  p <- figure6_v2_panels(tables,tail)
   roc <- gridExtra::arrangeGrob(figure_plot_grob(p$roc_ihc),figure_plot_grob(p$roc_ne),ncol=2)
   gridExtra::arrangeGrob(figure6_v2_row(p$association,FIGURE6_V2_ROW_WIDTHS),roc,
     ncol=1,heights=grid::unit(c(1,1.05),"null"),
@@ -386,10 +393,176 @@ figure6_v2_caption <- function(manifest) {
   c(x,"The extraction is rule-based from pathology reports; testing opportunities and follow-up vary between patients.")
 }
 
+# ---- S10: federated models without adjustment terms ------------------------------
+# Notebook manuscript/04 (last section) writes <transfer_no_dfci>/wo_adjustment_terms/: the federated held-out test
+# metrics of the regular and refit models (both training pools), their DFCI transfer and the paired difference.
+ADJUSTMENT_FAMILIES <- c(elastic_net_cox="Elastic-net Cox",xgboost_cox="XGBoost")
+ADJUSTMENT_POOLS <- c(w_DFCI="Trained with\nDana-Farber",no_DFCI="Trained without\nDana-Farber")
+ADJUSTMENT_LEVELS <- c(with="With adjustment terms (Figures 4–5)",without="Without adjustment terms")
+ADJUSTMENT_COLORS <- stats::setNames(c("#A6A6A6","#0072B2"),unname(ADJUSTMENT_LEVELS))
+ADJUSTMENT_ENDPOINTS <- METASTATIC_TRANSFER_ENDPOINTS   # platinum, NEPC (t1–t3), strict AVPC
+ADJUSTMENT_LANDMARKS <- c(0,180)
+ADJUSTMENT_WIDTHS <- c(4.35,5.65)   # a: y strips + 2 facet columns; b: 3 facet columns, equal facet widths
+
+adjustment_terms_flag <- function(x) {
+  x <- toupper(trimws(as.character(x)))
+  if(!all(x %in% c("TRUE","FALSE"))) stop("Invalid S10 delivered flag")
+  x=="TRUE"
+}
+
+adjustment_terms_check <- function(d, value, lo, hi, what) {
+  v <- d[[value]]; l <- d[[lo]]; h <- d[[hi]]
+  if(any(is.finite(l)!=is.finite(h)) || any(l>h,na.rm=TRUE) || any(c(v,l,h)<0 | c(v,l,h)>1,na.rm=TRUE))
+    stop("Invalid S10 ",what," mean AUC(t) or confidence interval")
+}
+
+adjustment_terms_tables <- function(tables) {
+  need <- function(d, cols, name) if(!all(cols %in% names(d)))
+    stop("Missing columns in ",name,".csv: ",paste(setdiff(cols,names(d)),collapse=", "))
+  h <- tables$federated_heldout_metrics
+  need(h,c("pool","model_family","adjustment","landmark_days","config","delivered","n_test","n_events_test",
+    "test_mean_auc_t","test_mean_auc_t_ci_lower","test_mean_auc_t_ci_upper"),"federated_heldout_metrics")
+  h <- h[h$config=="both" & h$pool %in% names(ADJUSTMENT_POOLS) & h$model_family %in% names(ADJUSTMENT_FAMILIES) &
+    h$adjustment %in% names(ADJUSTMENT_LEVELS) & h$landmark_days %in% ADJUSTMENT_LANDMARKS,,drop=FALSE]
+  keys <- c("pool","model_family","adjustment","landmark_days")
+  if(anyNA(h[keys]) || anyDuplicated(h[keys]) || nrow(h)!=16L)
+    stop("Incomplete S10 federated export (",nrow(h)," of 16 pool x model x adjustment x landmark rows)")
+  h$delivered <- adjustment_terms_flag(h$delivered)
+  if(!all(h$delivered[h$adjustment=="with"]) || !all(h$delivered[h$pool=="no_DFCI"]))
+    stop("S10 needs the regular models of both pools and both no-Dana-Farber refits")
+  if(any(!h$delivered & is.finite(h$test_mean_auc_t))) stop("S10 metrics for an undelivered model")
+  ok <- h$delivered & is.finite(h$n_test)
+  if(any(ok & (h$n_events_test<0 | h$n_events_test>h$n_test))) stop("Invalid S10 federated test counts")
+  adjustment_terms_check(h,"test_mean_auc_t","test_mean_auc_t_ci_lower","test_mean_auc_t_ci_upper","federated")
+  # A refit is scored on its pool's regular held-out test patients.
+  pair <- merge(h[h$adjustment=="with" & h$delivered,],h[h$adjustment=="without" & h$delivered,],
+    by=c("pool","model_family","landmark_days"))
+  if(any(pair$n_test.x!=pair$n_test.y | pair$n_events_test.x!=pair$n_events_test.y))
+    stop("S10 refits were tested on different federated patients than the regular models")
+
+  t <- tables$transfer_metrics
+  need(t,c("model_family","adjustment","endpoint","landmark_days","config","n_patients","n_events",
+    "mean_auc","mean_auc_lo","mean_auc_hi"),"transfer_metrics")
+  t <- t[t$config=="both" & t$model_family %in% names(ADJUSTMENT_FAMILIES) & t$adjustment %in% names(ADJUSTMENT_LEVELS) &
+    t$endpoint %in% names(ADJUSTMENT_ENDPOINTS) & t$landmark_days %in% ADJUSTMENT_LANDMARKS,,drop=FALSE]
+  keys <- c("model_family","adjustment","endpoint","landmark_days")
+  if(anyNA(t[keys]) || anyDuplicated(t[keys]) || nrow(t)!=24L)
+    stop("Incomplete S10 transfer export (",nrow(t)," of 24 model x adjustment x endpoint x landmark rows)")
+  if(any(!is.finite(t$n_patients) | !is.finite(t$n_events) | t$n_events<0 | t$n_events>t$n_patients))
+    stop("Invalid S10 transfer patient or event counts")
+  adjustment_terms_check(t,"mean_auc","mean_auc_lo","mean_auc_hi","transfer")
+  pair <- merge(t[t$adjustment=="with",],t[t$adjustment=="without",],by=c("model_family","endpoint","landmark_days"))
+  if(nrow(pair)!=12L || any(pair$n_patients.x!=pair$n_patients.y | pair$n_events.x!=pair$n_events.y))
+    stop("S10 transfer rows with and without adjustment terms cover different patients")
+
+  d <- tables$transfer_paired_delta
+  need(d,c("model_family","endpoint","landmark_days","n_patients","n_events","mean_auc_with","mean_auc_without",
+    "delta_auc","delta_auc_lo","delta_auc_hi"),"transfer_paired_delta")
+  d <- d[d$model_family %in% names(ADJUSTMENT_FAMILIES) & d$endpoint %in% names(ADJUSTMENT_ENDPOINTS) &
+    d$landmark_days %in% ADJUSTMENT_LANDMARKS,,drop=FALSE]
+  keys <- c("model_family","endpoint","landmark_days")
+  if(anyNA(d[keys]) || anyDuplicated(d[keys]) || nrow(d)!=12L) stop("Incomplete S10 paired-difference export")
+  m <- merge(d,pair,by=keys)
+  same <- function(a,b) (is.na(a) & is.na(b)) | (is.finite(a) & is.finite(b) & abs(a-b)<1e-9)
+  if(nrow(m)!=12L || !all(m$n_patients==m$n_patients.x & m$n_events==m$n_events.x) ||
+     !all(same(m$mean_auc_with,m$mean_auc.x) & same(m$mean_auc_without,m$mean_auc.y)))
+    stop("S10 paired difference does not match the transfer metrics")
+  if(any(is.finite(d$delta_auc_lo)!=is.finite(d$delta_auc_hi)) || any(d$delta_auc_lo>d$delta_auc_hi,na.rm=TRUE))
+    stop("Invalid S10 paired-difference confidence interval")
+
+  family <- function(x) match(x$model_family,names(ADJUSTMENT_FAMILIES))
+  adjustment <- function(x) match(x$adjustment,names(ADJUSTMENT_LEVELS))
+  endpoint <- function(x) match(x$endpoint,names(ADJUSTMENT_ENDPOINTS))
+  h <- h[order(family(h),match(h$pool,names(ADJUSTMENT_POOLS)),h$landmark_days,adjustment(h)),,drop=FALSE]
+  t <- t[order(family(t),endpoint(t),t$landmark_days,adjustment(t)),,drop=FALSE]
+  d <- d[order(family(d),endpoint(d),d$landmark_days),,drop=FALSE]
+  rownames(h) <- rownames(t) <- rownames(d) <- NULL
+  list(federated_heldout=h,transfer=t,paired_delta=d)
+}
+
+# "w_DFCI/elastic_net_cox" -> "the elastic-net Cox refit trained with Dana-Farber".
+adjustment_terms_not_delivered <- function(keys) vapply(strsplit(keys,"/",fixed=TRUE),function(k)
+  paste0("the ",if(k[[2]]=="elastic_net_cox") "elastic-net Cox" else "XGBoost"," refit trained ",
+    if(k[[1]]=="w_DFCI") "with" else "without"," Dana-Farber"),character(1))
+
+adjustment_terms_theme <- function() ggplot2::theme_classic() + figure_font_theme() +
+  ggplot2::theme(legend.position="none",strip.background=ggplot2::element_blank(),
+    strip.text=ggplot2::element_text(face="bold"),strip.placement="outside",
+    panel.spacing=grid::unit(.8,"lines"),plot.title.position="plot",
+    plot.tag.position="topleft",plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1))
+
+# Bars by landmark, with vs without adjustment terms dodged; one facet row per model family.
+# columns maps the facet-column key (pool or endpoint) to its label. Labels above each CI give the mean AUC(t);
+# a missing estimate reads "Not delivered" (no refit shipped) or "n/e" (not estimable).
+adjustment_terms_panel <- function(d, columns, tag, title, family_strips=TRUE) {
+  d$landmark <- factor(paste("Day",d$landmark_days),levels=paste("Day",ADJUSTMENT_LANDMARKS))
+  d$family_label <- factor(ADJUSTMENT_FAMILIES[d$model_family],levels=ADJUSTMENT_FAMILIES)
+  d$adjustment_label <- factor(ADJUSTMENT_LEVELS[d$adjustment],levels=ADJUSTMENT_LEVELS)
+  d$column_label <- factor(columns[d$column],levels=columns)
+  d$missing_label <- ifelse(is.finite(d$value),"",ifelse(d$delivered,"n/e","Not\ndelivered"))
+  dodge <- ggplot2::position_dodge(width=.8)
+  p <- ggplot2::ggplot(d,ggplot2::aes(landmark,value,fill=adjustment_label,group=adjustment_label)) +
+    ggplot2::geom_col(position=dodge,width=.75,na.rm=TRUE) +
+    ggplot2::geom_hline(yintercept=.5,color="grey40",linetype="dotted",linewidth=.5) +
+    ggplot2::geom_text(ggplot2::aes(y=.3,label=missing_label),position=dodge,size=2.3,color="grey40",
+      lineheight=.9,show.legend=FALSE) +
+    ggplot2::scale_fill_manual(values=ADJUSTMENT_COLORS,name=NULL,drop=FALSE) +
+    ggplot2::facet_grid(family_label~column_label,switch=if(family_strips) "y" else NULL) +
+    ggplot2::labs(x="Landmark after ADT initiation",y="Mean AUC(t)",title=title,tag=tag) +
+    adjustment_terms_theme() +
+    figure_mean_auc_layer(position=dodge,width=.25,values=TRUE)
+  if(!family_strips) p <- p + ggplot2::theme(strip.text.y=ggplot2::element_blank())
+  auc_break_axis(p,upper=1.08)
+}
+
+adjustment_terms_panels <- function(tables) {
+  h <- tables$federated_heldout
+  h <- transform(h,column=pool,value=test_mean_auc_t,lo=test_mean_auc_t_ci_lower,hi=test_mean_auc_t_ci_upper)
+  t <- transform(tables$transfer,column=endpoint,value=mean_auc,lo=mean_auc_lo,hi=mean_auc_hi,delivered=TRUE)
+  list(federated=adjustment_terms_panel(h,ADJUSTMENT_POOLS,"a","Federated cross-site held-out test · platinum"),
+    transfer=adjustment_terms_panel(t,ADJUSTMENT_ENDPOINTS,"b",
+      "Dana-Farber (DFCI-PROFILE) transfer · models trained without Dana-Farber",family_strips=FALSE))
+}
+
+# The fill legend, taken from panel a, sits once above both panels.
+adjustment_terms_legend <- function(p) {
+  g <- figure_plot_grob(p + ggplot2::theme(legend.position="top",legend.justification="left") +
+    ggplot2::guides(fill=ggplot2::guide_legend(nrow=1)))
+  boxes <- g$grobs[grepl("^guide-box",g$layout$name)]
+  boxes[[which.max(vapply(boxes,function(b) length(b$grobs),integer(1)))]]
+}
+
+adjustment_terms_scene <- function(tables) {
+  p <- adjustment_terms_panels(tables)
+  grobs <- lapply(p,figure_plot_grob)
+  heights <- do.call(grid::unit.pmax,lapply(grobs,function(g) g$heights))
+  for(i in seq_along(grobs)) grobs[[i]]$heights <- heights
+  row <- gridExtra::arrangeGrob(grobs=grobs,nrow=1,widths=grid::unit(ADJUSTMENT_WIDTHS,"null"))
+  gridExtra::arrangeGrob(adjustment_terms_legend(p$federated),row,ncol=1,heights=grid::unit(c(.35,1),c("in","null")))
+}
+
+adjustment_terms_caption <- function(manifest) c(
+  "Supplementary Figure S10. Federated elastic-net Cox and XGBoost models refit without adjustment terms.",
+  paste0("Each multivariable model was also refit in the federated runs with its adjustment terms (the number of observations of each laboratory value,",
+    " missing-value indicators and static covariates) fitted during training and then dropped, so its predictions use the laboratory features and age alone.",
+    " Grey bars repeat the regular models with adjustment terms (Figures 4 and 5); blue bars show the refits. Values above the bars give each mean AUC(t)."),
+  paste0("(a) Held-out test mean AUC(t) for platinum (the training endpoint) in the federated cross-site evaluation, from the federated runs' metric files,",
+    " for models trained on all four sites (Dana-Farber, Fred Hutch, Johns Hopkins and MSK; held-out patients from all four) and models trained without Dana-Farber",
+    " (held-out patients from Fred Hutch, Johns Hopkins and MSK). Each refit is tested on the same held-out patients as its regular model.",
+    if(length(manifest$not_delivered)) paste0(" Not delivered: ",
+      paste(adjustment_terms_not_delivered(unlist(manifest$not_delivered)),collapse="; "),".") else "",
+    " 95% CIs from ",manifest$federated_n_bootstrap," patient bootstrap draws stratified by site."),
+  paste0("(b) The models trained without Dana-Farber, frozen and applied to the Dana-Farber (DFCI-PROFILE) cohort at ADT days 0 and 180 for platinum,",
+    " NEPC (pathology tiers 1–3) and strict AVPC, as in Figure 5a: the same risk sets, federated week grid and ",manifest$n_bootstrap,
+    " patient bootstrap draws stratified by event status; nothing is refit. The paired difference in mean AUC(t) (without minus with adjustment terms,",
+    " on the same bootstrap resamples) is in the source table. n/e, not estimable."),
+  figure_mean_auc_note(),
+  "ADT, androgen-deprivation therapy; AVPC, aggressive-variant prostate cancer; NEPC, neuroendocrine prostate cancer.")
+
 # ---- Shared runner -------------------------------------------------------------------
 # section: main or supplement; input(config) overrides the reviewer_v3_data/<notebook> location (for the testing
 # sections, <notebook> is the section's output folder inside notebook_file);
-# scene(tables, manifest) may use the manifest.
+# scene(tables, manifest) may use the manifest (e.g. Figure 6 v2's quintile fraction).
 REVIEWER_SUPPLEMENTS <- list(
   metastatic_transfer=list(notebook="04_metastatic_transfer",notebook_file="reviewer_v3_testing.ipynb",figure="S7_metastatic_transfer",
     files="metastatic_mean_auc.csv",tables=metastatic_transfer_tables,scene=metastatic_transfer_scene,
@@ -399,6 +572,16 @@ REVIEWER_SUPPLEMENTS <- list(
     tables=avpc_criteria_tables,scene=avpc_criteria_scene,
     panels=function(t) {p <- avpc_criteria_panels(t); list(p$counts,p$bars,p$matrix,p$transfer$plot)},
     caption=avpc_criteria_caption,height=8.4/2.15*(1+AVPC_CRITERIA_BOTTOM_SHARE)),
+  adjustment_terms=list(notebook="04_federated_transfer",notebook_dir="manuscript",
+    figure="S10_models_without_adjustment_terms",
+    files=c("federated_heldout_metrics.csv","transfer_metrics.csv","transfer_paired_delta.csv"),
+    input=function(config) {
+      root <- config$adjustment_terms_root
+      if(is.null(root)) root <- file.path(config$federated_transfer_no_dfci_path,"wo_adjustment_terms")
+      root
+    },
+    tables=adjustment_terms_tables,scene=adjustment_terms_scene,
+    panels=function(t) unname(adjustment_terms_panels(t)),caption=adjustment_terms_caption,height=6.4),
   ihc_validation_v2=list(notebook="05_IHC_v2",notebook_dir="manuscript",figure="06_ihc_validation_v2",
     section="main",files=c("figure6_compiled_data.csv","roc_points.csv"),
     input=function(config) {

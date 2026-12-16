@@ -218,16 +218,22 @@ FEDERATED_CHECKLIST_FILES = ("predictive_checklist_checklists_adt.csv", "predict
 # (<model>/lm_<days>/w_DFCI/; rhino_data_v2) or a family folder per variant
 # (w_DFCI/<model>/; rhino_data_v3), each optionally under adt/. Mirrors
 # federated_v2_export_files() in figure_workflow.R, which reads a family's
-# per-landmark files together when its legacy export is absent.
+# per-landmark files together when its legacy export is absent. The
+# <marker>/<model>_wo_adjustment_terms/ refits (same file names) are excluded;
+# only Supplementary Figure S10 reads them, from notebook 04's aggregates.
 FEDERATED_V2_VARIANT_MARKERS = ("w_DFCI", "no_DFCI")
+FEDERATED_WO_ADJUSTMENT_SUFFIX = "_wo_adjustment_terms"
 
 
 def federated_v2_export_files(federated_path: Path, filename: str) -> list[Path]:
+    root = federated_path.parent
     return sorted({path for marker in FEDERATED_V2_VARIANT_MARKERS
                    for pattern in (f"*_{marker}/{filename}", f"*_{marker}/adt/{filename}",
                                    f"*/lm_*/{marker}/{filename}", f"*/lm_*/{marker}/adt/{filename}",
                                    f"{marker}/*/{filename}", f"{marker}/*/adt/{filename}")
-                   for path in federated_path.parent.glob(pattern)})
+                   for path in root.glob(pattern)
+                   if not any(part.endswith(FEDERATED_WO_ADJUSTMENT_SUFFIX)
+                              for part in path.relative_to(root).parts)})
 # Adjust-only refits delivered beside the regular models, read by the federated
 # feature-set supplement (variant marker, model folder, file). The XGBoost path is
 # tracked before its delivery, so it reruns the job on arrival. Mirrors
