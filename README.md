@@ -1182,10 +1182,12 @@ Three resolution rules apply:
 `lab_extreme_{km,summary}.csv`) and binned PSA/testosterone trajectories
 (`lab_trajector{ies,y_cohort}.csv`), each pooled across the four sites and, in
 the `within_site_*` twins, per site, plus a `manifest.json` with the binning
-settings and per-site counts. There are no patient-level rows. The federated run
-draws them with the local trajectory and KM plotters as
-`federated_trajectory_<lab>`, `federated_km_quintile_<lab>_landmark<N>` and
-per-site `_by_site` pages (`COMPASS_FEDERATED_FIGURE_DATA` overrides the folder).
+settings and per-site counts (rounded to 5). There are no patient-level rows. The
+federated run draws only the pooled rows, with the local trajectory and KM plotters,
+as `federated_trajectory_<lab>` (log10(1 + x) scale) and
+`federated_km_quintile_<lab>_landmark<N>`; these feed federated Figure 3 c–f. The
+within-site tables and the `pre_adt_lab_coverage*` files are read by nothing
+(`COMPASS_FEDERATED_FIGURE_DATA` overrides the folder).
 
 The federated job also writes a separate manuscript set, each figure in the `manuscript/`
 subfolder of its section (`03_univariate/federated/`, `04_multivariate/federated/`,

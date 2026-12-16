@@ -73,7 +73,7 @@ stopifnot(length(captions)==14,setequal(names(captions),c(local_keys,federated_k
   grepl("bottom and top 20%",captions[["federated_03_univariable"]],fixed=TRUE),
   !grepl("Kaplan-Meier",captions[["federated_05_transfer_no_dfci__no_d"]],fixed=TRUE),
   !grepl("Gleason score (d)",captions[["federated_05_transfer_no_dfci__no_d"]],fixed=TRUE),
-  grepl("22,138 patients (664 platinum events)",captions[["federated_03_univariable"]],fixed=TRUE),
+  grepl("22,140 patients (665 platinum events)",captions[["federated_03_univariable"]],fixed=TRUE),
   grepl("Gleason score and age (b)",captions[["federated_05_transfer_no_dfci__no_d"]],fixed=TRUE),
   grepl("(c-e) Kaplan-Meier",captions[["federated_06_checklist_no_dfci"]],fixed=TRUE),
   grepl("same sequenced patients with a Gleason score",captions[["federated_06_checklist_no_dfci"]],fixed=TRUE),

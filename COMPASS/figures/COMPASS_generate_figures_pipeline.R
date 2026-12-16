@@ -196,7 +196,7 @@ plot_km_curves <- function(curves, counts, logrank, title, origin, group_order =
 # Shared by the local patient-level panels and the federated aggregate export.
 PLATINUM_TRAJECTORY_COLORS <- c(`0` = "#1f3a93", `1` = "#8e1c2b")
 plot_trajectory_ci <- function(binned, lab_group, title, stratum_legend = NULL,
-                               stratum_colors = NULL, log_scale = FALSE,
+                               stratum_colors = NULL, log_scale = FALSE, log_label = "log1p(",
                                pre_days = 365.25, post_days = 5 * 365.25, bin_width = 180,
                                min_bin_patients = 10, anchor_label = "ADT initiation") {
   if (is.null(stratum_legend)) stratum_legend <- c(`0` = "Non-platinum", `1` = "Platinum")
@@ -214,7 +214,7 @@ plot_trajectory_ci <- function(binned, lab_group, title, stratum_legend = NULL,
     ) +
     labs(x = sprintf("Years from %s (binned, %dd windows)", anchor_label, as.integer(bin_width)),
          y = sprintf("%s%s (mean +/- 95%% CI)",
-                     if (isTRUE(log_scale)) "log1p(" else "",
+                     if (isTRUE(log_scale)) log_label else "",
                      if (isTRUE(log_scale)) paste0(lab_group, ")") else lab_group),
          title = title,
          caption = sprintf("Only bins with at least %d patients in a stratum are shown.",

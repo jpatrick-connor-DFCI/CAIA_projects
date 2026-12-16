@@ -2756,15 +2756,15 @@ federated_figure_scope <- function(d, site=NULL) {
 federated_figure_scope_label <- function(site=NULL)
   if(is.null(site)) "Federated (all sites)" else paste("Within site:",federated_site_label(site))
 
-plot_federated_trajectory <- function(fig, lab, site=NULL, scale="log1p") {
+plot_federated_trajectory <- function(fig, lab, site=NULL, scale="log10p") {
   rows <- federated_figure_scope(fig$trajectories,site) %>%
     filter(lab_name==lab,.data$scale==.env$scale,n_patients>=fig$config$min_bin_patients,is.finite(mean))
   if(!nrow(rows)) return(NULL)
   binned <- transmute(rows,t_mid,mean,ci_lo=ci_lower,ci_hi=ci_upper,stratum=as.character(platinum_status))
   n <- federated_figure_scope(fig$trajectory_cohort,site) %>%
-    filter(lab_name==lab,.data$scale==.env$scale) %>% pull(n_patients) %>% sum()
+    filter(lab_name==lab,.data$scale==.env$scale) %>% pull(n_patients) %>% sum(na.rm=TRUE)
   plot_trajectory_ci(binned,lab,sprintf("%s trajectories by platinum status",lab),
-    log_scale=scale=="log1p",pre_days=fig$config$pre_days,post_days=fig$config$post_days,
+    log_scale=scale=="log10p",log_label="log10(1 + ",pre_days=fig$config$pre_days,post_days=fig$config$post_days,
     bin_width=fig$config$bin_width,min_bin_patients=fig$config$min_bin_patients) +
     labs(subtitle=sprintf("%s · n=%s · %s scale",federated_figure_scope_label(site),
       scales::comma(n),scale))
@@ -2821,20 +2821,6 @@ federated_volcano_data <- function(federated_path) {
       abs(coef_feature)<=4,is.finite(ci_upper/ci_lower),ci_upper/ci_lower<100)
 }
 
-# Within-site panels for one lab, one page with a panel per site.
-federated_site_grid <- function(fig, make, title) {
-  plots <- lapply(fig$sites,function(site) {
-    p <- make(site)
-    if(is.null(p)) return(NULL)
-    p + labs(title=federated_site_label(site))
-  })
-  plots <- Filter(Negate(is.null),plots)
-  if(!length(plots)) return(NULL)
-  gridExtra::arrangeGrob(grobs=lapply(plots,figure_plot_grob),ncol=2,
-    top=grid::textGrob(title,gp=figure_text_gpar("title", fontface="bold")),
-    padding=grid::unit(1.5,"lines"))
-}
-
 render_federated_figure_data <- function(root, federated_path, figure_data_dir, dpi, overwrite) {
   manuscript <- getOption("compass.manuscript_capture")
   keep <- function(plot, stem) if(is.function(manuscript) && !is.null(plot)) manuscript(plot,stem)
@@ -2861,23 +2847,17 @@ render_federated_figure_data <- function(root, federated_path, figure_data_dir, 
     federated_figure_scope(fig$cohort_km),8,6.5)
   for(lab in FEDERATED_FIGURE_LABS) {
     slug <- figure_slug(lab)
-    rows <- filter(fig$trajectories,lab_name==lab,scale=="log1p")
+    # Pooled panels only; site-specific (_by_site) figures are not rendered.
+    rows <- filter(fig$trajectories,lab_name==lab,scale=="log10p")
     p <- plot_federated_trajectory(fig,lab)
     publish(p,paste0("federated_trajectory_",slug),filter(rows,scope=="pooled"),9.5,5.5)
     keep(p,paste0("fed3_trajectory_",slug))
-    publish(federated_site_grid(fig,function(site) plot_federated_trajectory(fig,lab,site),
-        paste(lab,"trajectories by platinum status, within each site (log1p scale)")),
-      paste0("federated_trajectory_",slug,"_by_site"),filter(rows,scope=="within_site"),19,11)
     for(lm in c(0,180)) {
       stem <- sprintf("federated_km_quintile_%s_landmark%d",slug,lm)
       curves <- filter(fig$km,lab==.env$lab,landmark_days==lm)
       p <- plot_federated_lab_km(fig,lab,lm)
       publish(p,stem,filter(curves,scope=="pooled"),8,6.5)
       if(lm==manuscript_dfci_km_landmark) keep(p,sprintf("fed3_km_quintile_%s_landmark%d",slug,lm))
-      publish(federated_site_grid(fig,function(site) plot_federated_lab_km(fig,lab,lm,site),
-          sprintf("%s bottom vs top %d%% within each site (site-specific cutoffs), +%d-day landmark",
-            lab,federated_extreme_pct(fig),lm)),
-        paste0(stem,"_by_site"),filter(curves,scope=="within_site"),16,13)
     }
   }
   if(nrow(fig$km_summary)) write_federated_transfer_table(root,fig$km_summary,"federated_km_quintile_summary")
@@ -3166,8 +3146,8 @@ manuscript_captions_default <- function() {
     # The federated manuscript set is numbered separately (federated_figure<N>).
     federated_03_univariable=caption(
       "Federated Figure 3. Pooled univariable laboratory associations with platinum treatment and longitudinal PSA and testosterone patterns across four sites.",
-      "Results pool the Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering (MSK) ADT cohorts. (a,b) Federated univariable Cox associations at ADT initiation (a) and 180 days (b). Only pre-landmark mean laboratory features are shown. The horizontal axis gives the hazard ratio per standard deviation on a logarithmic scale in the observed risk-associated direction; labels specify higher or lower values. The solid vertical line marks HR = 1. For negative coefficients, hazard ratios and confidence limits are reciprocated (with limits reversed), corresponding to a one-SD decrease in the modeled feature, not a reciprocal transformation of the laboratory value. The vertical axis gives -log10(q), capped at 30 with triangles for larger values. The dotted line marks q = 0.05. Benjamini-Hochberg adjustment is recalculated separately at each landmark across all available valid mean-feature tests before height, effect-size or CI display exclusions. Original two-sided P values are unchanged, and original q values are retained in the data table. Colors identify laboratory categories. Direction is chosen from the observed coefficient and does not establish causality or a clinical cutpoint. Counts of displayed significant means and the testing-family size accompany each panel in the data legend. (c,e) Pooled mean log1p-transformed PSA (c) and testosterone (e) trajectories by subsequent platinum status; points and shading denote the mean and 95% confidence interval, and only bins containing at least 10 patients per stratum are shown. The dotted vertical line denotes ADT initiation. (d,f) Pooled Kaplan-Meier platinum-free survival from the 180-day landmark comparing the bottom and top 20% of the pre-landmark mean PSA (d) or testosterone (f) distribution, with cutoffs computed across all four sites. The middle 60% is omitted, equal values remain together, shading denotes pointwise 95% confidence intervals, and P values are from log-rank tests. Because platinum treatment is rare, the vertical axis is truncated below 1 to show separation between curves.",
-      "Panels a and b display features with finite estimates, absolute log hazard ratios of at most 4, and confidence-interval upper-to-lower ratios below 100; mean-feature q values were calculated before these display exclusions. Panels c-f were drawn from aggregate site exports (binned means and Kaplan-Meier curves) without patient-level data. Cohorts included 22,138 patients (664 platinum events) at day 0 and 21,216 (564) at day 180; by site at day 0, Dana-Farber contributed 5,853 (231 events), Fred Hutch 3,277 (90), Johns Hopkins 3,069 (35), and MSK 9,939 (308). The trajectory analyses include 22,035 patients for PSA and 17,937 for testosterone. Cutoffs, group sizes, events, and log-rank P values for d and f are reported in federated_km_quintile_summary.csv. Within-site versions are provided as supplementary figures. ADT, androgen-deprivation therapy; CBC, complete blood count; CMP, comprehensive metabolic panel; LFT, liver-function test; PSA, prostate-specific antigen; SD, standard deviation."),
+      "Results pool the Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering (MSK) ADT cohorts. (a,b) Federated univariable Cox associations at ADT initiation (a) and 180 days (b). Only pre-landmark mean laboratory features are shown. The horizontal axis gives the hazard ratio per standard deviation on a logarithmic scale in the observed risk-associated direction; labels specify higher or lower values. The solid vertical line marks HR = 1. For negative coefficients, hazard ratios and confidence limits are reciprocated (with limits reversed), corresponding to a one-SD decrease in the modeled feature, not a reciprocal transformation of the laboratory value. The vertical axis gives -log10(q), capped at 30 with triangles for larger values. The dotted line marks q = 0.05. Benjamini-Hochberg adjustment is recalculated separately at each landmark across all available valid mean-feature tests before height, effect-size or CI display exclusions. Original two-sided P values are unchanged, and original q values are retained in the data table. Colors identify laboratory categories. Direction is chosen from the observed coefficient and does not establish causality or a clinical cutpoint. Counts of displayed significant means and the testing-family size accompany each panel in the data legend. (c,e) Pooled mean log10(1 + x)-transformed PSA (c) and testosterone (e) trajectories by subsequent platinum status; points and shading denote the mean and 95% confidence interval, and only bins containing at least 10 patients per stratum are shown. The dotted vertical line denotes ADT initiation. (d,f) Pooled Kaplan-Meier platinum-free survival from the 180-day landmark comparing the bottom and top 20% of the pre-landmark mean PSA (d) or testosterone (f) distribution, with cutoffs computed across all four sites. The middle 60% is omitted, equal values remain together, shading denotes pointwise 95% confidence intervals, and P values are from log-rank tests. Because platinum treatment is rare, the vertical axis is truncated below 1 to show separation between curves.",
+      "Panels a and b display features with finite estimates, absolute log hazard ratios of at most 4, and confidence-interval upper-to-lower ratios below 100; mean-feature q values were calculated before these display exclusions. Panels c-f were drawn from aggregate site exports (binned means and Kaplan-Meier curves) without patient-level data. Cohorts included 22,140 patients (665 platinum events) at day 0 and 21,215 (565) at day 180; by site at day 0, Dana-Farber contributed 5,855 (230 events), Fred Hutch 3,275 (90), Johns Hopkins 3,070 (35), and MSK 9,940 (310). The trajectory analyses include 22,035 patients for PSA and 17,935 for testosterone. Site counts are rounded to the nearest 5 for disclosure control, and Kaplan-Meier follow-up is grouped into 30-day intervals. Cutoffs, group sizes, events, and log-rank P values for d and f are reported in federated_km_quintile_summary.csv. ADT, androgen-deprivation therapy; CBC, complete blood count; CMP, comprehensive metabolic panel; LFT, liver-function test; PSA, prostate-specific antigen; SD, standard deviation."),
     federated_04_multivariable=caption(
       "Federated Figure 4. Federated multivariable laboratory models for prediction of platinum treatment.",
       "Error bars on mean AUC(t) show 95% confidence intervals supplied with the federated held-out test metrics; bars without a supplied interval are marked CI unavailable.",
@@ -4048,8 +4028,10 @@ manuscript_univariable_restyle <- function(plots, federated=FALSE) {
     if(i>1) plots[[i]] <- plots[[i]] + ggplot2::theme(
       axis.text.y=ggplot2::element_blank(),axis.ticks.y=ggplot2::element_blank())
   }
+  # Federated trajectories are exported on the log10(1 + x) scale; local ones are log1p.
   for(i in trajectory) plots[[i]] <- plots[[i]] + ggplot2::labs(subtitle=NULL,
-    x="Years from ADT initiation",y=paste0("Mean log(",if(i==trajectory[1]) "PSA" else "Testosterone", " + 1)\n(95% CI)"))
+    x="Years from ADT initiation",y=paste0(if(federated) "Mean log10(" else "Mean log(",
+      if(i==trajectory[1]) "PSA" else "Testosterone", " + 1)\n(95% CI)"))
   for(i in km) {
     logrank <- plots[[i]]$labels$subtitle
     # The panel title is not drawn, so name the laboratory in a subtitle.
