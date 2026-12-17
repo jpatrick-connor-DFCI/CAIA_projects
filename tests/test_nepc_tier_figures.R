@@ -48,10 +48,10 @@ local({
   entry("final_figure_data_prep")
   stopifnot(!dir.exists(file.path(root,"figures")))
   prepared <- readRDS(file.path(root,"cache","nepc_tier_specificity","prepared.rds"))
-  # S6 shows tiers 1-3, 2-3 excluding 1, and 3 excluding 1-2; the mirror S6a was retired 2026-12-16.
+  # S8 (S6 until the 2026-12-16 reorder) shows tiers 1-3, 2-3 excluding 1, and 3 excluding 1-2; the mirror S6a was retired 2026-12-16.
   # The other three exported contrasts are validated but not drawn.
   s6 <- c("t1_t2_t3","t2_t3_no_t1","t3_no_t1_t2")
-  stopifnot(identical(prepared$signature$mean_auc_display,"ci"),identical(names(prepared$plots),"S6"),
+  stopifnot(identical(prepared$signature$mean_auc_display,"ci"),identical(names(prepared$plots),"S8"),
     all(vapply(prepared$tables,nrow,integer(1))==6L),
     all(vapply(prepared$tables,function(d) setequal(d$outcome,s6),logical(1))),
     !"horizon_days" %in% names(prepared$tables$auc),sum(is.na(prepared$tables$auc$mean_auc))==1,
@@ -63,27 +63,35 @@ local({
     all(vapply(panels,function(p) is.null(p$plot$labels$title) && is.null(p$labels$labels$title) &&
       is.null(p$labels$labels$subtitle),logical(1))))
   stopifnot(setequal(names(NEPC_TIER_SHOWN),s6))
+  # Decluttered like Figure 6a (2026-12-16): one y label per contrast, headed table, Day key in panel a only.
+  table_a <- unique(ggplot2::layer_data(panels[[1]]$labels,2)$label)
+  table_b <- unique(ggplot2::layer_data(panels[[2]]$labels,2)$label)
+  stopifnot(identical(table_a,c("HR (95% CI)","P (Wald)","Events/N")),identical(table_b,c("Estimate (95% CI)","Events/N")),
+    identical(as.character(panels[[1]]$plot$scales$get_scales("y")$labels),unname(NEPC_TIER_SHOWN)),
+    "Day 180" %in% unlist(lapply(seq_along(panels[[1]]$plot$layers),function(i) ggplot2::layer_data(panels[[1]]$plot,i)$label)),
+    !"Day 180" %in% unlist(lapply(seq_along(panels[[2]]$plot$layers),function(i) ggplot2::layer_data(panels[[2]]$plot,i)$label)),
+    !any(grepl("\n",ggplot2::layer_data(panels[[1]]$labels,1)$label,fixed=TRUE)))
   stopifnot(file.rename(input,paste0(input,".hidden")))
-  # Renumbering retires the former S8 only after a successful S6 render.
-  old_pdf <- file.path(root,"figures","supplement","S8_nepc_tier_specificity.pdf")
+  # Renumbering retires the former S6 only after a successful S8 render.
+  old_pdf <- file.path(root,"figures","supplement","S6_nepc_tier_specificity.pdf")
   dir.create(dirname(old_pdf),recursive=TRUE,showWarnings=FALSE)
-  writeLines("previous S8",old_pdf)
-  # The retired S6a PDF and data folder are archived by the S6 render too.
+  writeLines("previous S6",old_pdf)
+  # The retired S6a PDF and data folder are archived by the S8 render too.
   old_a <- file.path(root,"figures","supplement","S6a_nepc_tier_specificity_excluding_tier3.pdf")
   old_a_data <- file.path(root,"figures_data","supplement","nepc_tier_specificity_excluding_tier3")
   writeLines("previous S6a",old_a); dir.create(old_a_data,recursive=TRUE); writeLines("x",file.path(old_a_data,"summary.csv"))
   entry("run_figure_render")
   stopifnot(!file.exists(old_pdf),length(list.files(file.path(root,"cache"),
-    pattern="S8_nepc_tier_specificity[.]pdf$",recursive=TRUE))==1L,!file.exists(old_a),!dir.exists(old_a_data))
+    pattern="S6_nepc_tier_specificity[.]pdf$",recursive=TRUE))==1L,!file.exists(old_a),!dir.exists(old_a_data))
   output <- file.path(root,"figures","supplement","nepc_tier_specificity")
-  pdf <- file.path(root,"figures","supplement","S6_nepc_tier_specificity.pdf")
+  pdf <- file.path(root,"figures","supplement","S8_nepc_tier_specificity.pdf")
   stopifnot(file.info(pdf)$size>1000,!dir.exists(file.path(root,"figures","main")),
     !file.exists(file.path(output,"nepc_tiers_excluding_higher.pdf")),
     !dir.exists(output),!length(list.files(file.path(root,"figures","supplement"),recursive=TRUE,pattern="[.](csv|txt|json|md)$")),
     file.exists(file.path(root,"figures_data","supplement","nepc_tier_specificity",c("summary.csv","caption.txt","provenance.json"))),
     setequal(read.csv(file.path(root,"figures_data","supplement","nepc_tier_specificity","summary.csv"))$outcome,s6),
     !any(grepl("patient|person_id|raw_c",list.files(file.path(root,"figures_data"),recursive=TRUE))))
-  for(name in "S6_nepc_tier_specificity") {
+  for(name in "S8_nepc_tier_specificity") {
     bundle <- file.path(root,"figures","manuscript_data","supplement",name)
     stopifnot(nrow(read.csv(file.path(bundle,"statistics","source_summary.csv")))==12L,
       nrow(read.csv(file.path(bundle,"statistics","shown_summary.csv")))==6L,

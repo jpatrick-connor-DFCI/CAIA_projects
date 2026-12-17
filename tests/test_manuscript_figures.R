@@ -81,13 +81,13 @@ stopifnot(length(captions)==15,setequal(names(captions),c(local_keys,federated_k
   grepl("4,429/133",captions[["federated_04_multivariable"]],fixed=TRUE),
   # Main Figure 5 is the manuscript caption verbatim (AUC a, Cox HRs b, KM c–e, probabilities f–h).
   startsWith(main5,"Figure 5. Transfer of platinum-trained federated models to DFCI. "),
-  # 2026-12-16: panel a is XGBoost only; the three models moved to S9. No AUC values print above bars.
+  # 2026-12-16: panel a is XGBoost only; the three models moved to S6 (S9 until the reorder). No AUC values print above bars.
   grepl("federated XGBoost model at ADT days 0 and 180",main5,fixed=TRUE),
   !grepl("values above the bars",main5,fixed=TRUE),
-  grepl("compared in Supplementary Figure 9",main5,fixed=TRUE),
+  grepl("compared in Supplementary Figure 6",main5,fixed=TRUE),
   !grepl("dynamic DeepHit and Elastic-Net Cox models at",main5,fixed=TRUE),
   startsWith(captions[["federated_05_transfer_no_dfci__model_comparison"]],
-    "Supplementary Figure 9. Transfer of the three platinum-trained federated models to DFCI."),
+    "Supplementary Figure 6. Transfer of the three platinum-trained federated models to DFCI."),
   grepl("federated XGBoost, dynamic DeepHit and Elastic-Net Cox models",
     captions[["federated_05_transfer_no_dfci__model_comparison"]],fixed=TRUE),
   !grepl("values above the bars",captions[["federated_04_multivariable"]],fixed=TRUE),
@@ -344,7 +344,7 @@ stopifnot(identical(fig5_dh_models,c("Federated XGBoost","Federated dynamic Deep
     inherits(l$position,"PositionDodge"),logical(1))),
   fig5_dh$spec$height==MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["single"]],
   grepl("Federated XGBoost and Federated dynamic DeepHit models",fig5_dh$legend,fixed=TRUE))
-# Supplementary Figure 9 (2026-12-16): the three transferred models as dodged bars, moved out of Figure 5a,
+# Supplementary Figure 6 (2026-12-16; S9 before the reorder): the three transferred models as dodged bars, moved out of Figure 5a,
 # which now shows XGBoost only. Every bar carries its mean AUC(t) above the CI.
 three_models <- bind_rows(dh_metrics,mutate(filter(transfer_metrics,
     model_family=="xgboost_cox"),bundle="elastic_net_federated_model_adt",model_family="elastic_net_cox",mean_auc=.64))
@@ -824,7 +824,7 @@ expected_names <- c(
   "supplement/S3_cohort_sensitivity.pdf"="03_univariate/cohort_sensitivity/manuscript/03_cohort_sensitivity_supplement.pdf",
   "supplement/S4_checklist_supplement_platinum.pdf"="04_multivariate/federated/checklist_supplement__platinum.pdf",
   "supplement/S5_models_with_adjustment_terms.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable__full_features.pdf",
-  "supplement/S9_transfer_model_comparison.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__model_comparison.pdf")
+  "supplement/S6_transfer_model_comparison.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__model_comparison.pdf")
 stopifnot(!any(grepl("S6_full_transfer", renders_plan$target)),
   nrow(renders_plan)==4L+1L+4L+1L,!anyDuplicated(renders_plan$target),
   identical(unname(renders_plan$source[match(names(expected_names),renders_plan$target)]),unname(expected_names)),

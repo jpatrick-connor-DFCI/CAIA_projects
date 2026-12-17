@@ -38,10 +38,12 @@ FIGURES <- c(
   federated_multivariable = TRUE,  # 04_multivariate/federated: federated Fig 4, performance, checklist cards
   transfer_survival       = TRUE,  # 05_transfer_survival: federated Fig 5 (no-DFCI transfer)
   transfer_checklists     = FALSE, # 06_transfer_checklists: checklist transfer grid, dropped 2026-12-03 (not cited)
-  nepc_tier_specificity   = TRUE,  # notebook 04: NEPC tiers excluding higher tiers (S6)
+  nepc_tier_specificity   = TRUE,  # notebook 04: NEPC tiers excluding higher tiers (S8)
   metastatic_transfer     = TRUE,  # testing/04: transfer within metastatic cohorts, EN / XGBoost / DeepHit (S7)
   ihc_validation_v2       = TRUE)  # manuscript/05_IHC_v2: main Figure 6, lineage-finding ORs (a) + OOF LR ROCs (b-c)
-# Retired 2026-12-16: the original IHC Figure 6 (ihc_validation), S6a, S8 (avpc_criteria) and
+# Supplement order (2026-12-16): S1 cohort overview, S2 LLM vs metastatic, S3 cohort sensitivity, S4 checklist,
+# S5 models with adjustment terms, S6 transfer model comparison, S7 metastatic transfer, S8 NEPC tier specificity.
+# Retired 2026-12-16: the original IHC Figure 6 (ihc_validation), S6a, the AVPC-criteria S8 (avpc_criteria) and
 # S10 (adjustment_terms; the models with adjustment terms are now S5 in federated_multivariable).
 
 # Authoritative for both entry scripts, including existing RStudio sessions.

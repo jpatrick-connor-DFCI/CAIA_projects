@@ -118,7 +118,7 @@ FIGURE6_V2_SHORT <- c(ihc_tested="IHC testing",ne_ihc_positive="NE-positive IHC"
   pr_loss="Prostate-lineage loss",ar_loss="AR loss")
 FIGURE6_V2_ROC_OUTCOMES <- c("ihc_tested","ne_ihc_positive")
 FIGURE6_V2_LANDMARKS <- c(`0`="Day 0",`180`="Day 180")
-FIGURE6_V2_COLORS <- c(`Day 0`="#B58900",`Day 180`="#0072B2")   # as Figure 6 and S6
+FIGURE6_V2_COLORS <- c(`Day 0`="#B58900",`Day 180`="#0072B2")   # as S8 (NEPC tiers)
 FIGURE6_V2_SHAPES <- c(`Day 0`=16,`Day 180`=17)
 
 figure6_v2_tables <- function(tables) {

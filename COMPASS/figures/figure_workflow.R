@@ -481,8 +481,8 @@ manuscript_renders_plan <- function() {
       target=file.path("supplement","S4_checklist_supplement_platinum.pdf")),
     data.frame(source=vapply(keys$supplement,manuscript,character(1)),
       target=file.path("supplement",paste0(c("S1_cohort_overview","S3_cohort_sensitivity",
-        "S5_models_with_adjustment_terms","S9_transfer_model_comparison"),".pdf"))),
-    # Main Figure 6 and S6 (formerly S7/S8) are written by the IHC and NEPC renderers.
+        "S5_models_with_adjustment_terms","S6_transfer_model_comparison"),".pdf"))),
+    # Main Figure 6, S7 and S8 (NEPC tiers) are written by the standalone renderers.
     # data.frame(source=vapply(grid,manuscript,character(1)),
     #   target=file.path("supplement","federated_checklist_transfer",paste0(grid,".pdf"))),
     data.frame(source=file.path(FIGURE_SECTIONS[["cohort_sensitivity"]],"adt_vs_llm__platinum__all__incl.pdf"),
@@ -511,6 +511,8 @@ FIGURE_RETIRED_SUPPLEMENTS <- c(transfer_checklists="S7_federated_checklist_tran
   transfer_survival="S9_transfer_cox_hr_cohorts.pdf",
   transfer_survival="S6_full_transfer_to_dfci.pdf",
   federated_multivariable="S5_multivariable_full_features.pdf",
+  # Supplements reordered 2026-12-16: the transfer model comparison moved S9 -> S6.
+  transfer_survival="S9_transfer_model_comparison.pdf",
   always="S8_avpc_criteria.pdf",
   always="S10_models_with_adjustment_terms.pdf",
   always="S10_models_without_adjustment_terms.pdf")
@@ -3092,15 +3094,15 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
 
 # Main Figure 5: the manuscript caption (v3 manuscript, 12-02-2026, tracked
 # changes accepted); the manuscript is the source of truth. 2026-12-16: panel a
-# shows XGBoost only (the three-model bars moved to Supplementary Figure 9) and
+# shows XGBoost only (the three-model bars moved to Supplementary Figure 6) and
 # prints each mean AUC(t) above its bar; mirror the first sentences in the manuscript.
 manuscript_transfer_main_caption <- function() paste0(
-  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost model at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. The dynamic DeepHit and Elastic-Net Cox models are compared in Supplementary Figure 9. (b–h) also use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top score quintiles (Q1 vs Q5), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark. ",
+  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost model at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. The dynamic DeepHit and Elastic-Net Cox models are compared in Supplementary Figure 6. (b–h) also use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top score quintiles (Q1 vs Q5), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark. ",
   figure_adjustment_terms_note("Supplementary Figure 5"))
 
-# Supplementary Figure 9: Figure 5a for all three transferred federated models.
+# Supplementary Figure 6: Figure 5a for all three transferred federated models.
 manuscript_transfer_model_comparison_caption <- function() paste(c(
-  "Supplementary Figure 9. Transfer of the three platinum-trained federated models to DFCI.",
+  "Supplementary Figure 6. Transfer of the three platinum-trained federated models to DFCI.",
   paste("Mean AUC(t) with 95% CIs of the federated XGBoost, dynamic DeepHit and Elastic-Net Cox models, trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data and applied unchanged to Dana-Farber patients,",
     "at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. The dotted line marks 0.5.",
     "The XGBoost bars repeat Figure 5a. Each score is recomputed from laboratory inputs available before each landmark.",
@@ -3730,7 +3732,7 @@ manuscript_federated_multivariable <- function(performance,coefficients,importan
 # cox_hr (the FEDERATED_TRANSFER_COX_HR_TABLE capture) inserts the hazard-ratio
 # forest as panel b below the c-e KM row; panel letters are preserved.
 MANUSCRIPT_TRANSFER_ROW_HEIGHTS <- c(first=2.6,single=3.2,hr=3.2,clinical=2.6,km=2.7,gradient=2.6)
-# Supplementary Figure 9: Figure 5a's bars for every transferred model (Figure 5a shows XGBoost only).
+# Supplementary Figure 6: Figure 5a's bars for every transferred model (Figure 5a shows XGBoost only).
 FEDERATED_TRANSFER_MODEL_COMPARISON_KEY <- "federated_05_transfer_no_dfci__model_comparison"
 FEDERATED_TRANSFER_MODEL_COMPARISON_FAMILIES <- c("xgboost_cox","dynamic_deephit","elastic_net_cox")
 # At most three panels per six-column row. This also handles endpoints whose
@@ -3869,7 +3871,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   # S6 is 10% taller than its previous 1.25-scaled layout.
   if(identical(key,"federated_05_transfer_no_dfci__no_d")) row_heights <- row_heights*1.25*1.10
   # Main Figure 05 gets 32% more horizontal space at the existing point sizes
-  # (1.20, then +10% on 2026-12-13 when elastic-net joined panel a). The S9 model comparison
+  # (1.20, then +10% on 2026-12-13 when elastic-net joined panel a). The S6 model comparison (S9 before 2026-12-16)
   # keeps that width, and 30% more height, for its 30 labelled bars.
   comparison <- identical(key,FEDERATED_TRANSFER_MODEL_COMPARISON_KEY)
   if(comparison) row_heights <- row_heights*1.3
@@ -4232,7 +4234,7 @@ manuscript_build <- function(items,tables,root) {
     km <- lapply(FEDERATED_TRANSFER_KM_TABLES,function(stem) read(paste0("^",stem,"__platinum[.]csv$")))
     km <- if(all(!vapply(km,is.null,logical(1)))) km else NULL
     clinical <- read("^transfer_clinical_comparison_no_dfci__platinum[.]csv$")
-    # Supplementary Figure 9 (2026-12-16): the three transferred models' mean AUC(t) bars, moved out of Figure 5a.
+    # Supplementary Figure 6 (2026-12-16): the three transferred models' mean AUC(t) bars, moved out of Figure 5a.
     result[["federated_05__model_comparison"]] <- manuscript_federated_transfer_no_dfci(
       transfer,NULL,NULL,include=character(),key=FEDERATED_TRANSFER_MODEL_COMPARISON_KEY,
       model_families=FEDERATED_TRANSFER_MODEL_COMPARISON_FAMILIES,discrimination_bars=TRUE,
@@ -4741,7 +4743,10 @@ figure_notebook_manifest <- function(config, check_sources = TRUE) {
     registered_inputs <- c(federated_within_site_file(config$federated_path, "cox_within_site_all_sites_cohort.csv"),
       unlist(lapply(names(FEDERATED_MULTIVARIABLE_VARIANTS), function(variant)
         lapply(names(FEDERATED_MULTIVARIABLE), function(family)
-          federated_multivariable_files(config$federated_path, family, variant))), use.names = FALSE))
+          federated_multivariable_files(config$federated_path, family, variant))), use.names = FALSE),
+      # Supplementary Figure S5: the four-site models with adjustment terms (regular w_DFCI folders).
+      unlist(lapply(names(FEDERATED_MULTIVARIABLE), function(family)
+        federated_multivariable_files(config$federated_path, family, "pooled", adjustment = "with")), use.names = FALSE))
     registered_inputs <- c(registered_inputs,
       unlist(lapply(names(FEDERATED_MULTIVARIABLE_VARIANTS),function(variant)
         federated_deephit_metric_paths(config$federated_path,variant)),use.names=FALSE),

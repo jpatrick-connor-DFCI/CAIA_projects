@@ -155,15 +155,83 @@ figure_validation_panel <- function(d, outcomes, estimate, lo, hi, title,
   list(plot=plot,labels=labels,data=d)
 }
 
-figure_validation_scene <- function(panels,title=NULL,widths) {
+# footer=FALSE drops the landmark legend line under the panels (a key=TRUE panel carries it instead).
+figure_validation_scene <- function(panels,title=NULL,widths,footer=TRUE) {
   grobs <- unlist(lapply(panels,function(p) list(figure_plot_grob(p$plot),figure_plot_grob(p$labels))),recursive=FALSE)
   heights <- do.call(grid::unit.pmax,lapply(grobs,function(g) g$heights))
   for(i in seq_along(grobs)) grobs[[i]]$heights <- heights
   gridExtra::arrangeGrob(grobs=grobs,nrow=1,widths=widths,
     top=if(!is.null(title)) grid::textGrob(title,gp=figure_text_gpar("title")) else NULL,
-    bottom=grid::textGrob(paste0("●  Day 0       ▲  Day 180     |     Landmarks after ADT initiation; ",
+    bottom=if(footer) grid::textGrob(paste0("●  Day 0       ▲  Day 180     |     Landmarks after ADT initiation; ",
       if(figure_mean_auc_ci()) "bars show 95% CIs" else "HR bars show 95% CIs; mean AUC(t) values label points"),
-      gp=figure_text_gpar("legend")))
+      gp=figure_text_gpar("legend")) else NULL)
+}
+
+# Decluttered variant (Supplementary Figure S8, NEPC tiers, 2026-12-16, matching main Figure 6a): one y label per outcome,
+# centred on its day-0/day-180 pair; the text beside the forest is a headed table (estimate (95% CI), optional
+# P, Events/N, the last column right-aligned); key=TRUE draws the Day 0 / Day 180 key in the forest's header row,
+# so the scene needs no footer. P values read "<0.001" or three decimals, as in Figure 6.
+figure_validation_table_panel <- function(d, outcomes, estimate, lo, hi, axis_title, estimate_header,
+    log_scale=FALSE, show_outcomes=TRUE, p_column=NULL, tag=NULL, key=FALSE, positions=NULL) {
+  d <- d[order(match(d$outcome,names(outcomes)),d$landmark_days),,drop=FALSE]
+  d$landmark <- factor(paste("Day",d$landmark_days),levels=c("Day 0","Day 180"))
+  base <- (length(outcomes)-match(d$outcome,names(outcomes)))*3
+  d$y <- base+ifelse(d$landmark_days==0,2,1)
+  d$value <- d[[estimate]]; d$lo <- d[[lo]]; d$hi <- d[[hi]]
+  mean_auc <- identical(estimate,"mean_auc")
+  show_ci <- !mean_auc || figure_mean_auc_ci()
+  top <- length(outcomes)*3; header <- top+.45; ylim <- c(.25,top+.9)
+  groups <- data.frame(outcome=names(outcomes),y=(length(outcomes)-seq_along(outcomes))*3+1.5)
+  yscale <- function() ggplot2::scale_y_continuous(limits=ylim,breaks=groups$y,
+    labels=if(show_outcomes) unname(outcomes) else rep("",nrow(groups)),expand=ggplot2::expansion(0))
+  estimate_text <- ifelse(!is.finite(d$value),"Not estimable",ifelse(!show_ci,sprintf("%.3f",d$value),
+    ifelse(is.finite(d$lo) & is.finite(d$hi),sprintf("%.2f (%.2f–%.2f)",d$value,d$lo,d$hi),
+      sprintf("%.2f; CI unavailable",d$value))))
+  columns <- list(estimate_text)
+  names(columns) <- if(show_ci) estimate_header else sub(" \\(95% CI\\)$","",estimate_header)
+  if(!is.null(p_column)) columns[["P (Wald)"]] <- ifelse(!is.finite(d[[p_column]]),"—",
+    ifelse(d[[p_column]]<.001,"<0.001",sprintf("%.3f",d[[p_column]])))
+  columns[["Events/N"]] <- sprintf("%s/%s",format(d$events,trim=TRUE,big.mark=","),format(d$n,trim=TRUE,big.mark=","))
+  if(is.null(positions)) positions <- c(0,if(!is.null(p_column)) .5,1)
+  last <- length(columns)
+  xlim <- if(log_scale) range(c(.8,1.25,d$value,d$lo,d$hi),finite=TRUE)*c(.85,1.15) else c(0,1)
+  at <- function(f) if(log_scale) 10^(log10(xlim[1])+f*diff(log10(xlim))) else xlim[1]+f*diff(xlim)
+  theme <- ggplot2::theme_classic() + figure_font_theme() +
+    ggplot2::theme(legend.position="none",axis.ticks.y=ggplot2::element_blank(),
+      axis.line.y=ggplot2::element_blank(),plot.margin=ggplot2::margin(8,8,8,8))
+  plot <- ggplot2::ggplot(d,ggplot2::aes(value,y,color=landmark,shape=landmark)) +
+    ggplot2::geom_hline(yintercept=seq(.5,top,by=3),color="grey92",linewidth=.35) +
+    ggplot2::geom_vline(xintercept=if(log_scale) 1 else .5,linetype="dashed",color="grey65") +
+    (if(mean_auc) figure_mean_auc_layer(horizontal=TRUE,width=.16) else
+      ggplot2::geom_errorbar(ggplot2::aes(xmin=lo,xmax=hi),orientation="y",width=.16,linewidth=.6,na.rm=TRUE)) +
+    ggplot2::geom_point(size=2.5,na.rm=TRUE) +
+    ggplot2::scale_color_manual(values=c(`Day 0`="#B58900",`Day 180`="#0072B2"),drop=FALSE) +
+    ggplot2::scale_shape_manual(values=c(`Day 0`=16,`Day 180`=17),drop=FALSE) + yscale() +
+    ggplot2::labs(tag=tag,x=axis_title,y=NULL) + theme
+  if(key) {
+    legend_key <- data.frame(landmark=factor(c("Day 0","Day 180"),levels=c("Day 0","Day 180")),
+      value=at(c(.40,.68)),text_x=at(c(.43,.71)),y=header)
+    plot <- plot + ggplot2::geom_point(data=legend_key,size=2.5) +
+      ggplot2::geom_text(data=legend_key,ggplot2::aes(text_x,y,label=landmark),inherit.aes=FALSE,hjust=0,
+        color="black",size=FIGURE_FONT_SIZES[["body"]]/ggplot2::.pt,family=FIGURE_FONT)
+  }
+  if(!is.null(tag)) plot <- plot + ggplot2::theme(plot.tag.position="topleft",
+    plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1))
+  plot <- plot + if(log_scale) ggplot2::scale_x_log10(limits=xlim) else
+    ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25),
+      expand=ggplot2::expansion(if(mean_auc) c(.08,.08) else c(.02,.02)))
+  hjust <- function(j) if(j==last && positions[j]>.9) 1 else 0
+  cells <- do.call(rbind,lapply(seq_along(columns),function(j)
+    data.frame(x=positions[j],y=d$y,label=columns[[j]],hjust=hjust(j))))
+  headers <- data.frame(x=positions,y=header,label=names(columns),hjust=vapply(seq_along(columns),hjust,numeric(1)))
+  labels <- ggplot2::ggplot(cells,ggplot2::aes(x,y,label=label,hjust=hjust)) +
+    ggplot2::geom_text(size=FIGURE_FONT_SIZES[["body"]]/ggplot2::.pt,family=FIGURE_FONT) +
+    ggplot2::geom_text(data=headers,fontface="bold",size=FIGURE_FONT_SIZES[["body"]]/ggplot2::.pt,family=FIGURE_FONT) +
+    yscale() + ggplot2::scale_x_continuous(limits=c(0,1),expand=ggplot2::expansion(0)) +
+    ggplot2::labs(tag=if(!is.null(tag)) " ",x=axis_title,y=NULL) + theme +
+    ggplot2::theme(axis.text=ggplot2::element_blank(),axis.ticks=ggplot2::element_blank(),
+      axis.line=ggplot2::element_blank(),axis.title.x=ggplot2::element_text(color="white"))
+  list(plot=plot,labels=labels,data=d)
 }
 
 # Normalize before layout measurement, including plot-specific overrides. Keep

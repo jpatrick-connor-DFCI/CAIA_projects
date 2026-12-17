@@ -69,7 +69,7 @@ def test_exact_contrasts_and_full_history_exclusions():
 
 
 def test_tiers_1_3_population_matches_transfer_except_controls():
-    """With the controls restricted the same way, S6 and Figure 5b agree exactly."""
+    """With the controls restricted the same way, S8 (NEPC tiers) and Figure 5b agree exactly."""
     from survival_common import federated_scoring as fs
     scores, local = simulated()
     for col in ("NEPC_T1_T2_T3_DATE", "LAST_CONTACT_DATE"):  # real dates carry no time

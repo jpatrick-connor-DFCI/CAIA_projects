@@ -121,17 +121,19 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
 | `main/06_ihc_validation.pdf` | `reviewer_supplements.R` (group `ihc_validation_v2`, notebook `manuscript/05_IHC_v2`; formerly "Figure 6 v2", relabelled 2026-12-16 when the original IHC Figure 6 was retired): (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss, one y label per outcome, a Day 0 / Day 180 key in the header row, and an Events/N, OR (95% CI), P (LRT), top/bottom-quintile n/N (%) table; (b–c) ROC curves of out-of-fold LR predictions (stratified 5-fold by event status) for IHC testing and NE-positive IHC; no footer text |
-| `supplement/S6_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
 | `supplement/S5_models_with_adjustment_terms.pdf` | `manuscript_renders_plan()` (`federated_04_multivariable__full_features`): the four-site elastic-net Cox and XGBoost models WITH adjustment terms at inference (regular `w_DFCI/elastic_net/`, `w_DFCI/xgboost/`); (a) held-out platinum mean AUC(t) with age baselines and dynamic DeepHit, (b) up to 20 elastic-net coefficients, (c) up to 20 XGBoost gains, both excluding age and including n_observations / missing-indicator terms. Replaced `S5_multivariable_full_features.pdf` and S10 on 2026-12-16 |
+| `supplement/S6_transfer_model_comparison.pdf` | `manuscript_renders_plan()` (`federated_05_transfer_no_dfci__model_comparison`): Figure 5a's mean AUC(t) bars for all three transferred models (XGBoost, dynamic DeepHit, elastic-net Cox); Figure 5a itself shows XGBoost only |
 | `supplement/S7_metastatic_transfer.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 04): elastic-net Cox, XGBoost and dynamic DeepHit mean AUC(t) for platinum, NEPC (t1–t3) and strict AVPC in all patients and three metastatic cohorts; one shared x-axis title, endpoint strips and cohort legend on panel a only |
-| `supplement/S9_transfer_model_comparison.pdf` | `manuscript_renders_plan()` (`federated_05_transfer_no_dfci__model_comparison`): Figure 5a's mean AUC(t) bars for all three transferred models (XGBoost, dynamic DeepHit, elastic-net Cox); Figure 5a itself shows XGBoost only |
+| `supplement/S8_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
 | `supplement/federated_checklist_transfer/*.pdf` | Landmark × horizon checklists; AUC for platinum, NEPC tiers 1 / 1–2 / 1–3 and AVPC, KM for platinum, NEPC tiers 1–3 and AVPC (as Figure 5) |
 
-The numbered checklist-transfer S7 and Cox-cohort S9 have been removed (S9 is now the transfer model comparison); the former
-NEPC-tier S8/S7 is now S6, and the former S6 full-transfer comparison is removed. Removed numbered PDFs are archived after a successful render
+Supplement order since 2026-12-16: S1 cohort overview, S2 LLM vs metastatic (ADT intent), S3 cohort sensitivity,
+S4 checklist, S5 models with adjustment terms, S6 transfer model comparison (formerly S9), S7 metastatic transfer,
+S8 NEPC tier specificity (formerly S6). The old numbered checklist-transfer S7, Cox-cohort S9 and S6 full-transfer
+comparison were removed earlier. Removed numbered PDFs are archived after a successful render
 of their group. Retired 2026-12-16: S6a (NEPC tier mirror), S8 (AVPC criteria), S10 (models with adjustment terms,
 now S5) and the original IHC Figure 6; their PDFs are archived on the next render (`FIGURE_RETIRED_SUPPLEMENTS`;
-S6a by the S6 render), and the notebooks that fed them still export. No AUC plot prints mean AUC(t) values above
+S6a by the S8 render), and the notebooks that fed them still export. No AUC plot prints mean AUC(t) values above
 its bars (2026-12-16). The unnumbered checklist alternatives remain available. Figure 3 gives
 the day-0 and day-180 univariable panels identical panel widths and heights.
 
@@ -217,7 +219,7 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `federated_multivariable` | `04_multivariate/federated/` | Federated Fig 4: elastic-net and XGBoost performance/importance, checklist cards |
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
 | `transfer_checklists` | `06_transfer_checklists/` | Unnumbered transfer checklist alternatives, plus one panel per landmark x horizon |
-| `nepc_tier_specificity` (enabled by default) | `supplement/S6_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 6, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180. The mirror S6a was retired 2026-12-16 |
+| `nepc_tier_specificity` (enabled by default) | `supplement/S8_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 8, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180, decluttered like Figure 6a (one label per contrast, headed estimate / P (Wald) / Events/N table, Day key in panel a, no footer). The mirror S6a was retired 2026-12-16 |
 | `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 (formerly "v2"), notebook 05_IHC_v2: the notebook's compiled A–C panels restyled for the manuscript |
 | `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, testing section 04: one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
 
@@ -260,7 +262,7 @@ COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/fi
 COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/run_figure_render.R
 ```
 
-Output: `supplement/S6_nepc_tier_specificity.pdf` (excluding the more specific tiers), with aggregate CSVs,
+Output: `supplement/S8_nepc_tier_specificity.pdf` (excluding the more specific tiers), with aggregate CSVs,
 provenance and caption in `supplement/nepc_tier_specificity/` under the figure data root (see below). Previous
 `nepc_tiers_excluding_higher.pdf` and the retired S6a PDF and data folder are moved into the cache. Validate with
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
@@ -292,7 +294,7 @@ Validate with `pytest tests/test_figure6_testing.py` and `Rscript tests/test_fig
 
 The group reads the aggregate tables and `figure_manifest.json` (md5 per file) that the last
 cell of the testing section writes to `<COMPASS_FIG_ROOT>/reviewer_v3_data/<notebook>/`
-(`COMPASS_REVIEWER_V3_DATA_ROOT` overrides the root). Like S6 it has its own
+(`COMPASS_REVIEWER_V3_DATA_ROOT` overrides the root). Like S8 it has its own
 checksum-validated snapshot and do not need notebook 06:
 
 ```bash
@@ -312,7 +314,7 @@ rhino_data_v3 ships each multivariable family refit with `adjust_only_mode="drop
 `<pool>/<family>_wo_adjustment_terms/` (elastic-net Cox and XGBoost for both pools). **Since 2026-12-16 these refits
 are the primary elastic-net Cox / XGBoost models in every figure**: `federated_v2_export_files()` (R and Python) reads
 them for Figure 4 and skips the regular `<pool>/elastic_net/` / `<pool>/xgboost/` copies (same file names), and
-notebook 04's `find_bundles` scores them, so Figure 5, S6, S7, S9 and Figure 6 follow through `transfer_scores.csv`.
+notebook 04's `find_bundles` scores them, so Figure 5, S6, S7, S8 and Figure 6 follow through `transfer_scores.csv`.
 A regular file without its refit stops the render (`FEDERATED_PRIMARY_ADJUSTMENT`, `adjustment_terms.PRIMARY`);
 DeepHit and the checklists have no refit and are read as delivered.
 

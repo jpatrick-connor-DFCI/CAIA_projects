@@ -54,7 +54,8 @@ hazard ratios, Kaplan–Meier curves, and clinical/sequencing subgroup results. 
 platinum-trained model weights need not be retrained for this endpoint change.
 
 The former S6 full-transfer clinical-model comparison is removed from the manuscript
-render plan; the NEPC tier-specificity figure is now S6 (formerly S7). Its mirror S6a, S8 (AVPC
+render plan; the NEPC tier-specificity figure is now S8 (S6 until the 2026-12-16 reorder; the transfer
+model comparison moved S9 -> S6). Its mirror S6a, S8 (AVPC
 criteria), S10 and the original IHC Figure 6 were retired 2026-12-16 (Figure 6 v2 is now Figure 6, and S5 shows the
 models with adjustment terms). Existing retired
 PDFs are archived by the figure workflow. Underlying comparison analyses remain available.
@@ -1074,7 +1075,7 @@ bundles trained with DFCI are not scored (DFCI patients would be in-sample).
   observation counts and missing-value indicators are fit during training and dropped before export, so predictions
   use the laboratory features and age alone. They are used everywhere: Figure 4 (federated, via
   `federated_v2_export_files()` in R and Python), this notebook's transfer run and therefore every reader of
-  `transfer_scores.csv` / `transfer_run.json` (Figures 5–6, S6, S7, S9, the text-interpretability notebooks).
+  `transfer_scores.csv` / `transfer_run.json` (Figures 5–6, S6–S8, the text-interpretability notebooks).
   The regular `<pool>/elastic_net/` and `<pool>/xgboost/` folders (same file names, adjustment terms kept) are
   skipped by the bundle search and the figure loaders; a missing refit is an error, never a fallback. The switch is
   `adjustment_terms.PRIMARY` (mirrored by `FEDERATED_PRIMARY_ADJUSTMENT` in `figure_workflow.R` and
@@ -1091,7 +1092,7 @@ bundles trained with DFCI are not scored (DFCI patients would be in-sample).
   dynamic arm's full models plus the landmark arm's age-only model, which is its paired
   comparator. DeepHit is scored in its own run (same seed, frames and bootstrap resamples) and
   its rows are appended to `transfer_metrics.csv` / `transfer_auc_t.csv` only. Figure 5a shows them
-  as bars next to XGBoost. `transfer_scores.csv`, the KM, Cox HR, S6, IHC and checklist outputs
+  as bars next to XGBoost. `transfer_scores.csv`, the KM, Cox HR, S8 (NEPC tiers), IHC and checklist outputs
   stay elastic-net Cox / XGBoost. Needs `torch` on the cluster.
 - **Merge.** `federated_inference.merge_bundles` combines each family's
   per-landmark bundles into one. Format version, model family, analysis label,
@@ -1220,7 +1221,7 @@ subfolder of its section (`03_univariate/federated/`, `04_multivariate/federated
 | `federated_04_multivariable` | Pooled four-site models; excludes the XGBoost age baseline and ranks measured features after excluding observation counts and missingness indicators |
 | `federated_04_multivariable__full_features` | Supplementary Figure S5: the four-site models with adjustment terms at inference; performance, and up to 20 coefficients and gains excluding age and including observation counts and missingness indicators |
 | `federated_05_transfer_no_dfci__top_bottom_20_all_endpoints` | Main Figure 5 (XGBoost): a = XGBoost-only mean AUC(t) bars, value printed above each bar, for platinum, NEPC (t1, t1–t2, t1–t3) and AVPC; c–e = KM top vs bottom 20% for platinum, NEPC (t1–t3) and AVPC; b = Cox HRs (drawn below c–e) and f–h = 5-year probabilities for the same three endpoints. Copied to `main/05_federated_transfer_to_DFCI.pdf` |
-| `federated_05_transfer_no_dfci__model_comparison` | Supplementary Figure 9: Figure 5a's labelled mean AUC(t) bars for XGBoost, dynamic DeepHit and elastic-net Cox; copied to `supplement/S9_transfer_model_comparison.pdf` |
+| `federated_05_transfer_no_dfci__model_comparison` | Supplementary Figure 6 (S9 before 2026-12-16): Figure 5a's labelled mean AUC(t) bars for XGBoost, dynamic DeepHit and elastic-net Cox; copied to `supplement/S6_transfer_model_comparison.pdf` |
 | `federated_05_transfer_no_dfci__no_d` | Panels a–c only (no KM curves or probability panel); caption `federated_figure5_no_d` |
 | `federated_06_checklist_no_dfci__lm{0,180}_h{365,1825}` | Figure 6 for each landmark × horizon, from `checklist_grid/` (notebook 04); copied with the main and supplement figures to `ADT_figures/manuscript_renders/` |
 | `federated_06_checklist_no_dfci` | Main Figure 6: the generalized (guideline) checklist at day 0 and 5 years, item thresholds rounded (<1 → nearest 0.25; single digits → whole number; tens → multiple of 5; hundreds → 10; thousands → 100, and so on), from `checklist_grid_guidelines/` (notebook 04). Accuracy panel: platinum, NEPC (t1, t1–t2, t1–t3) and AVPC; KM panels: platinum, NEPC (t1–t3) and AVPC. Copied to `ADT_figures/manuscript_renders/main/06_federated_checklist_transfer_to_DFCI.pdf` |

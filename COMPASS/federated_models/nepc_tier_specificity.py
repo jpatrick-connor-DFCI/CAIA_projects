@@ -20,7 +20,7 @@ CONTRASTS = {
     "t1_only": ((1,), "Tier 1 only vs non-NEPC; exclude tiers 2/3"),
     "t2_only": ((2,), "Tier 2 only vs non-NEPC; exclude tiers 1/3"),
     "t3_no_t1_t2": ((3,), "Tier 3 only vs non-NEPC; exclude tiers 1/2"),
-    # Supplementary Figure S6a mirrors S6: drop the least specific tier instead of the most specific.
+    # The retired mirror S6a of Supplementary Figure S8 (S6 before 2026-12-16): drop the least specific tier instead of the most specific.
     "t1_t2_no_t3": ((1, 2), "Tiers 1+2 vs non-NEPC; exclude tier 3"),
 }
 TIER_FLAGS = ["nepc_t1", "nepc_t2", "nepc_t3"]
