@@ -1,20 +1,24 @@
 # Notebook 04: raw-score validation of union and exclusive NEPC tiers (Supplementary Figure S8; S6 until the
 # 2026-12-16 reorder, before that S7/S8).
-# Notebook 04 exports six contrasts; S8 drops tiers from the top (tier 1 first). The mirror figure S6a
-# (tiers 1–2 excluding tier 3; tier 1 excluding tiers 2–3) was retired 2026-12-16; its PDF and data folder
-# are archived on the next render.
+# Notebook 04 exports six contrasts; S8 drops tiers from the top (tier 1 first), so the remaining contrasts test
+# whether the score detects edge-case NEPC once the clearest cases are removed. The mirror (tiers 1–2 excluding
+# tier 3; tier 1 excluding tiers 2–3; S6a, briefly S8a) was retired 2026-12-16; its PDFs and data folder are
+# archived on the next render.
 NEPC_TIER_CONTRASTS <- c(t1_t2_t3="Tiers 1–3", t2_t3_no_t1="Tiers 2+3; no tier 1",
   t1_only="Tier 1 only", t2_only="Tier 2 only", t3_no_t1_t2="Tier 3 only",
   t1_t2_no_t3="Tiers 1+2; no tier 3")
 NEPC_TIER_SHOWN <- c(t1_t2_t3="Tiers 1–3", t2_t3_no_t1="Tiers 2–3; excluding tier 1",
   t3_no_t1_t2="Tier 3; excluding tiers 1–2")
 NEPC_TIER_FILENAME <- "S8_nepc_tier_specificity.pdf"
-NEPC_TIER_RETIRED_A <- c(pdf="S6a_nepc_tier_specificity_excluding_tier3.pdf",data="nepc_tier_specificity_excluding_tier3")
+NEPC_TIER_RETIRED_A <- c(pdf="S6a_nepc_tier_specificity_excluding_tier3.pdf",
+  pdf_s8a="S8a_nepc_tier_specificity_excluding_tier3.pdf",data="nepc_tier_specificity_excluding_tier3")
 NEPC_TIER_FIGURES <- list(
   S8=list(shown=NEPC_TIER_SHOWN,filename=NEPC_TIER_FILENAME,data="nepc_tier_specificity",
     title="Supplementary Figure S8. NEPC tier specificity of the frozen no-DFCI XGBoost NEPC tiers 1–3 risk score, excluding the more specific tiers.",
     contrasts=paste("Three contrasts versus non-NEPC at ADT days 0 and 180: tiers 1–3; tiers 2–3 excluding anyone ever tier 1;",
-      "tier 3 excluding anyone ever tier 1 or 2. Notebook 04 also exports tier 2 only, tiers 1–2 excluding tier 3 and tier 1 excluding tiers 2–3 (not shown).")))
+      "tier 3 excluding anyone ever tier 1 or 2. Excluding the more specific tiers leaves edge-case NEPC, a harder task than the",
+      "widening tier 1, tiers 1–2 and tiers 1–3 endpoints shown in Figure 5a.",
+      "Notebook 04 also exports tier 2 only, tiers 1–2 excluding tier 3 and tier 1 excluding tiers 2–3 (not shown).")))
 NEPC_TIER_ALL_SHOWN <- unique(unlist(lapply(NEPC_TIER_FIGURES,function(f) names(f$shown))))
 
 nepc_tier_tables <- function(tables) {
@@ -172,11 +176,11 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
                         file.path(dirname(output),"S6_nepc_tier_specificity.pdf"),
                         file.path(output_root,"manuscript_data","supplement","S6_nepc_tier_specificity"),
                         file.path(dirname(output),"S7_nepc_tier_specificity.pdf"),
-                        # Retired mirror S6a (2026-12-16): its PDF, data folder and manuscript_data bundle.
-                        file.path(dirname(output),NEPC_TIER_RETIRED_A[["pdf"]]),
+                        # Retired mirror (S6a, briefly S8a; 2026-12-16): its PDFs, data folder and manuscript_data bundles.
+                        file.path(dirname(output),NEPC_TIER_RETIRED_A[c("pdf","pdf_s8a")]),
                         file.path(data_root,"supplement",NEPC_TIER_RETIRED_A[["data"]]),
                         file.path(output_root,"manuscript_data","supplement",
-                          tools::file_path_sans_ext(NEPC_TIER_RETIRED_A[["pdf"]])))) if(file.exists(retired)) {
+                          tools::file_path_sans_ext(NEPC_TIER_RETIRED_A[c("pdf","pdf_s8a")])))) if(file.exists(retired)) {
           parent <- file.path(cache,"previous_exports")
           dir.create(parent,showWarnings=FALSE)
           archive <- tempfile("renumbered-",tmpdir=parent)

@@ -132,7 +132,7 @@ Supplement order since 2026-12-16: S1 cohort overview, S2 LLM vs metastatic (ADT
 S4 checklist, S5 models with adjustment terms, S6 transfer model comparison (formerly S9), S7 metastatic transfer,
 S8 NEPC tier specificity (formerly S6). The old numbered checklist-transfer S7, Cox-cohort S9 and S6 full-transfer
 comparison were removed earlier. Removed numbered PDFs are archived after a successful render
-of their group. Retired 2026-12-16: S6a (NEPC tier mirror), S8 (AVPC criteria), S10 (models with adjustment terms,
+of their group. Retired 2026-12-16: S6a (NEPC tier mirror; tiers 1, 1–2, 1–3 are in Figure 5a), S8 (AVPC criteria), S10 (models with adjustment terms,
 now S5) and the original IHC Figure 6; their PDFs are archived on the next render (`FIGURE_RETIRED_SUPPLEMENTS`;
 S6a by the S8 render), and the notebooks that fed them still export. No AUC plot prints mean AUC(t) values above
 its bars (2026-12-16). The unnumbered checklist alternatives remain available. Figure 3 gives

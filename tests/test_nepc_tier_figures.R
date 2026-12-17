@@ -48,8 +48,8 @@ local({
   entry("final_figure_data_prep")
   stopifnot(!dir.exists(file.path(root,"figures")))
   prepared <- readRDS(file.path(root,"cache","nepc_tier_specificity","prepared.rds"))
-  # S8 (S6 until the 2026-12-16 reorder) shows tiers 1-3, 2-3 excluding 1, and 3 excluding 1-2; the mirror S6a was retired 2026-12-16.
-  # The other three exported contrasts are validated but not drawn.
+  # S8 (S6 until the 2026-12-16 reorder) shows tiers 1-3, 2-3 excluding 1, and 3 excluding 1-2; the mirror
+  # (S6a, briefly S8a) was retired 2026-12-16. The other three exported contrasts are validated but not drawn.
   s6 <- c("t1_t2_t3","t2_t3_no_t1","t3_no_t1_t2")
   stopifnot(identical(prepared$signature$mean_auc_display,"ci"),identical(names(prepared$plots),"S8"),
     all(vapply(prepared$tables,nrow,integer(1))==6L),
@@ -78,13 +78,15 @@ local({
   old_pdf <- file.path(root,"figures","supplement","S6_nepc_tier_specificity.pdf")
   dir.create(dirname(old_pdf),recursive=TRUE,showWarnings=FALSE)
   writeLines("previous S6",old_pdf)
-  # The retired S6a PDF and data folder are archived by the S8 render too.
-  old_a <- file.path(root,"figures","supplement","S6a_nepc_tier_specificity_excluding_tier3.pdf")
+  # The retired mirror's PDFs (S6a, briefly S8a) and data folder are archived by the S8 render too.
+  old_a <- file.path(root,"figures","supplement",c("S6a_nepc_tier_specificity_excluding_tier3.pdf",
+    "S8a_nepc_tier_specificity_excluding_tier3.pdf"))
   old_a_data <- file.path(root,"figures_data","supplement","nepc_tier_specificity_excluding_tier3")
-  writeLines("previous S6a",old_a); dir.create(old_a_data,recursive=TRUE); writeLines("x",file.path(old_a_data,"summary.csv"))
+  writeLines("previous mirror",old_a[1]); writeLines("previous mirror",old_a[2])
+  dir.create(old_a_data,recursive=TRUE); writeLines("x",file.path(old_a_data,"summary.csv"))
   entry("run_figure_render")
   stopifnot(!file.exists(old_pdf),length(list.files(file.path(root,"cache"),
-    pattern="S6_nepc_tier_specificity[.]pdf$",recursive=TRUE))==1L,!file.exists(old_a),!dir.exists(old_a_data))
+    pattern="S6_nepc_tier_specificity[.]pdf$",recursive=TRUE))==1L,!any(file.exists(old_a)),!dir.exists(old_a_data))
   output <- file.path(root,"figures","supplement","nepc_tier_specificity")
   pdf <- file.path(root,"figures","supplement","S8_nepc_tier_specificity.pdf")
   stopifnot(file.info(pdf)$size>1000,!dir.exists(file.path(root,"figures","main")),
