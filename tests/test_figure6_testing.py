@@ -318,7 +318,7 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
     # Figure 6 v2 (R group ihc_validation_v2): checksummed aggregate inputs, manifest written last.
     import hashlib
     manifest = json.loads((out / "figure_manifest.json").read_text())
-    assert manifest["figure"] == "06_ihc_validation_v2" and manifest["status"] == "complete"
+    assert manifest["figure"] == "06_ihc_validation" and manifest["status"] == "complete"
     assert manifest["landmarks"] == [0, 180] and manifest["config"] == "both"
     assert "independent of testing" in manifest["caption"]
     assert [x["name"] for x in manifest["files"]] == list(f.FIGURE_V2_FILES)

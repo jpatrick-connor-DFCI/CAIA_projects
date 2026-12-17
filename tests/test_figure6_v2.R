@@ -52,15 +52,17 @@ local({
   stopifnot(identical(names(p),c("association","roc_ihc","roc_ne")),
     identical(c(p$association$plot$labels$tag,p$roc_ihc$labels$tag,p$roc_ne$labels$tag),c("a","b","c")),
     identical(p$association$data$outcome,rep(outcomes,each=2)),
-    identical(table_columns,c("OR (95% CI)","P (LRT)","Top 20% of scores","Bottom 20%")),
+    identical(table_columns,c("Events/N","OR (95% CI)","P (LRT)","Top 20%","Bottom 20%")),
+    identical(as.character(p$association$plot$scales$get_scales("y")$labels),c("IHC testing","NE-positive IHC","Prostate-lineage loss","AR loss")),
     identical(p$roc_ihc$labels$title,"Lineage-panel IHC testing"),identical(p$roc_ne$labels$title,"Documented NE-positive IHC"),
     grepl("(c) NE-positive",paste(figure6_v2_caption(prepared$manifest),collapse=" "),fixed=TRUE),
-    grepl("^Figure 6 \\(v2\\)\\.",figure6_v2_caption(prepared$manifest)[1]))
+    grepl("^Figure 6\\.",figure6_v2_caption(prepared$manifest)[1]))
   stopifnot(file.rename(input,paste0(input,".hidden")))
   entry("run_figure_render")
-  pdf <- file.path(root,"figures","main","06_ihc_validation_v2.pdf")
-  bundle <- file.path(root,"figures","manuscript_data","main","06_ihc_validation_v2")
-  stopifnot(file.info(pdf)$size>1000,!file.exists(file.path(root,"figures","main","06_ihc_validation.pdf")),
+  # Relabelled 2026-12-16: main/06_ihc_validation.pdf (the "v2" name is retired; older manifests still render).
+  pdf <- file.path(root,"figures","main","06_ihc_validation.pdf")
+  bundle <- file.path(root,"figures","manuscript_data","main","06_ihc_validation")
+  stopifnot(file.info(pdf)$size>1000,!file.exists(file.path(root,"figures","main","06_ihc_validation_v2.pdf")),
     file.exists(file.path(root,"figures_data","main","ihc_validation_v2",c("figure6_compiled_data.csv","roc_points.csv","caption.txt"))),
     file.exists(file.path(bundle,"caption.txt")),
     !any(grepl("threshold",unlist(lapply(list.files(bundle,pattern="[.]csv$",recursive=TRUE,full.names=TRUE),

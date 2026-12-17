@@ -66,8 +66,9 @@ figure_mean_auc_note <- function() if(figure_mean_auc_ci())
 
 # Since 2026-12-16 the primary elastic-net Cox / XGBoost models are the federated refits without adjustment
 # terms at inference (adjustment_terms.PRIMARY; FEDERATED_PRIMARY_ADJUSTMENT in figure_workflow.R). Every
-# caption showing them carries this note; supplement names the comparison figure in the caption's own style.
-figure_adjustment_terms_note <- function(supplement="Supplementary Figure S10", deephit=FALSE) paste0(
+# caption showing them carries this note; supplement names the comparison figure (S5 since 2026-12-16, formerly S10)
+# in the caption's own style.
+figure_adjustment_terms_note <- function(supplement="Supplementary Figure S5", deephit=FALSE) paste0(
   "The elastic-net Cox and XGBoost models use no adjustment terms at inference: the laboratory observation counts and",
   " missing-value indicators were fitted during federated training and dropped before export, so predictions use the",
   " laboratory features and age alone (the same models keeping these terms are compared in ",supplement,").",

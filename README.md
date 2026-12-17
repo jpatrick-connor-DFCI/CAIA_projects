@@ -54,8 +54,9 @@ hazard ratios, Kaplan–Meier curves, and clinical/sequencing subgroup results. 
 platinum-trained model weights need not be retrained for this endpoint change.
 
 The former S6 full-transfer clinical-model comparison is removed from the manuscript
-render plan; the NEPC tier-specificity figure is now S6 (formerly S7), with its mirror S6a
-(tiers 1–2 excluding tier 3; tier 1 excluding tiers 2–3). Existing retired
+render plan; the NEPC tier-specificity figure is now S6 (formerly S7). Its mirror S6a, S8 (AVPC
+criteria), S10 and the original IHC Figure 6 were retired 2026-12-16 (Figure 6 v2 is now Figure 6, and S5 shows the
+models with adjustment terms). Existing retired
 PDFs are archived by the figure workflow. Underlying comparison analyses remain available.
 
 ## Repository structure
@@ -107,14 +108,14 @@ COMPASS/
 │   │   ├── 03b_multivariate_longitudinal.ipynb # Dynamic-DeepHit (torch, optional)
 │   │   ├── 03c_multivariate_adjust_only.ipynb # adjust-only refits into *_adjust_only trees
 │   │   ├── 03d_shallow_decision_tree.ipynb
-│   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v3 bundles scored on local DFCI endpoints (+ S10: refits without adjustment terms, last section)
-│   │   ├── 05_IHC_v2.ipynb               # Figure 6 v2: ORs for IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; OOF LR ROCs for the first two
+│   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v3 bundles scored on local DFCI endpoints (+ with vs without adjustment terms, last section; its S10 figure retired)
+│   │   ├── 05_IHC_v2.ipynb               # Figure 6: ORs for IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; OOF LR ROCs for the first two
 │   │   ├── deprecated_05_LR_for_IHC.ipynb           # DEPRECATED: original OncoPanel IHC analysis; use 05_IHC_v2.ipynb
 │   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
 │   ├── testing/                          # v3 TODO co-author requests (helpers: federated_models/reviewer_v3.py)
 │   │   └── reviewer_v3_testing.ipynb     # one notebook, collapsed sections 04-08 (outputs in reviewer_v3{,_data}/<section>/):
 │   │                                     #   04 metastatic transfer (S7) · 05 lead time + SHAP · 06 PSA direction
-│   │                                     #   07 AVPC C1-C7 (S8) · 08 Fig 5 f-h all quintiles
+│   │                                     #   07 AVPC C1-C7 (S8 retired) · 08 Fig 5 f-h all quintiles
 │   ├── text_interpretability/            # what the clinical text says about the risk score
 │   │   ├── 13_pathology_topics_vs_risk.ipynb # TF-IDF on notes AFTER each landmark (ADT + lm < date <= ADT + 10 y): top vs bottom decile
 │   │   ├── 14_clinical_notes_topics_vs_risk.ipynb # same on pooled Clinician/Imaging/Pathology notes
@@ -136,7 +137,7 @@ COMPASS/
 │   ├── extract_prostate_ihc_v2.py        # v2 step 1 from v1 intermediate/ only (broader markers + fixed parser) -> ihc_extraction/v2/intermediate
 │   └── oncopanel_ihc_v2.py               # v2 step 2 (v1 specimen CSV matching, per-part calls) -> ihc_extraction/v2/results (CLI only)
 ├── federated_models/                     # 04
-│   ├── adjustment_terms.py               # S10: *_wo_adjustment_terms refits, federated held-out + DFCI transfer + paired ΔAUC
+│   ├── adjustment_terms.py               # with vs without adjustment terms (S10 figure retired): federated held-out + DFCI transfer + paired ΔAUC
 │   └── federated_clinical_comparison.py  # clinical comparison and transfer tables
 └── figures/                              # 05 prep + R figures
     ├── figure_run.R                      # toggles/paths shared by the two entry scripts in notebooks/figures/
@@ -1073,18 +1074,19 @@ bundles trained with DFCI are not scored (DFCI patients would be in-sample).
   observation counts and missing-value indicators are fit during training and dropped before export, so predictions
   use the laboratory features and age alone. They are used everywhere: Figure 4 (federated, via
   `federated_v2_export_files()` in R and Python), this notebook's transfer run and therefore every reader of
-  `transfer_scores.csv` / `transfer_run.json` (Figures 5–6, S6/S6a, S7–S9, the text-interpretability notebooks).
+  `transfer_scores.csv` / `transfer_run.json` (Figures 5–6, S6, S7, S9, the text-interpretability notebooks).
   The regular `<pool>/elastic_net/` and `<pool>/xgboost/` folders (same file names, adjustment terms kept) are
   skipped by the bundle search and the figure loaders; a missing refit is an error, never a fallback. The switch is
   `adjustment_terms.PRIMARY` (mirrored by `FEDERATED_PRIMARY_ADJUSTMENT` in `figure_workflow.R` and
   `prepare_figure_data.py`). Dynamic DeepHit and the predictive checklists have no refit and are used as delivered.
-- **Models with adjustment terms (Supplementary Figure S10, last section).** `adjustment_terms.py` compiles both
+- **Models with adjustment terms (last section; its S10 figure was retired 2026-12-16).** Supplementary Figure S5 now
+  shows the four-site models with adjustment terms, read directly from the regular `w_DFCI/` folders by the figure
+  workflow. `adjustment_terms.py` still compiles both
   versions' federated held-out test metrics for both pools, scores the regular no-DFCI models on platinum, NEPC
   (t1–t3) and strict AVPC with the Figure 5 frames, seed and bootstrap, and computes the paired mean AUC(t) difference
   (without − with) on the same resamples. A pool × family whose refit is missing keeps an empty S10 placeholder slot.
-  Aggregates go to `federated_transfer_adt_no_DFCI/adjustment_terms/` with `figure_manifest.json`, read by the R group
-  `adjustment_terms` (`supplement/S10_models_with_adjustment_terms.pdf`; the earlier
-  `S10_models_without_adjustment_terms.pdf` is archived on the first render).
+  Aggregates go to `federated_transfer_adt_no_DFCI/adjustment_terms/` with `figure_manifest.json`; no figure reads
+  them now (the S10 PDFs are archived on the next render).
 - **Dynamic DeepHit only.** `fet.keep_training_arm` cuts the merged DeepHit bundle to the
   dynamic arm's full models plus the landmark arm's age-only model, which is its paired
   comparator. DeepHit is scored in its own run (same seed, frames and bootstrap resamples) and
@@ -1216,7 +1218,7 @@ subfolder of its section (`03_univariate/federated/`, `04_multivariate/federated
 |---|---|
 | `federated_03_univariable` | Figure 3 layout: pooled univariable Cox volcanoes at days 0/180 (with a log-HR direction arrow under the key), pooled PSA/testosterone trajectories and day-180 extreme-decile KM curves (site `extreme_fraction`, 10% by default) |
 | `federated_04_multivariable` | Pooled four-site models; excludes the XGBoost age baseline and ranks measured features after excluding observation counts and missingness indicators |
-| `federated_04_multivariable__full_features` | Complete model comparison and all supplied coefficients and gains, including observation counts and missingness indicators |
+| `federated_04_multivariable__full_features` | Supplementary Figure S5: the four-site models with adjustment terms at inference; performance, and up to 20 coefficients and gains excluding age and including observation counts and missingness indicators |
 | `federated_05_transfer_no_dfci__top_bottom_20_all_endpoints` | Main Figure 5 (XGBoost): a = XGBoost-only mean AUC(t) bars, value printed above each bar, for platinum, NEPC (t1, t1–t2, t1–t3) and AVPC; c–e = KM top vs bottom 20% for platinum, NEPC (t1–t3) and AVPC; b = Cox HRs (drawn below c–e) and f–h = 5-year probabilities for the same three endpoints. Copied to `main/05_federated_transfer_to_DFCI.pdf` |
 | `federated_05_transfer_no_dfci__model_comparison` | Supplementary Figure 9: Figure 5a's labelled mean AUC(t) bars for XGBoost, dynamic DeepHit and elastic-net Cox; copied to `supplement/S9_transfer_model_comparison.pdf` |
 | `federated_05_transfer_no_dfci__no_d` | Panels a–c only (no KM curves or probability panel); caption `federated_figure5_no_d` |

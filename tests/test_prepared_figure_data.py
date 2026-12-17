@@ -101,6 +101,13 @@ def test_federated_scope_needs_no_patient_data(tmp_path, monkeypatch):
     deephit_paths = [candidate for path in deephit_paths
                      for candidate in (path, path.parent / "adt" / path.name)]
     rhino = Path(config["data_root"]) / "rhino_data_v3"
+    # Supplementary Figure S5: the four-site regular (with adjustment terms) copies, tracked before delivery.
+    with_adjustment_paths = [Path(config["federated_path"]).parent / "w_DFCI" / family / sub / name
+                             for family, name in (("xgboost", "xgboost_federated_metrics_adt.csv"),
+                                                  ("xgboost", "xgboost_federated_importance_adt.csv"),
+                                                  ("elastic_net", "cox_federated_elasticnet_metrics_adt.csv"),
+                                                  ("elastic_net", "cox_federated_elasticnet_coefficients_adt.csv"))
+                             for sub in ("", "adt")]
     # The first-delivery (rhino_results/) XGBoost fallback is off for rhino_data_v3, so none is tracked.
     assert prep.FEDERATED_V1_FALLBACK_FILES == ()
     v1_paths = []
@@ -128,7 +135,7 @@ def test_federated_scope_needs_no_patient_data(tmp_path, monkeypatch):
     assert [item["path"] for item in result["federated_sources"]] == [
         config["federated_path"], str(site_path), *map(str, xgb_paths),
         *map(str, cox_paths), *map(str, no_dfci_model_paths),
-        *map(str, deephit_paths), *map(str, v1_paths), *map(str, feature_set_paths), *map(str, no_dfci_paths),
+        *map(str, deephit_paths), *map(str, with_adjustment_paths), *map(str, v1_paths), *map(str, feature_set_paths), *map(str, no_dfci_paths),
         *map(str, figure_data_paths)]
     assert result["federated_sources"][1]["missing"]
     site_path.parent.mkdir()
@@ -153,14 +160,17 @@ def test_federated_scope_needs_no_patient_data(tmp_path, monkeypatch):
     # or change reruns the federated job.
     for directory in (no_dfci_dir, figure_data_dir):
         directory.mkdir(parents=True)
-    for index, path in enumerate([*deephit_paths, *v1_paths, *feature_set_paths, *no_dfci_paths,
-                                  *figure_data_paths], start=10):
+    # Looked up by path: a delivered regular S5 file also makes the v2 glob track its refit twin.
+    def source(result, path):
+        return next(item for item in result["federated_sources"] if item["path"] == str(path.resolve()))
+    for path in [*deephit_paths, *with_adjustment_paths, *v1_paths, *feature_set_paths, *no_dfci_paths,
+                 *figure_data_paths]:
         path.parent.mkdir(parents=True, exist_ok=True)
-        assert previous["federated_sources"][index]["missing"]
+        assert source(previous, path)["missing"]
         pl.DataFrame({"endpoint": ["nepc"]}).write_csv(path)
         delivered = prep.prepare(config)
         assert delivered["federated"] != previous["federated"]
-        assert "missing" not in delivered["federated_sources"][index]
+        assert "missing" not in source(delivered, path)
         previous = delivered
 
 
@@ -330,7 +340,10 @@ def test_federated_v3_layout(tmp_path):
         assert str(path) in paths
         assert not sources[paths.index(str(path))].get("missing")
     assert not any("rhino_results" in p for p in paths)
-    assert not any(str(path) in paths for path in regular)
+    # Only the four-site regular copies are tracked, for Supplementary Figure S5 (models with adjustment terms).
+    for path in regular:
+        assert (str(path) in paths) == (path.parts[-3] == "w_DFCI")
+    assert not any(sources[paths.index(str(path))].get("missing") for path in regular if path.parts[-3] == "w_DFCI")
 
 
 def test_arpi_preparation_does_not_require_adt(tmp_path):

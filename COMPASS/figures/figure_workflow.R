@@ -41,7 +41,7 @@ figure_arm_root <- function(fig_root, arm = "ADT") figure_arm_dir(fig_root, arm,
 figure_arm_data_root <- function(fig_root, arm = "ADT") figure_arm_dir(fig_root, arm, "_figure_data")
 figure_arm_data_path <- function(path) sub("/(ADT|ARPI)_figures/", "/\\1_figure_data/", path)
 
-# Data root for the standalone manuscript renderers (ihc_validation,
+# Data root for the standalone manuscript renderers (reviewer_supplements,
 # nepc_tier_specificity): working sidecars stay separate
 # from the publication bundle inside manuscript_data. figure_run.R sets
 # config$manuscript_data_root; otherwise an <arm>_figures root maps to
@@ -481,7 +481,7 @@ manuscript_renders_plan <- function() {
       target=file.path("supplement","S4_checklist_supplement_platinum.pdf")),
     data.frame(source=vapply(keys$supplement,manuscript,character(1)),
       target=file.path("supplement",paste0(c("S1_cohort_overview","S3_cohort_sensitivity",
-        "S5_multivariable_full_features","S9_transfer_model_comparison"),".pdf"))),
+        "S5_models_with_adjustment_terms","S9_transfer_model_comparison"),".pdf"))),
     # Main Figure 6 and S6 (formerly S7/S8) are written by the IHC and NEPC renderers.
     # data.frame(source=vapply(grid,manuscript,character(1)),
     #   target=file.path("supplement","federated_checklist_transfer",paste0(grid,".pdf"))),
@@ -504,13 +504,21 @@ figure_manuscript_destination <- function(destination, fig_root) {
 }
 
 
+# Names are the group whose render retires the file; "always" is retired by any render of the main
+# workflow (its own group no longer exists). Retired 2026-12-16: S8 (AVPC criteria) and S10 (models with
+# adjustment terms; now S5, renamed below).
+FIGURE_RETIRED_SUPPLEMENTS <- c(transfer_checklists="S7_federated_checklist_transfer_to_DFCI.pdf",
+  transfer_survival="S9_transfer_cox_hr_cohorts.pdf",
+  transfer_survival="S6_full_transfer_to_dfci.pdf",
+  federated_multivariable="S5_multivariable_full_features.pdf",
+  always="S8_avpc_criteria.pdf",
+  always="S10_models_with_adjustment_terms.pdf",
+  always="S10_models_without_adjustment_terms.pdf")
 figure_archive_removed_supplements <- function(config, groups) {
-  retired <- c(transfer_checklists="S7_federated_checklist_transfer_to_DFCI.pdf",
-    transfer_survival="S9_transfer_cox_hr_cohorts.pdf",
-    transfer_survival="S6_full_transfer_to_dfci.pdf")
+  retired <- FIGURE_RETIRED_SUPPLEMENTS
   root <- config$manuscript_fig_root
   if(is.null(root)) root <- figure_arm_root(config$fig_root,"ADT")
-  paths <- file.path(root,"supplement",retired[names(retired) %in% groups])
+  paths <- file.path(root,"supplement",retired[names(retired) %in% c(groups,"always")])
   paths <- paths[file.exists(paths)]
   if(!length(paths)) return(invisible(NULL))
   parent <- file.path(config$cache_root,"previous_exports")
@@ -940,15 +948,17 @@ FEDERATED_NO_DFCI_MODEL_COLORS <- c("Elastic-Net Cox, no DFCI"="#1F3D73",
 # <marker>/<model>/ (adjustment terms kept at inference) and the rhino_data_v3 refit
 # <marker>/<model>_wo_adjustment_terms/ (adjust_only_mode="drop"). Since 2026-12-16 the refit
 # is the primary model everywhere (FEDERATED_PRIMARY_ADJUSTMENT, mirrors adjustment_terms.PRIMARY);
-# the other copy is excluded here and read only by Supplementary Figure S10 (reviewer_supplements.R).
-# A regular file whose primary refit is missing is an error, never a silent fallback.
+# the other copy is excluded here except for adjustment="with", which Supplementary Figure S5 (the models
+# with adjustment terms, 2026-12-16; formerly S10) reads. A regular file whose primary refit is missing is an
+# error, never a silent fallback.
 # Dynamic DeepHit and the predictive checklists have no refit and are read as delivered.
 FEDERATED_WO_ADJUSTMENT_SUFFIX <- "_wo_adjustment_terms"
 FEDERATED_PRIMARY_ADJUSTMENT <- "without"
 FEDERATED_ADJUSTMENT_FAMILY_DIRS <- c("elastic_net","xgboost")
 federated_regular_family_path <- function(relative)
   grepl(paste0("(^|/)(w_DFCI|no_DFCI)/(",paste(FEDERATED_ADJUSTMENT_FAMILY_DIRS,collapse="|"),")/"),relative)
-federated_v2_export_files <- function(federated_path, file, variant="pooled") {
+federated_v2_export_files <- function(federated_path, file, variant="pooled", adjustment=FEDERATED_PRIMARY_ADJUSTMENT) {
+  adjustment <- match.arg(adjustment,c("without","with"))
   marker <- FEDERATED_MULTIVARIABLE_VARIANTS[[variant]]$marker
   root <- dirname(federated_path)
   paths <- sort(unique(Sys.glob(c(file.path(root,paste0("*_",marker),c(file,file.path("adt",file))),
@@ -956,7 +966,7 @@ federated_v2_export_files <- function(federated_path, file, variant="pooled") {
     file.path(root,marker,"*",c(file,file.path("adt",file)))))))
   relative <- substring(paths,nchar(root)+2L)
   wo <- grepl(paste0(FEDERATED_WO_ADJUSTMENT_SUFFIX,"/"),relative,fixed=TRUE)
-  if(!identical(FEDERATED_PRIMARY_ADJUSTMENT,"without")) return(paths[!wo])
+  if(identical(adjustment,"with")) return(paths[!wo])
   regular <- federated_regular_family_path(relative)
   twins <- file.path(root,sub(paste0("(^|/)(w_DFCI|no_DFCI)/(",paste(FEDERATED_ADJUSTMENT_FAMILY_DIRS,collapse="|"),")/"),
     paste0("\\1\\2/\\3",FEDERATED_WO_ADJUSTMENT_SUFFIX,"/"),relative[regular]))
@@ -1048,13 +1058,16 @@ federated_v1_multivariable_dir <- function(federated_path)
 # The legacy "<directory><suffix>/<file>" when present, else the v2/v3
 # files (federated_v2_export_files), else, for a v1_fallback family (XGBoost),
 # the first delivery's copy, else the legacy path, reported as missing.
-federated_multivariable_files <- function(federated_path, family, variant="pooled") {
+federated_multivariable_files <- function(federated_path, family, variant="pooled", adjustment=FEDERATED_PRIMARY_ADJUSTMENT) {
   spec <- FEDERATED_MULTIVARIABLE[[family]]
   directory <- paste0(spec$directory,FEDERATED_MULTIVARIABLE_VARIANTS[[variant]]$suffix)
   legacy <- file.path(dirname(federated_path),directory,spec$files)
   v1 <- file.path(federated_v1_multivariable_dir(federated_path),directory,spec$files)
   setNames(lapply(seq_along(legacy),function(i) {
-    v2 <- federated_v2_export_files(federated_path,spec$files[[i]],variant)
+    v2 <- federated_v2_export_files(federated_path,spec$files[[i]],variant,adjustment)
+    # Legacy layouts carry a single copy; the models with adjustment terms exist only as rhino_data_v3 regular folders.
+    if(identical(adjustment,"with") && !identical(adjustment,FEDERATED_PRIMARY_ADJUSTMENT))
+      return(if(length(v2)) v2 else legacy[[i]])
     if(file.exists(legacy[[i]])) legacy[[i]] else if(length(v2)) v2 else
       if(isTRUE(spec$v1_fallback) && file.exists(v1[[i]])) v1[[i]] else legacy[[i]]
   }),names(spec$files))
@@ -1141,11 +1154,22 @@ federated_input_audit_note <- function(features, family) {
     " days; audit model inputs before interpreting performance or ",noun,".")
 }
 
-render_federated_multivariable <- function(root,federated_path,family,dpi,overwrite,variant="pooled") {
+# adjustment="with" (Supplementary Figure S5) reads the regular models that keep their adjustment terms at
+# inference and writes only their tables, under "<stem>_with_adjustment"; no standalone PDFs.
+FEDERATED_WITH_ADJUSTMENT_STEM <- "_with_adjustment"
+render_federated_multivariable <- function(root,federated_path,family,dpi,overwrite,variant="pooled",
+                                           adjustment=FEDERATED_PRIMARY_ADJUSTMENT) {
   spec <- FEDERATED_MULTIVARIABLE[[family]]
   version <- FEDERATED_MULTIVARIABLE_VARIANTS[[variant]]
-  spec$stems <- setNames(paste0(spec$stems,version$stem),names(spec$stems))
-  paths <- federated_multivariable_files(federated_path,family,variant)
+  comparator <- !identical(adjustment,FEDERATED_PRIMARY_ADJUSTMENT)
+  spec$stems <- setNames(paste0(spec$stems,version$stem,if(comparator) FEDERATED_WITH_ADJUSTMENT_STEM else ""),
+    names(spec$stems))
+  if(comparator) {
+    version$label <- paste0(version$label," (with adjustment terms)")
+    version$note <- paste(version$note,"Regular model: observation counts and missing-value indicators kept at inference.")
+    save_federated_panel <- function(...) invisible(FALSE)
+  }
+  paths <- federated_multivariable_files(federated_path,family,variant,adjustment)
   metrics <- load_federated_multivariable(paths[["metrics"]],family,"metrics")
   features <- load_federated_multivariable(paths[["features"]],family,"features")
   audit <- federated_input_audit_note(features,family)
@@ -1694,7 +1718,7 @@ plot_federated_transfer <- function(d, caption, title=FEDERATED_TRANSFER_SPEC$ti
 # One model's discrimination as bars: landmarks on x, one facet per endpoint.
 # One model (Figure 5a, XGBoost): a single fill, no legend. Several (Supplementary
 # Figure 9: XGBoost, dynamic DeepHit, elastic-net Cox): bars dodged by model within
-# each landmark, with a fill legend. Each mean AUC(t) is printed above its CI.
+# each landmark, with a fill legend. No values are printed above the bars (removed 2026-12-16).
 plot_federated_transfer_bars <- function(d, ymax=1) {
   d <- droplevels(d)
   models <- levels(d$model)
@@ -1706,7 +1730,7 @@ plot_federated_transfer_bars <- function(d, ymax=1) {
       facet_grid(.~endpoint_label) +
       labs(x="Landmark after ADT initiation",y="Mean AUC(t)") +
       federated_transfer_theme() + theme(legend.position="none")
-    p <- p + figure_mean_auc_layer(values=TRUE)
+    p <- p + figure_mean_auc_layer()
   } else {
     dodge <- position_dodge(width=.8)
     p <- ggplot(d,aes(landmark,value,fill=model,group=model)) +
@@ -1716,7 +1740,7 @@ plot_federated_transfer_bars <- function(d, ymax=1) {
       facet_grid(.~endpoint_label) +
       labs(x="Landmark after ADT initiation",y="Mean AUC(t)") +
       federated_transfer_theme() + theme(legend.position="top")
-    p <- p + figure_mean_auc_layer(position=dodge,width=.25,values=TRUE)
+    p <- p + figure_mean_auc_layer(position=dodge,width=.25)
   }
   auc_break_axis(p,upper=max(1.04,ymax))
 }
@@ -2929,6 +2953,9 @@ render_federated_supplement <- function(data_root, fig_root, federated_path,
   dir.create(root, recursive = TRUE, showWarnings = FALSE)
   for(variant in names(FEDERATED_MULTIVARIABLE_VARIANTS)) for(family in names(FEDERATED_MULTIVARIABLE))
     render_federated_multivariable(root,federated_path,family,dpi,overwrite,variant)
+  # Supplementary Figure S5: the four-site models with adjustment terms (tables only).
+  for(family in names(FEDERATED_MULTIVARIABLE))
+    render_federated_multivariable(root,federated_path,family,dpi,overwrite,"pooled",adjustment="with")
   for(variant in names(FEDERATED_MULTIVARIABLE_VARIANTS))
     render_federated_deephit_performance(root,federated_path,dpi,overwrite,variant)
   # The four-site checklists; the no-DFCI refits appear in the transfer supplement.
@@ -3035,7 +3062,7 @@ manuscript_transfer_caption <- function(no_d=FALSE,km_panels=TRUE) {
       "The local and combined Cox models were fitted on the Dana-Farber patients they were evaluated on and were scored with stratified 5-fold cross-validated (out-of-fold) predictions; in the combined models, the transferred score was standardized within the evaluated patients. Gleason scores were used only if available before the landmark. ",
       sprintf("For %s, the transferred models were rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation, and age was age at sequencing. ",if(km_panels) seq_panels else "c"),
       "Patients/events in panel a were 2,267/182 at day 0 and 2,197/158 at day 180 for platinum; 2,237/197 and 2,165/171 for AVPC; and 2,231/50 and 2,172/41 for NEPC. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve."),
-    figure_adjustment_terms_note("Supplementary Figure 10"))
+    figure_adjustment_terms_note("Supplementary Figure 5"))
 }
 
 # Federated Figure 5 variant: XGBoost only, with the 5-year platinum panel.
@@ -3050,7 +3077,7 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
       "Score groups use cutpoints computed among the Dana-Farber patients at risk for each endpoint at the landmark, and among sequenced patients in e; they are not federated training cutoffs. Panels b-d use the ADT-initiation clock; all groups in e use the sequencing-date clock from day 180. ",
       "For e, the transferred model was rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation, Gleason scores were used only if available before the landmark, and competing risks were not modeled. ",
       "Elastic-Net versions, the 0-day landmark, score × TP53/RB1/PTEN Kaplan-Meier curves, and head-to-head Kaplan-Meier grids are provided as supplementary figures. ",
-      figure_adjustment_terms_note("Supplementary Figure 10")," ",
+      figure_adjustment_terms_note("Supplementary Figure 5")," ",
       "Patients/events in panel a were 2,267/182 at day 0 and 2,197/158 at day 180 for platinum; 2,237/197 and 2,165/171 for AVPC; and 2,231/50 and 2,172/41 for NEPC. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve.")),
     collapse="\n\n")
   if (extreme_percent == 20L) {
@@ -3068,16 +3095,16 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
 # shows XGBoost only (the three-model bars moved to Supplementary Figure 9) and
 # prints each mean AUC(t) above its bar; mirror the first sentences in the manuscript.
 manuscript_transfer_main_caption <- function() paste0(
-  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost model at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC; values above the bars give each mean AUC(t). The dynamic DeepHit and Elastic-Net Cox models are compared in Supplementary Figure 9. (b–h) also use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top score quintiles (Q1 vs Q5), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark. ",
-  figure_adjustment_terms_note("Supplementary Figure 10"))
+  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost model at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. The dynamic DeepHit and Elastic-Net Cox models are compared in Supplementary Figure 9. (b–h) also use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top score quintiles (Q1 vs Q5), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark. ",
+  figure_adjustment_terms_note("Supplementary Figure 5"))
 
 # Supplementary Figure 9: Figure 5a for all three transferred federated models.
 manuscript_transfer_model_comparison_caption <- function() paste(c(
   "Supplementary Figure 9. Transfer of the three platinum-trained federated models to DFCI.",
   paste("Mean AUC(t) with 95% CIs of the federated XGBoost, dynamic DeepHit and Elastic-Net Cox models, trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data and applied unchanged to Dana-Farber patients,",
-    "at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. Values above the bars give each mean AUC(t); the dotted line marks 0.5.",
+    "at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. The dotted line marks 0.5.",
     "The XGBoost bars repeat Figure 5a. Each score is recomputed from laboratory inputs available before each landmark.",
-    figure_adjustment_terms_note("Supplementary Figure 10",deephit=TRUE)),
+    figure_adjustment_terms_note("Supplementary Figure 5",deephit=TRUE)),
   "ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve; AVPC, aggressive-variant prostate cancer; CI, confidence interval; NEPC, neuroendocrine prostate cancer."),
   collapse="\n\n")
 
@@ -3187,16 +3214,16 @@ manuscript_captions_default <- function() {
       "Panels a and b display features with finite estimates, absolute log hazard ratios of at most 4, and confidence-interval upper-to-lower ratios below 100; mean-feature q values were calculated before these display exclusions. Panels c-f were drawn from aggregate site exports (binned means and Kaplan-Meier curves) without patient-level data. Cohorts included 22,140 patients (665 platinum events) at day 0 and 21,215 (565) at day 180; by site at day 0, Dana-Farber contributed 5,855 (230 events), Fred Hutch 3,275 (90), Johns Hopkins 3,070 (35), and MSK 9,940 (310). The trajectory analyses include 22,035 patients for PSA and 17,935 for testosterone. Site counts are rounded to the nearest 5 for disclosure control, and Kaplan-Meier follow-up is grouped into 30-day intervals. Cutoffs, group sizes, events, and log-rank P values for d and f are reported in federated_km_quintile_summary.csv. ADT, androgen-deprivation therapy; CBC, complete blood count; CMP, comprehensive metabolic panel; LFT, liver-function test; PSA, prostate-specific antigen; SD, standard deviation."),
     federated_04_multivariable=caption(
       "Federated Figure 4. Federated multivariable laboratory models for prediction of platinum treatment.",
-      figure_adjustment_terms_note("Supplementary Figure 10",deephit=TRUE),
+      figure_adjustment_terms_note("Supplementary Figure 5",deephit=TRUE),
       "Error bars on mean AUC(t) show 95% confidence intervals supplied with the federated held-out test metrics; bars without a supplied interval are marked CI unavailable.",
-      "(a) Held-out test mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), at 0 and 180 days after ADT initiation for Elastic-Net Cox and XGBoost survival models trained on all four sites and an age-only Cox baseline (hatched). When available, the dynamic DeepHit arm is also shown in a. Error bars denote 95% confidence intervals; values above the bars give each mean AUC(t). The dotted horizontal line marks 0.5. (b) Nonzero Elastic-Net Cox coefficients of the four-site model at each landmark, with up to 15 coefficients of largest absolute value displayed. Coefficients are plotted as hazard ratios (exponentiated coefficients) on a logarithmic axis centered at 1: ratios above 1 indicate higher platinum hazard and ratios below 1 lower hazard, conditional on the other selected features. Androgen-axis features are in bold in b and c. (c) XGBoost split-gain feature importance of the four-site model at each landmark, with up to 15 positive-gain features displayed. Colors in b and c identify laboratory categories.",
+      "(a) Held-out test mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), at 0 and 180 days after ADT initiation for Elastic-Net Cox and XGBoost survival models trained on all four sites and an age-only Cox baseline (hatched). When available, the dynamic DeepHit arm is also shown in a. Error bars denote 95% confidence intervals. The dotted horizontal line marks 0.5. (b) Nonzero Elastic-Net Cox coefficients of the four-site model at each landmark, with up to 15 coefficients of largest absolute value displayed. Coefficients are plotted as hazard ratios (exponentiated coefficients) on a logarithmic axis centered at 1: ratios above 1 indicate higher platinum hazard and ratios below 1 lower hazard, conditional on the other selected features. Androgen-axis features are in bold in b and c. (c) XGBoost split-gain feature importance of the four-site model at each landmark, with up to 15 positive-gain features displayed. Colors in b and c identify laboratory categories.",
       "Models were trained on pooled Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data; test-set sample sizes/events were 4,429/133 at day 0 and 4,245/113 at day 180. Performance values are from held-out test sets rather than training or tuning cross-validation. Age, body height, identifiers, observation counts and missingness indicators are excluded before ranking features in b and c. Elastic-Net coefficients are signed log hazard-ratio coefficients. XGBoost gains are unsigned measures of split improvement and are not signed effects or SHAP values. When shown, dynamic DeepHit has no age-only baseline or feature-level coefficients; its held-out metrics use the same horizon grid. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve; SHAP, Shapley additive explanations."),
     federated_04_multivariable__full_features=caption(
-      "Federated Figure 4 supplement. Federated model performance and the strongest feature values.",
-      figure_adjustment_terms_note("Supplementary Figure 10",deephit=FALSE),
+      "Supplementary Figure 5. Federated elastic-net Cox and XGBoost models with adjustment terms at inference.",
+      "The primary elastic-net Cox and XGBoost models (Figures 4–6) drop the adjustment terms (the number of observations of each laboratory value and the missing-value indicators) at inference, so predictions use the laboratory features and age alone. This figure shows the same four-site models with the adjustment terms kept at inference. The dynamic DeepHit model was not refit without adjustment terms; its bars repeat Figure 4.",
       "Error bars on mean AUC(t) show 95% confidence intervals supplied with the federated held-out test metrics; bars without a supplied interval are marked CI unavailable.",
-      "(a) Held-out mean AUC(t) for the full models and both age-only baselines at each landmark; error bars denote 95% confidence intervals. (b) Up to 20 Elastic-Net coefficients per landmark, ranked by absolute value. (c) Up to 20 XGBoost split gains per landmark. Panels b and c are chosen from all supplied features, including age, body height, observation counts, missingness indicators and zero-valued features when present. Colors identify feature categories.",
-      "Models pool four sites. Coefficients are signed log hazard ratios; gains measure split improvement and do not encode direction. Identifier features, if present, are retained for audit; consult the accompanying data legend."),
+      "(a) Held-out test mean AUC(t) for platinum at 0 and 180 days after ADT initiation for the models with adjustment terms, the age-only baselines (hatched) and dynamic DeepHit. The dotted line marks 0.5. (b) Up to 20 nonzero Elastic-Net Cox coefficients per landmark, ranked by absolute value. (c) Up to 20 positive XGBoost split gains per landmark. Panels b and c exclude age and include the observation-count (n obs.) and missing-value indicator terms. Colors identify feature categories.",
+      "Models pool four sites (Dana-Farber, Fred Hutch, Johns Hopkins and MSK). Coefficients are signed log hazard ratios; gains measure split improvement and do not encode direction. Held-out test metrics, not training or tuning cross-validation. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve."),
     federated_05_transfer_no_dfci__top_bottom_20_all_endpoints=manuscript_transfer_main_caption(),
     federated_05_transfer_no_dfci__cox_hr_cohorts=manuscript_transfer_cox_hr_cohorts_caption(),
     federated_05_transfer_no_dfci__model_comparison=manuscript_transfer_model_comparison_caption(),
@@ -3626,9 +3653,12 @@ MANUSCRIPT_FULL_FEATURE_CAP <- 20L
 federated_manuscript_features <- function(features, kind, landmark, full=FALSE) {
   d <- features[features$landmark_days==landmark,,drop=FALSE]
   if (full) {
-    # Audit view keeps every eligibility class (age, counts, missingness, zeros) but shows the strongest 20.
+    # Supplementary Figure S5 (models with adjustment terms, 2026-12-16): the strongest 20 nonzero features,
+    # observation counts and missing-value indicators included, age excluded.
+    d <- d[tolower(d$feature)!="age",,drop=FALSE]
     value <- if(kind=="cox") abs(d$coef) else d$gain
-    d <- d[is.finite(value),,drop=FALSE]; value <- value[is.finite(value)]
+    keep <- is.finite(value) & value!=0
+    d <- d[keep,,drop=FALSE]; value <- value[keep]
     return(d[head(order(-value,as.character(d$feature)),MANUSCRIPT_FULL_FEATURE_CAP),,drop=FALSE])
   }
   eligible <- !grepl("n_observations|missing",d$feature,ignore.case=TRUE) &
@@ -3650,9 +3680,9 @@ manuscript_federated_multivariable <- function(performance,coefficients,importan
   colors <- FEDERATED_MODEL_COLORS[names(FEDERATED_MODEL_COLORS) %in% unique(as.character(performance$name))]
   d <- performance %>% mutate(name=factor(name,levels=names(colors)))
   stopifnot(!anyNA(d$name),!anyDuplicated(d[c("name","landmark")]))
-  # Main Figure 4 prints each mean AUC(t) above its bar (2026-12-16); the full-feature supplement does not.
+  # No mean AUC(t) values are printed above the bars (removed from every AUC plot 2026-12-16).
   plots <- list(plot_model_discrimination(d,"auc","Test mean AUC(t)",colors,show_legend=TRUE,
-    mean_auc_display=mean_auc_display,values=focused))
+    mean_auc_display=mean_auc_display))
   counts_by_kind <- numeric(2)
   for(kind in c("cox","xgb")) for(lm in c(0,180)) {
     features <- if(kind=="cox") coefficients else importance
@@ -3674,13 +3704,13 @@ manuscript_federated_multivariable <- function(performance,coefficients,importan
   d <- arrange(d,name,landmark)
   counts <- paste(sprintf("Day %s, %s: test n=%s; events=%s",d$landmark,as.character(d$name),
     d$n_test,d$n_events_test),collapse="\n")
-  feature_note <- if(full) "Up to 20 features per landmark and model, ranked by absolute coefficient or gain, chosen from all supplied features, including age, body height, observation counts and missingness indicators." else if(focused)
+  feature_note <- if(full) "Models with adjustment terms kept at inference. Up to 20 nonzero features per landmark and model, ranked by absolute coefficient or gain, chosen from all supplied features except age, including observation counts and missing-value indicators." else if(focused)
     "Up to 15 nonzero coefficients by absolute value or positive-gain features per landmark, selected after excluding age, body height, identifiers, observation counts and missingness indicators." else
     "Up to 15 nonzero coefficients (by absolute value) or positive-gain features per landmark, using the local display exclusions (age, body height)."
   list(plot=p,spec=spec,data=d,panels=plots,legend=paste(
     "a: test mean AUC(t). b: Elastic-Net coefficients at days 0 and 180. c: XGBoost feature importance at days 0 and 180.",
     if(mean_auc_display=="unlabelled") "Mean AUC(t) bars are unlabelled; estimates and any supplied CIs remain in the source tables." else
-      paste0(figure_mean_auc_note(),if(focused && mean_auc_display=="ci") " Values above the bars give each mean AUC(t)." else ""),
+      figure_mean_auc_note(),
     "Held-out test metrics, not training or tuning CV. Local Figure 4 model colors (hatched age baselines) and lab-category colors.",
     feature_note,
     "Coefficients are signed log hazard ratios; gains are supplied split gains, not signed effects or SHAP values.",
@@ -4085,7 +4115,8 @@ manuscript_univariable_restyle <- function(plots, federated=FALSE) {
     # The panel title is not drawn, so name the laboratory in a subtitle.
     plots[[i]] <- plots[[i]] + ggplot2::labs(subtitle=if(i==km[1]) "PSA" else "Testosterone",
       x=paste0("Days from day-",manuscript_dfci_km_landmark," landmark"),y=manuscript_km_y_label) +
-      ggplot2::theme(plot.subtitle=ggplot2::element_text(face="bold",hjust=.5,margin=ggplot2::margin(b=2)))
+      # Bold black (2026-12-16); the inherited subtitle colour is grey.
+      ggplot2::theme(plot.subtitle=ggplot2::element_text(face="bold",color="black",hjust=.5,margin=ggplot2::margin(b=2)))
     if(is.character(logrank) && length(logrank)==1 && nzchar(logrank))
       plots[[i]] <- plots[[i]] + ggplot2::annotate("text",x=Inf,y=-Inf,label=logrank,
         hjust=1.08,vjust=-.6,size=2.3,color="#52514e")
@@ -4179,8 +4210,20 @@ manuscript_build <- function(items,tables,root) {
       performance <- dplyr::bind_rows(performance,deephit)
     result[["federated_04"]] <- manuscript_federated_multivariable(performance,federated$coefficients,
       federated$importance,key="federated_04_multivariable")
-    result[["federated_04__full_features"]] <- manuscript_federated_multivariable(performance,federated$coefficients,
-      federated$importance,key="federated_04_multivariable__full_features",full=TRUE)
+    # Supplementary Figure S5 (2026-12-16): the same four-site models with adjustment terms kept at inference
+    # (regular rhino_data_v3 folders; formerly S10's comparator). Dynamic DeepHit has no refit, so its
+    # delivered held-out metrics are the same in both figures.
+    with_terms <- lapply(c(elasticnet_performance="elasticnet_performance",xgboost_performance="xgboost_performance",
+      coefficients="elasticnet_coefficients",importance="xgboost_importance"),
+      function(stem) read(paste0("^",stem,FEDERATED_WITH_ADJUSTMENT_STEM,"__platinum[.]csv$")))
+    if(all(!vapply(with_terms,is.null,logical(1)))) {
+      with_performance <- dplyr::bind_rows(lapply(with_terms[1:2],function(d)
+        mutate(d,input_audit_note=as.character(input_audit_note))))
+      if(!is.null(deephit) && nrow(deephit)) with_performance <- dplyr::bind_rows(with_performance,deephit)
+      result[["federated_04__full_features"]] <- manuscript_federated_multivariable(with_performance,
+        with_terms$coefficients,with_terms$importance,key="federated_04_multivariable__full_features",full=TRUE)
+    } else message("Skipping Supplementary Figure S5: missing captured federated tables of the models with",
+      " adjustment terms (regular w_DFCI elastic_net/ and xgboost/ folders)")
   } else if(any(available))
     message("Skipping federated manuscript Figure 4: missing captured federated ",
       paste(names(federated)[!available],collapse=", "))
@@ -4750,18 +4793,14 @@ FIGURE_GROUPS <- list(
   federated_multivariable = list(jobs = "federated", prefix = "04_multivariate/federated/"),
   transfer_survival = list(jobs = "federated", prefix = "05_transfer_survival/"),
   transfer_checklists = list(jobs = "federated", prefix = "06_transfer_checklists/"),
-  ihc_validation = list(jobs = "ihc_validation", prefix = "main/ihc_validation/"),
   nepc_tier_specificity = list(jobs = "nepc_tier_specificity", prefix = "supplement/nepc_tier_specificity/"),
-  # Supplementary Figures S7/S8: aggregate exports of testing notebooks 04 and 07 (reviewer_supplements.R).
+  # Supplementary Figure S7: aggregate export of testing notebook section 04 (reviewer_supplements.R).
   metastatic_transfer = list(jobs = "metastatic_transfer", prefix = "supplement/metastatic_transfer/"),
-  avpc_criteria = list(jobs = "avpc_criteria", prefix = "supplement/avpc_criteria/"),
-  # Supplementary Figure S10: notebook manuscript/04's refits without adjustment terms (reviewer_supplements.R).
-  adjustment_terms = list(jobs = "adjustment_terms", prefix = "supplement/adjustment_terms/"),
-  # Main Figure 6 v2: notebook manuscript/05_IHC_v2 compiled panels (reviewer_supplements.R).
+  # Main Figure 6 (formerly "6 v2"): notebook manuscript/05_IHC_v2 compiled panels (reviewer_supplements.R).
+  # Retired 2026-12-16: ihc_validation (original Figure 6), avpc_criteria (S8), adjustment_terms (S10).
   ihc_validation_v2 = list(jobs = "ihc_validation_v2", prefix = "main/ihc_validation_v2/"))
 # Groups with their own aggregate-only renderer, outside notebook 06's prepared manifest.
-STANDALONE_FIGURE_GROUPS <- c("ihc_validation","nepc_tier_specificity","metastatic_transfer","avpc_criteria",
-  "adjustment_terms","ihc_validation_v2")
+STANDALONE_FIGURE_GROUPS <- c("nepc_tier_specificity","metastatic_transfer","ihc_validation_v2")
 
 run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     prepare_workers = 1L, render_workers = 2L, dpi = 200, pdf = FALSE,
@@ -4781,22 +4820,13 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     if(!length(groups)) return(invisible(list(tiers=tiers)))
   }
   reviewer <- list()
-  for(key in intersect(c("metastatic_transfer","avpc_criteria","adjustment_terms","ihc_validation_v2"),groups)) {
+  for(key in intersect(c("metastatic_transfer","ihc_validation_v2"),groups)) {
     source(file.path(dirname(pipeline_path),"reviewer_supplements.R"),local=TRUE)
     reviewer[[key]] <- run_reviewer_supplement_workflow(config,key,stage,dirname(pipeline_path),
       prepare_overwrite=prepare_overwrite,render_overwrite=render_overwrite,dpi=dpi)
     groups <- setdiff(groups,key)
   }
   if(!length(groups)) return(invisible(list(tiers=tiers,reviewer=reviewer)))
-  # Notebook 05 supplies its own aggregate-only snapshot, independent of notebook 06.
-  ihc <- NULL
-  if("ihc_validation" %in% groups) {
-    source(file.path(dirname(pipeline_path),"ihc_validation.R"),local=TRUE)
-    ihc <- run_ihc_validation_workflow(config,stage,dirname(pipeline_path),
-      prepare_overwrite=prepare_overwrite,render_overwrite=render_overwrite,dpi=dpi)
-    groups <- setdiff(groups,"ihc_validation")
-    if(!length(groups)) return(invisible(list(ihc=ihc,tiers=tiers,reviewer=reviewer)))
-  }
   # Archiving/flattening sweeps the whole export tree, so only a full run does it.
   all_groups <- setequal(groups, setdiff(names(FIGURE_GROUPS),STANDALONE_FIGURE_GROUPS))
   started <- proc.time()[["elapsed"]]
@@ -4960,5 +4990,5 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     if (all_groups && !isTRUE(manuscript_only)) figure_archive_old_exports(config,prepared)
     if (!isTRUE(manuscript_only)) figure_write_catalog(config,prepared)
   }
-  invisible(list(prepared = prepared, rendered = render_results, ihc=ihc,tiers=tiers))
+  invisible(list(prepared = prepared, rendered = render_results, tiers=tiers, reviewer=reviewer))
 }

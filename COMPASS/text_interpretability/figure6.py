@@ -702,12 +702,12 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
     return fig
 
 
-# Manuscript Figure 6 v2 (COMPASS/figures/reviewer_supplements.R, group ihc_validation_v2) reads these.
+# Manuscript Figure 6 (formerly "6 v2"; COMPASS/figures/reviewer_supplements.R, group ihc_validation_v2) reads these.
 FIGURE_V2_FILES = ("figure6_compiled_data.csv", "roc_points.csv")
 
 
 def write_figure_manifest(directory, *, landmarks, caption, **metadata):
-    """figure_manifest.json for the R Figure 6 v2 renderer: md5 of each aggregate file, written last.
+    """figure_manifest.json for the R Figure 6 renderer: md5 of each aggregate file, written last.
 
     Only aggregate tables are listed; the private/ audits are never read by the figure pipeline.
     """
@@ -721,7 +721,7 @@ def write_figure_manifest(directory, *, landmarks, caption, **metadata):
             for block in iter(lambda: fh.read(1024 * 1024), b""):
                 digest.update(block)
         return digest.hexdigest()
-    manifest = {"schema_version": 1, "status": "complete", "figure": "06_ihc_validation_v2",
+    manifest = {"schema_version": 1, "status": "complete", "figure": "06_ihc_validation",
                 "landmarks": [int(x) for x in landmarks], "caption": caption, **metadata,
                 "files": [{"name": f, "md5": md5(directory / f)} for f in FIGURE_V2_FILES]}
     temporary = directory / "figure_manifest.json.tmp"

@@ -12,7 +12,7 @@ local({
   })
   for(stage in c("prepare","render")) for(inherited in c("default","both","w_avpc_adj")) {
     Sys.setenv(COMPASS_SUBTYPE_LABEL_VARIANT=inherited,
-      COMPASS_FIGURE_GROUPS="llm,transfer_survival,ihc_validation")
+      COMPASS_FIGURE_GROUPS="llm,transfer_survival,ihc_validation_v2")
     options(compass.subtype_label_variant="w_avpc_adj")
     env <- new.env(parent=globalenv())
     env$script_dir <- normalizePath("COMPASS/figures")
@@ -30,7 +30,7 @@ local({
       identical(env$SUBTYPE_LABEL_VARIANTS_RUN,"default"),
       Sys.getenv("COMPASS_SUBTYPE_LABEL_VARIANT")=="default",
       subtype_label_column()=="primary_label",subtype_variant_subdir()=="",
-      setequal(calls[[1]]$groups,c("llm","transfer_survival","ihc_validation")),
+      setequal(calls[[1]]$groups,c("llm","transfer_survival","ihc_validation_v2")),
       !grepl("w_avpc_adj",calls[[1]]$bundle,fixed=TRUE),
       !grepl("w_avpc_adj",calls[[1]]$config$manuscript_fig_root,fixed=TRUE))
   }

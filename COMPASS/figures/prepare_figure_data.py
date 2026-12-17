@@ -222,8 +222,8 @@ FEDERATED_CHECKLIST_FILES = ("predictive_checklist_checklists_adt.csv", "predict
 # Cox / XGBoost are read from the primary copy only: since 2026-12-16 the
 # <marker>/<model>_wo_adjustment_terms/ refits (FEDERATED_PRIMARY_ADJUSTMENT,
 # mirrors adjustment_terms.PRIMARY); the regular <marker>/<model>/ copy (same
-# file names) is read only by Supplementary Figure S10, from notebook 04's
-# aggregates. A missing refit is tracked as an absent path, so its delivery
+# file names) is read by Supplementary Figure S5 (the models with adjustment terms,
+# 2026-12-16; formerly S10), see federated_with_adjustment_files(). A missing refit is tracked as an absent path, so its delivery
 # invalidates preparation (R refuses to render without it).
 FEDERATED_V2_VARIANT_MARKERS = ("w_DFCI", "no_DFCI")
 FEDERATED_WO_ADJUSTMENT_SUFFIX = "_wo_adjustment_terms"
@@ -259,6 +259,17 @@ def federated_v2_export_files(federated_path: Path, filename: str) -> list[Path]
         else:               # regular copy: track its primary twin instead (absent paths included)
             out.add(root.joinpath(*parts[:i], parts[i] + FEDERATED_WO_ADJUSTMENT_SUFFIX, *parts[i + 1:]))
     return sorted(out)
+def federated_with_adjustment_files(federated_path: Path, filename: str) -> list[Path]:
+    """The four-site regular (with adjustment terms) EN/XGBoost copies of `filename`, read by S5.
+
+    Mirrors federated_v2_export_files(..., adjustment="with") in figure_workflow.R for the
+    w_DFCI family folders; absent paths are tracked so a later delivery invalidates preparation.
+    """
+    root = federated_path.parent
+    family = "xgboost" if filename.startswith("xgboost_") else "elastic_net"
+    return [root / "w_DFCI" / family / sub / filename for sub in ("", "adt")]
+
+
 # Adjust-only refits delivered beside the regular models, read by the federated
 # feature-set supplement (variant marker, model folder, file). The XGBoost path is
 # tracked before its delivery, so it reruns the job on arrival. Mirrors
@@ -582,6 +593,11 @@ def prepare(config: dict) -> dict:
                                        FEDERATED_MULTIVARIABLE_FILES + FEDERATED_DEEPHIT_METRIC_FILES]
                                       + list(FEDERATED_CHECKLIST_FILES))
             for path in federated_v2_export_files(federated_path, name) if path not in legacy]
+        # Supplementary Figure S5: the four-site models with adjustment terms (regular folders).
+        tracked = {item["path"] for item in federated_sources}
+        federated_sources += [fingerprint(path) for name in dict.fromkeys(Path(name).name for _, name in FEDERATED_MULTIVARIABLE_FILES)
+                              for path in federated_with_adjustment_files(federated_path, name)
+                              if str(path.resolve()) not in tracked]
         # First-delivery XGBoost, read only when enabled and the current delivery has none (absent paths tracked too).
         federated_sources += [fingerprint(federated_v1_multivariable_dir(federated_path) / directory / name)
                               for directory, name in FEDERATED_V1_FALLBACK_FILES]

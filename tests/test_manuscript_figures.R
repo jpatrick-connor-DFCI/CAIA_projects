@@ -81,16 +81,20 @@ stopifnot(length(captions)==15,setequal(names(captions),c(local_keys,federated_k
   grepl("4,429/133",captions[["federated_04_multivariable"]],fixed=TRUE),
   # Main Figure 5 is the manuscript caption verbatim (AUC a, Cox HRs b, KM c–e, probabilities f–h).
   startsWith(main5,"Figure 5. Transfer of platinum-trained federated models to DFCI. "),
-  # 2026-12-16: panel a is XGBoost only, with values above the bars; the three models moved to S9.
+  # 2026-12-16: panel a is XGBoost only; the three models moved to S9. No AUC values print above bars.
   grepl("federated XGBoost model at ADT days 0 and 180",main5,fixed=TRUE),
-  grepl("values above the bars give each mean AUC(t)",main5,fixed=TRUE),
+  !grepl("values above the bars",main5,fixed=TRUE),
   grepl("compared in Supplementary Figure 9",main5,fixed=TRUE),
   !grepl("dynamic DeepHit and Elastic-Net Cox models at",main5,fixed=TRUE),
   startsWith(captions[["federated_05_transfer_no_dfci__model_comparison"]],
     "Supplementary Figure 9. Transfer of the three platinum-trained federated models to DFCI."),
   grepl("federated XGBoost, dynamic DeepHit and Elastic-Net Cox models",
     captions[["federated_05_transfer_no_dfci__model_comparison"]],fixed=TRUE),
-  grepl("values above the bars give each mean AUC(t)",captions[["federated_04_multivariable"]],fixed=TRUE),
+  !grepl("values above the bars",captions[["federated_04_multivariable"]],fixed=TRUE),
+  # S5 = the models with adjustment terms (2026-12-16); Figure 4 points to it.
+  startsWith(captions[["federated_04_multivariable__full_features"]],
+    "Supplementary Figure 5. Federated elastic-net Cox and XGBoost models with adjustment terms at inference."),
+  grepl("compared in Supplementary Figure 5",captions[["federated_04_multivariable"]],fixed=TRUE),
   grepl("for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC",main5,fixed=TRUE),
   grepl("(b) Separate univariable Cox HRs",main5,fixed=TRUE),
   grepl("(c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves",main5,fixed=TRUE),
@@ -257,7 +261,9 @@ stopifnot(!"XGBoost baseline (age)" %in% as.character(focused$data$name),
   "XGBoost baseline (age)" %in% as.character(full$data$name),
   "PSA__mean" %in% focused$panels[[2]]$data$feature,
   !any(extra$feature[1:4] %in% focused$panels[[2]]$data$feature),
-  all(extra$feature %in% full$panels[[2]]$data$feature),
+  # S5 (models with adjustment terms): observation counts and missingness kept, age excluded.
+  all(setdiff(extra$feature,"age") %in% full$panels[[2]]$data$feature),
+  !"age" %in% full$panels[[2]]$data$feature,
   "person_id" %in% full$panels[[4]]$data$feature,
   !"person_id" %in% focused$panels[[4]]$data$feature)
 unknown_series <- tryCatch(manuscript_federated_multivariable(
@@ -817,7 +823,7 @@ expected_names <- c(
   "supplement/S2_llm_metastatic_vs_adt_intent.pdf"="03_univariate/cohort_sensitivity/adt_vs_llm__platinum__all__incl.pdf",
   "supplement/S3_cohort_sensitivity.pdf"="03_univariate/cohort_sensitivity/manuscript/03_cohort_sensitivity_supplement.pdf",
   "supplement/S4_checklist_supplement_platinum.pdf"="04_multivariate/federated/checklist_supplement__platinum.pdf",
-  "supplement/S5_multivariable_full_features.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable__full_features.pdf",
+  "supplement/S5_models_with_adjustment_terms.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable__full_features.pdf",
   "supplement/S9_transfer_model_comparison.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__model_comparison.pdf")
 stopifnot(!any(grepl("S6_full_transfer", renders_plan$target)),
   nrow(renders_plan)==4L+1L+4L+1L,!anyDuplicated(renders_plan$target),

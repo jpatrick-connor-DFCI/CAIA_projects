@@ -1,7 +1,6 @@
 # Run from the repository root: Rscript tests/test_mean_auc_display.R
 source("COMPASS/figures/COMPASS_generate_figures_pipeline.R")
 source("COMPASS/figures/figure_workflow.R")
-source("COMPASS/figures/ihc_validation.R")
 source("COMPASS/figures/nepc_tier_specificity.R")
 
 local({
@@ -23,10 +22,6 @@ local({
     auc_lo=c(.6,.9),auc_hi=c(.8,1))
   validation <- data.frame(outcome="test",landmark_days=c(0,180),n=100,events=10,
     mean_auc=.7,mean_auc_lo=.6,mean_auc_hi=.8,hr_per_sd=1.5,hr_lo=1.1,hr_hi=2)
-  ihc <- data.frame(outcome="ihc_any",landmark_days=c(0,180),
-    landmark=factor(c("Day 0","Day 180")),plottable=TRUE,
-    auc_raw_score=.65,auc_raw_score_lo=.55,auc_raw_score_hi=.75,
-    mean_auc=.7,mean_auc_lo=.6,mean_auc_hi=.8)
   intervals <- function(p) sum(vapply(p$layers,function(layer)
     inherits(layer$geom,"GeomErrorbar") || inherits(layer$geom,"GeomLinerange"),logical(1)))
   labels <- function(p) unlist(lapply(ggplot2::ggplot_build(p)$data,function(layer) layer$label))
@@ -64,10 +59,7 @@ local({
     # The global mode reaches manuscript panel a and leaves the source CIs intact.
     figure <- manuscript_federated_transfer_no_dfci(metrics,include=character(),model_families="xgboost_cox")
     stopifnot(intervals(figure$panels[[1]])==as.integer(mode=="ci"),all(figure$data$mean_auc_lo==.6))
-    # Figure 6's two AUC CIs and hazard-ratio CIs are unaffected by the switch.
-    map <- ihc_discrimination_panel(ihc,"ihc_any","a")$plot
-    stopifnot(intervals(map)==2L,!"0.700" %in% labels(map))
-    invisible(figure_plot_grob(map))
+    # Hazard-ratio CIs are unaffected by the switch.
     hr <- figure_validation_panel(validation,c(test="Test"),"hr_per_sd","hr_lo","hr_hi",
       "HR","HR",log_scale=TRUE)$plot
     stopifnot(intervals(hr)==1L)
@@ -81,7 +73,8 @@ local({
       if(mode=="ci") "CI unavailable" %in% text else "0.700" %in% text)
   }
 
-  # Figures 4 and 5 (2026-12-16): in ci mode, values=TRUE prints each estimate (2 dp) above its CI top.
+  # The values=TRUE option of figure_mean_auc_layer still prints each estimate (2 dp) above its CI top,
+  # but since 2026-12-16 no figure uses it: Figure 4/5/S9 bars carry no printed values.
   Sys.setenv(COMPASS_MEAN_AUC_DISPLAY="ci")
   bars <- plot_federated_transfer_bars(prepared)
   fig4 <- plot_model_discrimination(performance,"auc","Mean AUC(t)",FEDERATED_MODEL_COLORS,values=TRUE)
@@ -90,7 +83,7 @@ local({
     built <- ggplot2::ggplot_build(p)$data
     built[[which(vapply(built,function(x) "label" %in% names(x) && any(x$label %in% c("0.70","1.00")),logical(1)))[1]]]
   }
-  stopifnot(intervals(bars)==1L,"0.70" %in% labels(bars),all(above(bars)$y==.8),
+  stopifnot(intervals(bars)==1L,!"0.70" %in% labels(bars),
     all(c("0.70","1.00") %in% labels(fig4)),isTRUE(all.equal(sort(above(fig4)$y),c(.8,1))),
     !any(c("0.70","1.00") %in% labels(plain4)))
   missing_ci <- performance; missing_ci$auc_lo <- missing_ci$auc_hi <- NA_real_

@@ -120,19 +120,19 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | Export | Source |
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
-| `main/06_ihc_validation.pdf` | `ihc_validation.R` (deprecated notebook `deprecated_05_LR_for_IHC`): four outcome-specific maps of binary AUC versus survival mean AUC(t), with marginal CIs; four IHC outcomes (any IHC, NE marker-positive, AR marker-negative, strict NE+/AR-) |
-| `main/06_ihc_validation_v2.pdf` | `reviewer_supplements.R` (notebook `manuscript/05_IHC_v2`): candidate Figure 6 v2; (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss, with an OR (95% CI) / P (LRT) table and top/bottom-quintile n/N (%) as the rightmost columns, (b–c) ROC curves of out-of-fold LR predictions (stratified 5-fold by event status) for IHC testing and NE-positive IHC; days 0/180 |
+| `main/06_ihc_validation.pdf` | `reviewer_supplements.R` (group `ihc_validation_v2`, notebook `manuscript/05_IHC_v2`; formerly "Figure 6 v2", relabelled 2026-12-16 when the original IHC Figure 6 was retired): (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss, one y label per outcome, a Day 0 / Day 180 key in the header row, and an Events/N, OR (95% CI), P (LRT), top/bottom-quintile n/N (%) table; (b–c) ROC curves of out-of-fold LR predictions (stratified 5-fold by event status) for IHC testing and NE-positive IHC; no footer text |
 | `supplement/S6_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
-| `supplement/S6a_nepc_tier_specificity_excluding_tier3.pdf` | `nepc_tier_specificity.R` (notebook 04) |
-| `supplement/S7_metastatic_transfer.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 04): elastic-net Cox, XGBoost and dynamic DeepHit mean AUC(t) for platinum, NEPC (t1–t3) and strict AVPC in all patients and three metastatic cohorts |
-| `supplement/S8_avpc_criteria.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 07): AVPC criterion counts and exact combinations, and XGBoost mean AUC(t) for strict AVPC and C1, C3, C4, C7 |
+| `supplement/S5_models_with_adjustment_terms.pdf` | `manuscript_renders_plan()` (`federated_04_multivariable__full_features`): the four-site elastic-net Cox and XGBoost models WITH adjustment terms at inference (regular `w_DFCI/elastic_net/`, `w_DFCI/xgboost/`); (a) held-out platinum mean AUC(t) with age baselines and dynamic DeepHit, (b) up to 20 elastic-net coefficients, (c) up to 20 XGBoost gains, both excluding age and including n_observations / missing-indicator terms. Replaced `S5_multivariable_full_features.pdf` and S10 on 2026-12-16 |
+| `supplement/S7_metastatic_transfer.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 04): elastic-net Cox, XGBoost and dynamic DeepHit mean AUC(t) for platinum, NEPC (t1–t3) and strict AVPC in all patients and three metastatic cohorts; one shared x-axis title, endpoint strips and cohort legend on panel a only |
 | `supplement/S9_transfer_model_comparison.pdf` | `manuscript_renders_plan()` (`federated_05_transfer_no_dfci__model_comparison`): Figure 5a's mean AUC(t) bars for all three transferred models (XGBoost, dynamic DeepHit, elastic-net Cox); Figure 5a itself shows XGBoost only |
-| `supplement/S10_models_with_adjustment_terms.pdf` | `reviewer_supplements.R` (notebook `manuscript/04_federated_transfer` last section): elastic-net Cox and XGBoost with adjustment terms at inference vs the primary models without them; (a) federated held-out test mean AUC(t), platinum, trained with and without Dana-Farber, (b) DFCI transfer of the no-Dana-Farber models for platinum, NEPC (t1–t3) and strict AVPC |
 | `supplement/federated_checklist_transfer/*.pdf` | Landmark × horizon checklists; AUC for platinum, NEPC tiers 1 / 1–2 / 1–3 and AVPC, KM for platinum, NEPC tiers 1–3 and AVPC (as Figure 5) |
 
 The numbered checklist-transfer S7 and Cox-cohort S9 have been removed (S9 is now the transfer model comparison); the former
 NEPC-tier S8/S7 is now S6, and the former S6 full-transfer comparison is removed. Removed numbered PDFs are archived after a successful render
-of their group. The unnumbered checklist alternatives remain available. Figure 3 gives
+of their group. Retired 2026-12-16: S6a (NEPC tier mirror), S8 (AVPC criteria), S10 (models with adjustment terms,
+now S5) and the original IHC Figure 6; their PDFs are archived on the next render (`FIGURE_RETIRED_SUPPLEMENTS`;
+S6a by the S6 render), and the notebooks that fed them still export. No AUC plot prints mean AUC(t) values above
+its bars (2026-12-16). The unnumbered checklist alternatives remain available. Figure 3 gives
 the day-0 and day-180 univariable panels identical panel widths and heights.
 
 ## Figure groups
@@ -217,12 +217,9 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `federated_multivariable` | `04_multivariate/federated/` | Federated Fig 4: elastic-net and XGBoost performance/importance, checklist cards |
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
 | `transfer_checklists` | `06_transfer_checklists/` | Unnumbered transfer checklist alternatives, plus one panel per landmark x horizon |
-| `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation/`) | Original Fig 6, deprecated notebook `deprecated_05_LR_for_IHC`: raw risk-score binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
-| `nepc_tier_specificity` (enabled by default) | `supplement/S6_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 6, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180. Also renders the mirror S6a, `supplement/S6a_nepc_tier_specificity_excluding_tier3.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity_excluding_tier3/`): tiers 1–3, tiers 1–2 excluding tier 3, tier 1 excluding tiers 2–3 |
-| `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation_v2.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 v2, notebook 05_IHC_v2: the notebook's compiled A–C panels restyled for the manuscript; the original Fig 6 is still rendered |
+| `nepc_tier_specificity` (enabled by default) | `supplement/S6_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 6, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180. The mirror S6a was retired 2026-12-16 |
+| `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 (formerly "v2"), notebook 05_IHC_v2: the notebook's compiled A–C panels restyled for the manuscript |
 | `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, testing section 04: one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
-| `avpc_criteria` (enabled by default) | `supplement/S8_avpc_criteria.pdf` (data in `ADT_figure_data/supplement/avpc_criteria/`) | Supplementary Fig 8, testing section 07: (a) cases per criterion, (b) UpSet combinations, (c) S6-style mean AUC(t) forest for strict AVPC, C1, C3, C4, C7 |
-| `adjustment_terms` (enabled by default) | `supplement/S10_models_with_adjustment_terms.pdf` (data in `ADT_figure_data/supplement/adjustment_terms/`) | Supplementary Fig 10, notebook 04's last section: rows elastic-net Cox / XGBoost, bars without (primary, blue) vs with (grey) adjustment terms by landmark; (a) federated held-out test by training pool, (b) DFCI transfer by endpoint |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
 score export. It reuses frozen no-DFCI XGBoost scores for the union-NEPC endpoint.
@@ -263,14 +260,12 @@ COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/fi
 COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/run_figure_render.R
 ```
 
-Output: `supplement/S6_nepc_tier_specificity.pdf` (excluding the more specific tiers) and its mirror
-`supplement/S6a_nepc_tier_specificity_excluding_tier3.pdf` (tiers 1–2 excluding tier 3; tier 1 excluding tiers 2–3),
-both from one prepared snapshot, with aggregate CSVs, provenance and caption in `supplement/nepc_tier_specificity/`
-and `supplement/nepc_tier_specificity_excluding_tier3/` under the figure data root (see below). A previous
-`nepc_tiers_excluding_higher.pdf` is moved into the cache. Validate with
+Output: `supplement/S6_nepc_tier_specificity.pdf` (excluding the more specific tiers), with aggregate CSVs,
+provenance and caption in `supplement/nepc_tier_specificity/` under the figure data root (see below). Previous
+`nepc_tiers_excluding_higher.pdf` and the retired S6a PDF and data folder are moved into the cache. Validate with
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
 
-### Figure 6 v2 (manuscript/05_IHC_v2.ipynb)
+### Figure 6 (manuscript/05_IHC_v2.ipynb; formerly "Figure 6 v2")
 
 Use [`05_IHC_v2.ipynb`](../notebooks/manuscript/05_IHC_v2.ipynb) for the current IHC analysis.
 It supersedes the deprecated `deprecated_05_LR_for_IHC.ipynb`.
@@ -283,7 +278,8 @@ All four outcomes are required at both landmarks (eight OR rows); AUCs are allow
 NE-positive IHC, the two ROC panels (b–c), side by side. Prostate-lineage loss and AR loss appear in panel a only
 and retain the existing negative-or-weak/focal definitions and extraction safeguards. The time-to-event
 panel is no longer part of the figure; rerun notebook 05_IHC_v2 to regenerate older exports.
-It shares the S7/S8 runner and does not need notebook 06:
+It writes `main/06_ihc_validation.pdf` (the old `06_ihc_validation_v2.pdf` is archived; manifests naming the old
+figure still render). It shares the S7 runner and does not need notebook 06:
 
 ```bash
 COMPASS_FIGURE_GROUPS=ihc_validation_v2 Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
@@ -292,16 +288,16 @@ COMPASS_FIGURE_GROUPS=ihc_validation_v2 Rscript COMPASS/notebooks/figures/run_fi
 
 Validate with `pytest tests/test_figure6_testing.py` and `Rscript tests/test_figure6_v2.R`.
 
-### S7 and S8 (testing notebooks 04 and 07)
+### S7 (testing notebook section 04)
 
-Both groups read the aggregate tables and `figure_manifest.json` (md5 per file) that the last
-cell of each testing notebook writes to `<COMPASS_FIG_ROOT>/reviewer_v3_data/<notebook>/`
-(`COMPASS_REVIEWER_V3_DATA_ROOT` overrides the root). Like S6 they have their own
+The group reads the aggregate tables and `figure_manifest.json` (md5 per file) that the last
+cell of the testing section writes to `<COMPASS_FIG_ROOT>/reviewer_v3_data/<notebook>/`
+(`COMPASS_REVIEWER_V3_DATA_ROOT` overrides the root). Like S6 it has its own
 checksum-validated snapshot and do not need notebook 06:
 
 ```bash
-COMPASS_FIGURE_GROUPS=metastatic_transfer,avpc_criteria Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
-COMPASS_FIGURE_GROUPS=metastatic_transfer,avpc_criteria Rscript COMPASS/notebooks/figures/run_figure_render.R
+COMPASS_FIGURE_GROUPS=metastatic_transfer Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+COMPASS_FIGURE_GROUPS=metastatic_transfer Rscript COMPASS/notebooks/figures/run_figure_render.R
 ```
 
 S7 needs every model x endpoint x cohort x landmark cell; testing section 04 (reviewer_v3_testing.ipynb) re-scores the
@@ -310,77 +306,21 @@ dynamic DeepHit arm (not in `transfer_scores.csv`) with notebook 04's frame buil
 the notebook's 10-event floor are drawn as n/e. Validate with `pytest tests/test_reviewer_v3.py`
 and `Rscript tests/test_reviewer_supplements.R`.
 
-### Primary models without adjustment terms, and S10 (notebook 04, models with adjustment terms)
+### Primary models without adjustment terms, and S5 (models with adjustment terms)
 
 rhino_data_v3 ships each multivariable family refit with `adjust_only_mode="drop"` in
 `<pool>/<family>_wo_adjustment_terms/` (elastic-net Cox and XGBoost for both pools). **Since 2026-12-16 these refits
 are the primary elastic-net Cox / XGBoost models in every figure**: `federated_v2_export_files()` (R and Python) reads
 them for Figure 4 and skips the regular `<pool>/elastic_net/` / `<pool>/xgboost/` copies (same file names), and
-notebook 04's `find_bundles` scores them, so Figure 5, S6/S6a, S7–S9 and Figure 6 follow through `transfer_scores.csv`.
+notebook 04's `find_bundles` scores them, so Figure 5, S6, S7, S9 and Figure 6 follow through `transfer_scores.csv`.
 A regular file without its refit stops the render (`FEDERATED_PRIMARY_ADJUSTMENT`, `adjustment_terms.PRIMARY`);
-DeepHit and the checklists have no refit and are read as delivered. The last section of `04_federated_transfer.ipynb`
-(`COMPASS/federated_models/adjustment_terms.py`) compiles both versions' federated held-out metrics, scores the regular
-no-DFCI models (adjustment terms kept at inference) on DFCI with the Figure 5 frames, seed and bootstrap, computes the
-paired mean AUC(t) difference (without − with), and writes `federated_heldout_metrics.csv`,
-`transfer_metrics.csv`, `transfer_paired_delta.csv` and `figure_manifest.json` to
-`<transfer_no_dfci>/adjustment_terms/` (`COMPASS_ADJUSTMENT_TERMS_ROOT` overrides). It shares the S7/S8 runner:
+DeepHit and the checklists have no refit and are read as delivered.
 
-```bash
-COMPASS_FIGURE_GROUPS=adjustment_terms Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
-COMPASS_FIGURE_GROUPS=adjustment_terms Rscript COMPASS/notebooks/figures/run_figure_render.R
-```
-
-The renderer requires the models with adjustment terms of both pools and both no-DFCI refits, and checks that both
-versions were tested on the same federated test patients and DFCI risk sets. A missing refit keeps an empty S10
-placeholder slot labelled "Not yet available" (Figure 4 refuses to render without it). The previous
-`S10_models_without_adjustment_terms.pdf` and its manuscript_data bundle are archived into the cache on the first render. Validate with `pytest tests/test_adjustment_terms.py` and
-`Rscript tests/test_adjustment_terms_figure.R`.
-
-The legacy `ihc_validation` group consumes the aggregate exports and final `figure_manifest.json` from
-the deprecated [`deprecated_05_LR_for_IHC.ipynb`](../notebooks/manuscript/deprecated_05_LR_for_IHC.ipynb).
-Use `05_IHC_v2.ipynb` and `ihc_validation_v2` for the current analysis; the legacy group remains available
-for reproducing the original figure.
-Run all notebook cells first, then:
-
-```bash
-# Optional: run only this group (it is also included in the default full run).
-# export COMPASS_FIGURE_GROUPS=ihc_validation
-# Optional input override; otherwise uses COMPASS_IHC_EXTRACTION_ROOT/lr
-# (default: COMPASS_DATA_ROOT/ihc_extraction/lr).
-# export COMPASS_IHC_LR_ROOT=/path/to/ihc_extraction/lr
-Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
-Rscript COMPASS/notebooks/figures/run_figure_render.R
-```
-
-This group independently prepares a snapshot without notebook 06. Rendering uses
-only that snapshot; rerun preparation after changing notebook exports. Input checksums,
-analysis keys, settings and survival denominators are validated during preparation.
-`COMPASS_IHC_FIGURE_COHORT` selects a cohort (default `all`). The figure requires days
-0/180 and manifest schema version 2 (which adds `tte_mean_auc.csv`); rerun the deprecated notebook `deprecated_05_LR_for_IHC`
-through its export cell if preparation reports a stale manifest. Main Figure 6 is
-`main/06_ihc_validation.pdf` (11 × 12 in) under `COMPASS_MANUSCRIPT_FIG_ROOT` (default
-`COMPASS_FIG_ROOT/ADT_figures`), with aggregate CSVs, caption and provenance in
-`main/ihc_validation/` under the figure data root (see below). A previous `ihc_lm0_180.pdf` is moved into the cache.
-No patient predictions or audits are read or copied.
-
-Figure 6 uses a 2×2 layout in panel order: (a) any IHC, (b) NE marker-positive,
-(c) AR marker-negative, and (d) strict NE-positive, AR-negative, each at both landmarks.
-Each outcome has a square discrimination map: binary AUC of the untransformed frozen
-risk score on x, and survival-weighted IPCW mean AUC(t) on y. All four maps use the
-same axis transform as the manuscript AUC plots on both x and y: zero is retained,
-0-0.25 is compressed with a double-slash break, and 0.25-1 is linear. CI endpoints
-below 0.25 remain visible. Reference lines mark 0.5. Gold circles mark day 0; blue triangles
-mark day 180. A thin line joins complete landmark estimates; it is not an individual
-patient trajectory or a significance test. Horizontal crossbars show binary AUC
-marginal patient-bootstrap 95% CIs. Vertical crossbars show mean AUC(t) marginal
-95% CIs. Figure 06 always retains both error bars regardless of the shared toggle.
-The two marginal CIs are not a joint confidence region.
-The accompanying aggregate tables retain separate binary and survival events/patients,
-full-population Cox HR per SD, 95% Wald CI and nominal two-sided Wald P, plus missing
-estimate/CI diagnostics. A point requires both coordinates, and missing estimates are never zero.
-A shared Day 0/Day 180 legend sits below the four panels, with no panel summaries or
-explanatory footer; the accompanying caption explains the map. No models or statistical estimators change.
-Validate the integration using `Rscript tests/test_ihc_figures.R` (synthetic inputs).
+Supplementary Figure S5 shows the regular four-site models (adjustment terms kept at inference):
+`render_federated_multivariable(..., adjustment="with")` reads `w_DFCI/elastic_net/` and `w_DFCI/xgboost/` through
+`federated_v2_export_files(..., adjustment="with")` and writes only the `*_with_adjustment__platinum.csv` tables, which
+the manuscript stage draws as S5 (group `federated_multivariable`). The former S10 (paired with vs without, notebook
+04's last section, `adjustment_terms.py`) was retired 2026-12-16; that notebook section still writes its aggregates.
 
 `FIGURE_GROUPS` in `figure_workflow.R` maps each toggle to its prepared jobs
 (`adt__platinum`, `cohort_overview`, `federated`) and export prefix; only the jobs
@@ -449,7 +389,7 @@ still resolve.
 Set `COMPASS_MANUSCRIPT_FIG_ROOT` to the figures repository containing `main/`
 and `supplement/` to publish there directly. It defaults to
 `<COMPASS_FIG_ROOT>/ADT_figures`. The figure folder holds PDFs only. The data
-(tables, captions, methods and provenance) for `ihc_validation` and `nepc_tier_specificity`
+(tables, captions, methods and provenance) for `ihc_validation_v2`, `metastatic_transfer` and `nepc_tier_specificity`
 goes to `COMPASS_MANUSCRIPT_DATA_ROOT`, using the same
 `main/` and `supplement/` subpaths. That root defaults to:
 
