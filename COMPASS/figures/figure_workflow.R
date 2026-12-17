@@ -482,9 +482,6 @@ manuscript_renders_plan <- function() {
     data.frame(source=vapply(keys$supplement,manuscript,character(1)),
       target=file.path("supplement",paste0(c("S1_cohort_overview","S3_cohort_sensitivity",
         "S5_models_with_adjustment_terms","S6_transfer_model_comparison"),".pdf"))),
-    data.frame(source=vapply(c("federated_05_transfer_no_dfci__clinical_alternate",
-      "federated_05_transfer_no_dfci__clinical_companion"),manuscript,character(1)),
-      target=c("main/05_federated_transfer_to_DFCI_alternate.pdf","supplement/S9_transfer_companion_alternate.pdf")),
     # Main Figure 6, S7 and S8 (NEPC tiers) are written by the standalone renderers.
     # data.frame(source=vapply(grid,manuscript,character(1)),
     #   target=file.path("supplement","federated_checklist_transfer",paste0(grid,".pdf"))),
@@ -508,7 +505,8 @@ figure_manuscript_destination <- function(destination, fig_root) {
 
 
 # Names are the group whose render retires the file; "always" is retired by any render of the main
-# workflow (its own group no longer exists). Retired 2026-12-16: S8 (AVPC criteria) and S10 (models with
+# workflow (its own group no longer exists). Bare filenames are in supplement/; others name their section.
+# The figure's manuscript_data bundle is archived with it and the bundle index rebuilt. Retired 2026-12-16: S8 (AVPC criteria) and S10 (models with
 # adjustment terms; now S5, renamed below).
 FIGURE_RETIRED_SUPPLEMENTS <- c(transfer_checklists="S7_federated_checklist_transfer_to_DFCI.pdf",
   transfer_survival="S9_transfer_cox_hr_cohorts.pdf",
@@ -518,14 +516,20 @@ FIGURE_RETIRED_SUPPLEMENTS <- c(transfer_checklists="S7_federated_checklist_tran
   transfer_survival="S9_transfer_model_comparison.pdf",
   always="S8_avpc_criteria.pdf",
   always="S10_models_with_adjustment_terms.pdf",
-  always="S10_models_without_adjustment_terms.pdf")
+  always="S10_models_without_adjustment_terms.pdf",
+  # Figure 5 alternate / S9 companion pair removed 2026-12-17.
+  transfer_survival="S9_transfer_companion_alternate.pdf",
+  transfer_survival="main/05_federated_transfer_to_DFCI_alternate.pdf")
 figure_archive_removed_supplements <- function(config, groups) {
   retired <- FIGURE_RETIRED_SUPPLEMENTS
   root <- config$manuscript_fig_root
   if(is.null(root)) root <- figure_arm_root(config$fig_root,"ADT")
-  paths <- file.path(root,"supplement",retired[names(retired) %in% c(groups,"always")])
-  paths <- paths[file.exists(paths)]
-  if(!length(paths)) return(invisible(NULL))
+  retired <- retired[names(retired) %in% c(groups,"always")]
+  retired <- ifelse(grepl("/",retired,fixed=TRUE),retired,file.path("supplement",retired))
+  paths <- file.path(root,retired)
+  bundles <- file.path(manuscript_bundle_root(config),tools::file_path_sans_ext(retired))
+  keep <- file.exists(paths); bundles <- bundles[dir.exists(bundles)]; paths <- paths[keep]
+  if(!length(paths) && !length(bundles)) return(invisible(NULL))
   parent <- file.path(config$cache_root,"previous_exports")
   dir.create(parent,recursive=TRUE,showWarnings=FALSE)
   archive <- tempfile("removed-supplements-",tmpdir=parent)
@@ -536,6 +540,12 @@ figure_archive_removed_supplements <- function(config, groups) {
       stop("Cannot verify retired supplement archive: ",path)
     if(unlink(path)!=0) stop("Cannot retire archived supplement: ",path)
   }
+  for(bundle in bundles) {
+    target <- file.path(archive,"manuscript_data",basename(dirname(bundle)))
+    dir.create(target,recursive=TRUE,showWarnings=FALSE)
+    if(!file.rename(bundle,file.path(target,basename(bundle)))) stop("Cannot retire manuscript data: ",bundle)
+  }
+  if(length(bundles)) manuscript_bundle_index(config)
   invisible(archive)
 }
 
@@ -3230,17 +3240,6 @@ manuscript_captions_default <- function() {
       "(a) Held-out test mean AUC(t) for platinum at 0 and 180 days after ADT initiation for the models with adjustment terms, the age-only baselines (hatched) and dynamic DeepHit. The dotted line marks 0.5. (b) Up to 20 nonzero Elastic-Net Cox coefficients per landmark, ranked by absolute value. (c) Up to 20 positive XGBoost split gains per landmark. Panels b and c exclude age and include the observation-count (n obs.) and missing-value indicator terms. Colors identify feature categories.",
       "Models pool four sites (Dana-Farber, Fred Hutch, Johns Hopkins and MSK). Coefficients are signed log hazard ratios; gains measure split improvement and do not encode direction. Held-out test metrics, not training or tuning cross-validation. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve."),
     federated_05_transfer_no_dfci__top_bottom_20_all_endpoints=manuscript_transfer_main_caption(),
-    federated_05_transfer_no_dfci__clinical_alternate=caption(
-      "Figure 5 (alternative). Transfer of COMPASS to Dana-Farber and incremental discrimination beyond clinical and genomic predictors.",
-      "(a) Mean time-dependent AUC at ADT days 0 and 180 for platinum initiation, NEPC tiers 1, 1–2 and 1–3, and AVPC. XGBoost was trained to predict platinum initiation at three other sites and applied unchanged. (b–d) Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles with pointwise 95% confidence intervals and log-rank tests.",
-      "(e, f) Mean AUC(t) for COMPASS, a baseline Cox model and that model plus COMPASS in the same patients within each endpoint and landmark. The baseline uses age and available Gleason score at ADT initiation or 180 days later (e), or age and the number of altered TP53, RB1 and PTEN genes at the sequencing report closest to ADT initiation or 180 days later (f). Scores use measurements before each landmark. Counts show events/patients. The local models were cross-validated at Dana-Farber separately for each endpoint.",
-      "(g) Paired change in mean AUC(t) after adding COMPASS to each baseline. Positive values favour the combined model. Error bars show 95% confidence intervals. The same event-stratified bootstrap samples were used across models within each comparison. Cells below the event threshold are marked n/e.",
-      figure_adjustment_terms_note("Supplementary Figure 5")),
-    federated_05_transfer_no_dfci__clinical_companion=caption(
-      "Supplementary Figure S9 (companion to alternative Figure 5). Risk stratification and paired comparisons at Dana-Farber.",
-      "(a) Separate univariable Cox hazard ratios with 95% Wald intervals and two-sided P values for COMPASS per SD in the full scored cohort, Gleason score per point among patients with a recorded score and TP53/RB1/PTEN alteration count per gene in sequenced patients. Landmarks are relative to ADT initiation for COMPASS and Gleason score and to the sequencing report for gene count.",
-      "(b–d) Five-year event probabilities (1 − Kaplan–Meier survival) from 180 days after the sequencing report by score quintile (Q1 vs Q5), Gleason score (≤7 vs ≥8) and tumour suppressor gene (TSG) status (none vs any altered), with 95% confidence intervals. COMPASS was recalculated at this landmark.",
-      "(e, f) Paired differences in mean AUC(t) among patients with available Gleason scores (e) or sequencing (f). Baseline and combined Cox models were cross-validated by endpoint at Dana-Farber. Combined adds the frozen XGBoost score to the baseline. Positive differences favour the first model. Bars show paired 95% bootstrap intervals. Cells below the event threshold are marked n/e."),
     federated_05_transfer_no_dfci__cox_hr_cohorts=manuscript_transfer_cox_hr_cohorts_caption(),
     federated_05_transfer_no_dfci__model_comparison=manuscript_transfer_model_comparison_caption(),
     federated_05_transfer_no_dfci__no_d=manuscript_transfer_caption(no_d=TRUE,km_panels=FALSE),
@@ -4385,7 +4384,7 @@ figure_selected_export <- function(destination, manuscript_root, selected_export
 }
 
 prepare_figure_scenes <- function(directory, signature, build, force = FALSE, manuscript_root = NULL,
-                                  include_internal = TRUE, selected_exports = NULL, transfer_alternates = NULL) {
+                                  include_internal = TRUE, selected_exports = NULL) {
   m <- if (!force) figure_scene_manifest(directory, signature) else NULL
   if (!is.null(m)) { message("Reused prepared figures: ", basename(dirname(directory))); return(m) }
   dir.create(directory, recursive = TRUE, showWarnings = FALSE)
@@ -4533,10 +4532,6 @@ prepare_figure_scenes <- function(directory, signature, build, force = FALSE, ma
   }
   if(!is.null(manuscript_root)) {
     manuscripts <- manuscript_build(manuscript_items,tables,manuscript_root)
-    if(!is.null(transfer_alternates)) {
-      extra <- transfer_alternates(manuscripts[["federated_05__top_bottom_20_all_endpoints"]])
-      manuscripts <- c(manuscripts,extra)
-    }
     if (!include_internal) manuscripts <- Filter(function(item)
       !figure_internal_path(manuscript_folder(manuscript_root,item$spec$key)), manuscripts)
     manuscripts <- Filter(function(item) figure_selected(file.path(manuscript_folder(manuscript_root,item$spec$key),
@@ -4901,12 +4896,6 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     typography = FIGURE_TYPOGRAPHY,
     subtype_label_variant = if (exists("subtype_label_variant", mode = "function")) subtype_label_variant() else "default",
     resolved_font = FIGURE_FONT)
-  # Only a joint run depends on both snapshots. Transfer-only runs still work without S9.
-  transfer_alternates <- NULL
-  if(isTRUE(manuscript_only) && "transfer_survival" %in% groups && !is.null(reviewer$clinical_baselines)) {
-    clinical <- readRDS(reviewer$clinical_baselines$snapshot)
-    transfer_alternates <- function(main) clinical_transfer_alternates(main,clinical)
-  }
   jobs <- list()
   if (!identical(config$scope, "federated")) {
     for (cohort in config$cohorts) for (endpoint in config$endpoints) {
@@ -4919,8 +4908,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
   federated_enabled <- isTRUE(config$federated) && (identical(config$scope, "federated") ||
     ("adt" %in% config$cohorts && "platinum" %in% config$endpoints))
   if (federated_enabled) {
-    signature <- figure_object_hash(list(manifest$federated, runtime,
-      if(!is.null(transfer_alternates)) clinical$signature))
+    signature <- figure_object_hash(list(manifest$federated, runtime))
     jobs$federated <- list(name = "federated", signature = signature,
       directory = file.path(config$cache_root, "scenes", "federated", signature))
   }
@@ -4975,8 +4963,7 @@ run_cached_figure_workflow <- function(config, pipeline_path, stage = "all",
     prepare_figure_scenes(job$directory, job$signature, build, force = prepare_overwrite,
       manuscript_root=if(job$name %in% c("adt__platinum","cohort_overview","federated"))
         figure_arm_root(config$fig_root,"ADT") else NULL, include_internal=FALSE,
-      selected_exports=if (isTRUE(manuscript_only)) selected_exports else NULL,
-      transfer_alternates=if(job$name=="federated") transfer_alternates else NULL)
+      selected_exports=if (isTRUE(manuscript_only)) selected_exports else NULL)
   }
   # Only pending jobs warm tables. A resumed all-mode run reads no patient
   # Parquet at all when every scene snapshot is current.

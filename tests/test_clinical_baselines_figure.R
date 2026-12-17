@@ -1,4 +1,5 @@
-# Synthetic end-to-end Supplementary Figure S9 (notebook 04 clinical-baseline export; panels a-d):
+# Synthetic end-to-end Supplementary Figure S9 (notebook 04 clinical-baseline export; panels a-c,
+# written as S9_clinical_increment_alternate.pdf):
 # Rscript tests/test_clinical_baselines_figure.R
 local({
   root <- tempfile("clinical-baselines-",tmpdir=Sys.getenv("COMPASS_TEST_OUTPUT_ROOT",tempdir()))
@@ -64,58 +65,51 @@ local({
     isTRUE(all.equal(x$upper[3],-(y$delta_lower[y$model=="combined"]))),
     all(x$lower<=x$difference & x$difference<=x$upper),identical(x$p_boot,c(.03,.004,.03)))
   source("COMPASS/figures/figure_typography.R"); source("COMPASS/figures/reviewer_supplements.R")
-  panels <- clinical_baseline_panels(prepared$tables)
-  legend <- function(p,aesthetic) as.character(p$scales$get_scales(aesthetic)$get_limits())
-  caption <- paste(clinical_baseline_caption(prepared$manifest),collapse=" ")
-  stopifnot(length(panels)==4L,identical(vapply(panels,function(p) p$labels$tag,character(1)),c("a","b","c","d")),
-    identical(levels(panels[[1]]$data$model_label),c("COMPASS XGBoost","Age + Gleason","Age + Gleason + COMPASS")),
-    identical(levels(panels[[3]]$data$model_label),c("COMPASS XGBoost","Age + TSG count","Age + TSG count + COMPASS")),
-    identical(levels(panels[[2]]$data$contrast_label),c("COMPASS − baseline","Combined − baseline","Combined − COMPASS")),
-    # Events/patients under each landmark; the clock is named on the difference panels' x-axis.
-    "Day 0\n90/1,800" %in% levels(panels[[1]]$data$landmark),"Day 180\n8/780" %in% levels(panels[[3]]$data$landmark),
-    identical(c(panels[[2]]$labels$x,panels[[4]]$labels$x),c("Landmark after ADT initiation","Landmark after sequencing")),
-    grepl("ADT clock",panels[[1]]$labels$title,fixed=TRUE),grepl("Sequencing clock",panels[[3]]$labels$title,fixed=TRUE),
-    grepl("Supplementary Figure S9.",caption,fixed=TRUE),grepl("1,000 patient bootstrap draws",caption,fixed=TRUE),
-    grepl("5-fold cross-validation",caption,fixed=TRUE),grepl("fewer than 10 events",caption,fixed=TRUE))
-  gain <- clinical_gain_panels(prepared$tables)
+  panels <- clinical_gain_panels(prepared$tables)
+  caption <- paste(clinical_gain_caption(prepared$manifest),collapse=" ")
   paired <- contrasts[contrasts$contrast=="combined_vs_baseline",]
-  stopifnot(length(gain)==3L,identical(gain[[3]]$data$difference,paired$difference),
-    identical(gain[[3]]$data$lower,paired$lower),identical(gain[[3]]$data$upper,paired$upper),
-    nrow(paired)==12L,sum(is.na(paired$difference))==1L)
-  # Run the same composition as the joint transfer job on eight identifiable panels.
-  source("COMPASS/figures/COMPASS_generate_figures_pipeline.R")
-  source("COMPASS/figures/figure_workflow.R")
-  panels5 <- lapply(1:8,function(i) ggplot(data.frame(value=i),aes(value,value))+geom_point())
-  main <- list(panels=panels5,spec=list(width=13.2,km_panels=2:4,
-    titles=c(letters[1:4],"Cox hazard ratio",letters[6:8])))
-  variants <- clinical_transfer_alternates(main,prepared)
-  stopifnot(length(variants)==2L,identical(main$panels,panels5),
-    identical(lengths(lapply(variants,`[[`,"panels")),c(7L,6L)),
-    identical(variants[[1]]$panels[1:4],panels5[1:4]),identical(variants[[2]]$panels[1:4],panels5[5:8]),
-    identical(variants[[1]]$panels[[7]]$data$difference,paired$difference),
-    identical(variants[[1]]$spec$km_panels,2:4),!length(variants[[2]]$spec$km_panels),
-    all(vapply(variants,function(x) inherits(x$plot,"gtable"),logical(1))),
-    !length(suppressWarnings(clinical_transfer_alternates(NULL,prepared))))
+  strip <- function(p) ggplot2::calc_element("strip.text.x.top",ggplot2::theme_get()+p$theme)
+  stopifnot(length(panels)==3L,identical(vapply(panels,function(p) p$labels$tag,character(1)),c("a","b","c")),
+    identical(levels(panels[[1]]$data$model_label),c("COMPASS XGBoost","Age + Gleason","Age + Gleason + COMPASS")),
+    identical(levels(panels[[2]]$data$model_label),c("COMPASS XGBoost","Age + TSG count","Age + TSG count + COMPASS")),
+    # Events/patients under each landmark; no subpanel titles and one set of endpoint strips (panel a).
+    "Day 0\n90/1,800" %in% levels(panels[[1]]$data$landmark),"Day 180\n8/780" %in% levels(panels[[2]]$data$landmark),
+    all(vapply(panels,function(p) is.null(p$labels$title),logical(1))),
+    !inherits(strip(panels[[1]]),"element_blank"),inherits(strip(panels[[2]]),"element_blank"),
+    inherits(strip(panels[[3]]),"element_blank"),
+    identical(panels[[3]]$data$difference,paired$difference),
+    identical(panels[[3]]$data$lower,paired$lower),identical(panels[[3]]$data$upper,paired$upper),
+    nrow(paired)==12L,sum(is.na(paired$difference))==1L,
+    grepl("Supplementary Figure S9.",caption,fixed=TRUE),grepl("1,000 patient bootstrap draws",caption,fixed=TRUE),
+    grepl("5-fold cross-validation",caption,fixed=TRUE),grepl("Fewer than 10 events",caption,fixed=TRUE))
+  # The three panels share column widths, so the endpoint columns line up down the page.
+  grobs <- lapply(panels,figure_plot_grob)
+  scene <- clinical_gain_scene(prepared$tables)
+  stopifnot(inherits(scene,"gtable"),length(unique(vapply(grobs,function(g) length(g$widths),integer(1))))==1L)
+  # A four-panel S9 from an earlier run is retired by the next render.
+  dir.create(file.path(root,"figures","supplement"),recursive=TRUE)
+  old <- file.path(root,"figures","supplement","S9_clinical_baselines.pdf")
+  writeLines("old",old)
+  old_bundle <- file.path(root,"figures","manuscript_data","supplement","S9_clinical_baselines")
+  old_data <- file.path(root,"figures_data","supplement","clinical_increment")
+  for(stale in c(old_bundle,old_data)) {dir.create(stale,recursive=TRUE); writeLines("old",file.path(stale,"caption.txt"))}
   # Render works from the snapshot with the notebook export offline.
   stopifnot(file.rename(input,paste0(input,".hidden")))
   entry("run_figure_render")
-  name <- "S9_clinical_baselines"
+  name <- "S9_clinical_increment_alternate"
   pdf <- file.path(root,"figures","supplement",paste0(name,".pdf"))
   bundle <- file.path(root,"figures","manuscript_data","supplement",name)
   registry <- read.csv(file.path(bundle,"manifest.csv"))
-  stopifnot(file.info(pdf)$size>1000,file.exists(file.path(bundle,"caption.txt")),
+  stopifnot(file.info(pdf)$size>1000,file.exists(file.path(bundle,"caption.txt")),!file.exists(old),
+    !dir.exists(old_bundle),!dir.exists(old_data),
+    !any(grepl("S9_clinical_baselines",read.csv(file.path(root,"figures","manuscript_data","index.csv"))$file,fixed=TRUE)),
+    identical(list.files(file.path(root,"figures","supplement")),paste0(name,".pdf")),
     identical(registry$md5,unname(tools::md5sum(file.path(bundle,registry$file)))),
-    # The figure folder holds the PDF only; tables, caption and provenance go to the data root.
-    !length(list.files(file.path(root,"figures","supplement"),recursive=FALSE,pattern="[.](csv|txt|json|md|png|svg)$")),
+    file.exists(file.path(bundle,"plot_data","component_03_values.csv")),
     file.exists(file.path(root,"figures_data","supplement","clinical_baselines",
       c("clinical_baselines.csv","clinical_baseline_contrasts.csv","caption.txt","provenance.json"))))
-  alt <- "S9_clinical_increment_alternate"
-  alternate <- file.path(root,"figures","supplement",paste0(alt,".pdf"))
-  bundle_alt <- file.path(root,"figures","manuscript_data","supplement",alt)
-  stopifnot(file.info(alternate)$size>1000,file.exists(file.path(bundle_alt,"caption.txt")),
-    file.exists(file.path(bundle_alt,"plot_data","component_03_values.csv")))
-  before <- file.info(c(pdf,alternate))$mtime
-  entry("run_figure_render"); stopifnot(identical(before,file.info(c(pdf,alternate))$mtime))
+  before <- file.info(pdf)$mtime
+  entry("run_figure_render"); stopifnot(identical(before,file.info(pdf)$mtime))
   stopifnot(file.rename(paste0(input,".hidden"),input))
   # Refused: edited files, a missing cell, a difference that does not match its rows, models of one cell with
   # different cohorts, an out-of-range AUC, an unknown label and another figure's manifest.

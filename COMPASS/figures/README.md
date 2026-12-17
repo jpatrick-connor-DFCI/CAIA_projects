@@ -121,15 +121,12 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | Export | Source |
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
-| `main/05_federated_transfer_to_DFCI_alternate.pdf` | Original Figure 5a–d followed by clinical and genomic comparisons and incremental discrimination (e–g) |
-| `supplement/S9_transfer_companion_alternate.pdf` | Companion to alternate Figure 5. Original Figure 5e–h become a–d. Panels e and f show all three paired contrasts per baseline. |
-| `supplement/S9_clinical_increment_alternate.pdf` | Standalone alternative to S9 with the same comparisons as alternate Figure 5e–g. Only `clinical_baselines` is needed. |
 | `main/06_ihc_validation.pdf` | `reviewer_supplements.R` (group `ihc_validation_v2`, notebook `manuscript/05_IHC_v2`; formerly "Figure 6 v2", relabelled 2026-12-16 when the original IHC Figure 6 was retired): (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss, one y label per outcome, a Day 0 / Day 180 key in the header row, and an Events/N, OR (95% CI), P (LRT), top/bottom-quintile n/N (%) table; (b–c) ROC curves of out-of-fold LR predictions (stratified 5-fold by event status) for IHC testing and NE-positive IHC; no footer text |
 | `supplement/S5_models_with_adjustment_terms.pdf` | `manuscript_renders_plan()` (`federated_04_multivariable__full_features`): the four-site elastic-net Cox and XGBoost models WITH adjustment terms at inference (regular `w_DFCI/elastic_net/`, `w_DFCI/xgboost/`); (a) held-out platinum mean AUC(t) with age baselines and dynamic DeepHit, (b) up to 20 elastic-net coefficients, (c) up to 20 XGBoost gains, both excluding age and including n_observations / missing-indicator terms. Replaced `S5_multivariable_full_features.pdf` and S10 on 2026-12-16 |
 | `supplement/S6_transfer_model_comparison.pdf` | `manuscript_renders_plan()` (`federated_05_transfer_no_dfci__model_comparison`): Figure 5a's mean AUC(t) bars for all three transferred models (XGBoost, dynamic DeepHit, elastic-net Cox); Figure 5a itself shows XGBoost only |
 | `supplement/S7_metastatic_transfer.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 04): elastic-net Cox, XGBoost and dynamic DeepHit mean AUC(t) for platinum, NEPC (t1–t3) and strict AVPC in all patients and three metastatic cohorts; one shared x-axis title, endpoint strips and cohort legend on panel a only |
 | `supplement/S8_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
-| `supplement/S9_clinical_baselines.pdf` | `reviewer_supplements.R` (group `clinical_baselines`, notebook 04 via `federated_models/clinical_baselines.py`): the transferred XGBoost score against endpoint-trained Age + Gleason (ADT clock; a, b) and Age + TSG count (sequencing clock; c, d) Cox models and each model plus the score; mean AUC(t) bars with events/patients under each landmark, then paired differences |
+| `supplement/S9_clinical_increment_alternate.pdf` | `reviewer_supplements.R` (group `clinical_baselines`, notebook 04 via `federated_models/clinical_baselines.py`): mean AUC(t) of the transferred XGBoost score, the endpoint-trained Age + Gleason (ADT clock; a) or Age + TSG count (sequencing clock; b) Cox model and each model plus the score, with events/patients under each landmark; (c) paired combined − baseline change. No subpanel titles; one row of Platinum / NEPC / AVPC column titles on a, with columns aligned down the page. The four-panel `S9_clinical_baselines.pdf`, alternate Figure 5 and its companion S9 were removed 2026-12-17 |
 | `supplement/federated_checklist_transfer/*.pdf` | Landmark × horizon checklists; AUC for platinum, NEPC tiers 1 / 1–2 / 1–3 and AVPC, KM for platinum, NEPC tiers 1–3 and AVPC (as Figure 5) |
 
 Supplement order since 2026-12-16: S1 cohort overview, S2 LLM vs metastatic (ADT intent), S3 cohort sensitivity,
@@ -227,7 +224,7 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `nepc_tier_specificity` (enabled by default) | `supplement/S8_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 8, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180, decluttered like Figure 6a (one label per contrast, headed estimate / P (Wald) / Events/N table, Day key in panel a, no footer). The mirror S6a was retired 2026-12-16 |
 | `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 (formerly "v2"), notebook 05_IHC_v2: the notebook's compiled A–C panels restyled for the manuscript |
 | `ihc_validation_tested` (disabled by default) | `main/06_ihc_validation_tested.pdf` (data in `ADT_figure_data/main/ihc_validation_tested/`) | Alternate Fig 6 among tested patients, notebook 05_IHC_v2 (last analysis section): (a) continuous-score ORs for NE-positive IHC, prostate-lineage loss and AR loss among patients with documented staining; (b–d) ROC curves of out-of-fold LR predictions for the same three outcomes. Not a numbered manuscript figure |
-| `clinical_baselines` (enabled by default) | `supplement/S9_clinical_baselines.pdf` (data in `ADT_figure_data/supplement/clinical_baselines/`) | Supplementary Fig 9, notebook 04: XGBoost score vs Age + Gleason (ADT clock) and Age + TSG count (sequencing clock), with the combined models; a/c mean AUC(t), b/d paired differences |
+| `clinical_baselines` (enabled by default) | `supplement/S9_clinical_increment_alternate.pdf` (data in `ADT_figure_data/supplement/clinical_baselines/`) | Supplementary Fig 9, notebook 04: XGBoost score vs Age + Gleason (ADT clock) and Age + TSG count (sequencing clock), with the combined models; a/b mean AUC(t), c paired combined − baseline change |
 | `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, testing section 04: one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
@@ -351,32 +348,6 @@ COMPASS_FIGURE_GROUPS=clinical_baselines Rscript COMPASS/notebooks/figures/run_f
 R refuses an export with a missing cell, models of one cell scored in different patients, or a difference that does
 not equal the difference of its mean AUC(t) rows. Validate with `pytest tests/test_clinical_baselines.py` and
 `Rscript tests/test_clinical_baselines_figure.R`.
-
-### Figure 5 alternatives
-
-The default run includes both `transfer_survival` and `clinical_baselines` and keeps the current Figure 5, S6
-and S9. After the usual notebook 04 transfer and clinical baseline exports and notebook 06 preparation,
-run just these groups with the same selection for both stages.
-
-```bash
-COMPASS_FIGURE_GROUPS=transfer_survival,clinical_baselines Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
-COMPASS_FIGURE_GROUPS=transfer_survival,clinical_baselines Rscript COMPASS/notebooks/figures/run_figure_render.R
-```
-
-Choose one of two arrangements for the manuscript.
-
-- Pair `main/05_federated_transfer_to_DFCI_alternate.pdf` with `supplement/S9_transfer_companion_alternate.pdf`.
-  Both use the original Figure 5 panels and the checksum-validated S9 snapshot. The joint run skips this pair
-  with a warning if Figure 5 lacks any of its eight panels. The transfer-only workflow remains independent of S9.
-- Keep `main/05_federated_transfer_to_DFCI.pdf` and choose either the four-panel `supplement/S9_clinical_baselines.pdf`
-  or the three-panel `supplement/S9_clinical_increment_alternate.pdf`. The standalone commands above produce
-  both S9 options directly from notebook 04, even without transfer scenes or notebook 06.
-
-The forest plot in alternate Figure 5g and standalone S9c shows combined minus baseline for both time origins.
-Each point and interval comes from the paired bootstrap export. The Gleason comparison uses days from ADT initiation
-and the TSG comparison uses days from the sequencing report. Counts under the bars give events/patients.
-Comparisons are within each endpoint, cohort and landmark. Each PDF has its own caption and aggregate tables under
-`manuscript_data/`. The three S9 filenames are editorial alternatives for the same supplement number.
 
 ### Primary models without adjustment terms, and S5 (models with adjustment terms)
 

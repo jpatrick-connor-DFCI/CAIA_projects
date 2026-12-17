@@ -45,8 +45,8 @@ FIGURES <- c(
   ihc_validation_tested   = FALSE) # manuscript/05_IHC_v2 (tested_subset/): alternate Figure 6 among tested patients, ORs (a) + ROCs (b-d); disabled 2026-12-17
 # Supplement order (2026-12-16): S1 cohort overview, S2 LLM vs metastatic, S3 cohort sensitivity, S4 checklist,
 # S5 models with adjustment terms, S6 transfer model comparison, S7 metastatic transfer, S8 NEPC tier specificity.
-# clinical_baselines alone writes S9 and its standalone incremental AUC alternative.
-# With transfer_survival it also writes alternate Figure 5 and its companion S9, keeping the original Figure 5.
+# clinical_baselines writes S9 (S9_clinical_increment_alternate.pdf). The four-panel S9_clinical_baselines.pdf,
+# alternate Figure 5 and its companion S9 were removed 2026-12-17; the next render archives any old copies.
 # Retired 2026-12-16: the original IHC Figure 6 (ihc_validation), S6a, the AVPC-criteria S8 (avpc_criteria) and
 # S10 (adjustment_terms; the models with adjustment terms are now S5 in federated_multivariable).
 
