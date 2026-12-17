@@ -97,11 +97,16 @@ redraws. Files previously owned by a figure's manifest are removed when no longe
 produced; untracked user files are preserved.
 
 The Figure 05 Cox-HR alternative uses three analysis sets at the 0- and
-180-day landmarks: the full scored ADT cohort for the continuous XGBoost score
-(per SD), the full cohort with valid pre-landmark Gleason for Gleason (per point)
+180-day landmarks: the full scored ADT cohort for the continuous XGBoost score,
+the full cohort with valid pre-landmark Gleason for Gleason
 on the ADT clock, and the sequenced cohort with known TP53/RB1/PTEN status for
-a single TSG-count HR per additional altered gene (0–3) on the sequencing-report
-clock. Each gene counts once if it has any alteration. Each
+a single TSG-count HR (number of altered genes, 0–3) on the sequencing-report
+clock. Each gene counts once if it has any alteration. All three HRs are per SD
+(since 2026-12-17; Gleason was per point and TSG count per gene), each predictor
+standardized among its own analysis set's patients at risk for that endpoint and
+landmark. The table's `sd_score` column holds that SD, so `log_hr / sd_score` is
+the log HR per point or per gene. An HR table captured before the change is
+treated as stale: panel e is omitted with a message until preparation is rerun. Each
 score uses the corresponding ADT-landmark model and pre-landmark laboratory
 values. Score and Gleason do not require sequencing; missing Gleason does not
 restrict the score or gene sets. The continuous score includes all quintiles.

@@ -596,16 +596,29 @@ cells$adt_score <- cells$adt
 cells$adt_gleason_available <- cells$adt_gleason
 cells$sequencing_tsg <- cells$sequencing
 formulas <- list(score=survival::Surv(duration_days,event)~as.vector(scale(risk_score)),
-  gleason=survival::Surv(duration_days,event)~GLEASON_SCORE,
+  # Gleason and TSG count are per SD (2026-12-17), like the score.
+  gleason=survival::Surv(duration_days,event)~as.vector(scale(GLEASON_SCORE)),
   tp53=survival::Surv(duration_days,event)~I(TP53_ANY>0),rb1=survival::Surv(duration_days,event)~I(RB1_ANY>0),
   pten=survival::Surv(duration_days,event)~I(PTEN_ANY>0),
-  tsg_count=survival::Surv(duration_days,event)~I((TP53_ANY>0)+(RB1_ANY>0)+(PTEN_ANY>0)))
+  tsg_count=survival::Surv(duration_days,event)~as.vector(scale((TP53_ANY>0)+(RB1_ANY>0)+(PTEN_ANY>0))))
+# sd_score is the SD of the predictor that was standardized (log_hr / sd_score = log HR per raw unit).
+raw_predictor <- list(score=function(z) z$risk_score,gleason=function(z) z$GLEASON_SCORE,
+  tsg_count=function(z) (z$TP53_ANY>0)+(z$RB1_ANY>0)+(z$PTEN_ANY>0))
 for(k in names(cohort_predictors)) for(x in cohort_predictors[[k]]) {
   row <- hr_one(k,x); fit <- hr_direct(cells[[k]],formulas[[x]])
   stopifnot(nrow(row)==1L,row$n==nrow(cells[[k]]),row$events==sum(cells[[k]]$event),
     abs(row$log_hr-unname(coef(fit)))<1e-8,abs(row$se-sqrt(vcov(fit)[1,1]))<1e-8,
-    identical(row$unit,FEDERATED_TRANSFER_COX_HR_PREDICTORS[[x]]$type))
+    identical(row$unit,FEDERATED_TRANSFER_COX_HR_PREDICTORS[[x]]$type),
+    identical(row$unit,if(x %in% names(raw_predictor)) "per SD" else "binary"),
+    !x %in% names(raw_predictor) || abs(row$sd_score-stats::sd(raw_predictor[[x]](cells[[k]])))<1e-8)
 }
+# A table captured with Gleason per point / TSG count per gene is stale; score-only legacy tables are not.
+stopifnot(federated_transfer_cox_hr_units_current(cox_hr),federated_transfer_cox_hr_units_current(NULL),
+  !federated_transfer_cox_hr_units_current(mutate(cox_hr,unit=ifelse(predictor=="gleason","per point",unit))),
+  !federated_transfer_cox_hr_units_current(mutate(cox_hr,unit=ifelse(predictor=="tsg_count","per gene",unit))),
+  !federated_transfer_cox_hr_units_current(select(cox_hr,-unit)),
+  federated_transfer_cox_hr_units_current(select(filter(cox_hr,predictor=="score"),-unit)),
+  federated_transfer_cox_hr_units_current(select(filter(cox_hr,cohort=="adt",predictor=="score"),-predictor,-cohort)))
 stopifnot(hr_one("adt_gleason","score")$n<hr_one("adt","score")$n,
   hr_one("sequencing_gleason","score")$n<hr_one("sequencing","score")$n,
   hr_one("adt_sequenced","score")$n==300L,is.numeric(km_input$ADT_TP53_ANY))
@@ -625,7 +638,7 @@ stopifnot(all(is.na(federated_transfer_cox_hr_cell(filter(no_tp53_events,clock==
 # TSG count is one continuous 0-3 predictor; no variation is not estimable.
 no_tsg_variation <- mutate(km_input,TP53_ANY=0, RB1_ANY=0, PTEN_ANY=0)
 count_hr <- filter(federated_transfer_cox_hr(no_tsg_variation),predictor=="tsg_count")
-stopifnot(nrow(count_hr)==hr_cells,all(is.na(count_hr$hazard_ratio)),all(count_hr$unit=="per gene"))
+stopifnot(nrow(count_hr)==hr_cells,all(is.na(count_hr$hazard_ratio)),all(count_hr$unit=="per SD"))
 # The default panel uses full ADT score/Gleason cohorts and sequencing-clock TSG count.
 hr_plot <- plot_federated_transfer_cox_hr(cox_hr)
 stopifnot(all(hr_plot$data$model_family=="xgboost_cox"),setequal(hr_plot$data$cohort,names(FEDERATED_TRANSFER_COX_HR_MAIN_COHORTS)),
@@ -676,9 +689,9 @@ stopifnot(inherits(hr_supp$plot,"gtable"),length(hr_supp$panels)==3L,
   all(diff(hr_supp$spec$row_heights[c(1,2,3)])>=0),abs(hr_supp$spec$height-sum(hr_supp$spec$row_heights))<1e-9,
   all(hr_supp$data$model_family=="xgboost_cox"),
   grepl("a: ADT landmark cohort (ADT clock); Score (per SD).",hr_supp$legend,fixed=TRUE),
-  !grepl("d: Sequencing cohort with Gleason score (sequencing clock); Score (per SD), Gleason (per point), TSG count (per gene).",
+  !grepl("d: Sequencing cohort with Gleason score (sequencing clock); Score (per SD), Gleason (per SD), TSG count (per SD).",
     hr_supp$legend,fixed=TRUE),
-  !grepl("e: ADT landmark cohort sequenced before the landmark (ADT clock); Score (per SD), TSG count (per gene).",
+  !grepl("e: ADT landmark cohort sequenced before the landmark (ADT clock); Score (per SD), TSG count (per SD).",
     hr_supp$legend,fixed=TRUE),
   !any(c("tp53","rb1","pten") %in% unlist(lapply(FEDERATED_TRANSFER_COX_HR_COHORTS,`[[`,"predictors"))),
   FEDERATED_TRANSFER_COX_HR_MIN_EVENTS==1)
@@ -699,8 +712,9 @@ stopifnot(inherits(fig5_hr$plot,"gtable"),length(fig5_hr$panels)==8L,
   grepl("the transferred Federated XGBoost score per SD",fig5_hr$legend,fixed=TRUE),
   grepl("using three analysis sets: the full scored ADT cohort",fig5_hr$legend,fixed=TRUE),
   grepl("follow-up from sequencing report + landmark",fig5_hr$legend,fixed=TRUE),
-  grepl("TSG count (0–3), per additional altered gene",fig5_hr$legend,fixed=TRUE),
-  grepl("Gleason score per 1-point increase",fig5_hr$legend,fixed=TRUE),
+  grepl("TSG count (0–3) per SD",fig5_hr$legend,fixed=TRUE),
+  grepl("Gleason score per SD",fig5_hr$legend,fixed=TRUE),
+  !grepl("per 1-point|per additional altered gene",fig5_hr$legend),
   grepl("b: Kaplan-Meier platinum-free survival",fig5_hr$legend,fixed=TRUE),
   grepl("f: Kaplan-Meier 5-year Platinum probability",fig5_hr$legend,fixed=TRUE),
   !grepl("hazard ratio",fig5_endpoints$legend,ignore.case=TRUE))

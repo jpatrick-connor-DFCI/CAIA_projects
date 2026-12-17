@@ -2087,21 +2087,22 @@ federated_transfer_km_tables <- function(km) {
 #                       closest to the landmark among those reported by then):
 #                       score, TP53, RB1, PTEN.
 # On the ADT clock somatic status comes only from those ADT_* columns, and only the
-# adt_sequenced cohort uses it (the KM strata never do). The score is per SD (standardized within
-# the cohort's patients at risk in each endpoint x bundle x landmark cell), Gleason a
-# continuous covariate per 1-point increase, TSG count the number of TP53/RB1/PTEN genes with any
-# alteration (0-3) per additional altered gene; per-gene MT vs WT predictors remain defined for older tables.
+# adt_sequenced cohort uses it (the KM strata never do). The score, the Gleason score and the TSG
+# count (number of TP53/RB1/PTEN genes with any alteration, 0-3) are all per SD since 2026-12-17, so
+# their hazard ratios share a scale: each is standardized within its own cohort's patients at risk in
+# each endpoint x bundle x landmark cell, and `sd_score` holds that predictor's SD (log_hr / sd_score
+# is the log HR per point or per gene). Per-gene MT vs WT predictors remain defined for older tables.
 # 95% Wald CIs and two-sided Wald P. Cells without an event (FEDERATED_TRANSFER_COX_HR_MIN_EVENTS), without predictor
 # variation (or, for a gene, without events in both groups) or whose fit fails are kept
 # with NA estimates so the panels can label them.
 FEDERATED_TRANSFER_COX_HR_TABLE <- "transfer_km_cox_hr_no_dfci"
 FEDERATED_TRANSFER_COX_HR_PREDICTORS <- list(
   score=list(column="risk_score",type="per SD",label="Score\n(per SD)",color=NULL),
-  gleason=list(column="gleason_score",type="per point",label="Gleason\n(per point)",color="#1baf7a"),
+  gleason=list(column="gleason_score",type="per SD",label="Gleason\n(per SD)",color="#1baf7a"),
   tp53=list(column="tp53_mt",type="binary",label="TP53\nMT vs WT",color="#8e44ad"),
   rb1=list(column="rb1_mt",type="binary",label="RB1\nMT vs WT",color="#c0392b"),
   pten=list(column="pten_mt",type="binary",label="PTEN\nMT vs WT",color="#2e86c1"),
-  tsg_count=list(column="tsg_count",type="per gene",label="TSG count\n(per gene)",color="#8e44ad"))
+  tsg_count=list(column="tsg_count",type="per SD",label="TSG count\n(per SD)",color="#8e44ad"))
 FEDERATED_TRANSFER_COX_HR_COHORTS <- list(
   adt=list(clock="adt",gleason=FALSE,genes=FALSE,predictors="score",
     title="ADT landmark cohort"),
@@ -2119,7 +2120,7 @@ FEDERATED_TRANSFER_COX_HR_MAIN_COHORTS <- list(
   adt_score=list(clock="adt",gleason=FALSE,genes=FALSE,predictors="score"),
   adt_gleason_available=list(clock="adt",gleason=TRUE,genes=FALSE,predictors="gleason"),
   sequencing_tsg=list(clock="sequencing",gleason=FALSE,genes=TRUE,predictors="tsg_count"))
-federated_transfer_cox_hr_cell <- function(z, column="risk_score", type=c("per SD","per point","binary","per gene")) {
+federated_transfer_cox_hr_cell <- function(z, column="risk_score", type=c("per SD","binary")) {
   type <- match.arg(type)
   na <- tibble(sd_score=NA_real_,log_hr=NA_real_,se=NA_real_,hazard_ratio=NA_real_,
     ci_lower=NA_real_,ci_upper=NA_real_,p_value=NA_real_)
@@ -2183,6 +2184,17 @@ federated_transfer_cox_hr <- function(km) {
   arrange(out,match(endpoint,names(FEDERATED_TRANSFER_ENDPOINTS)),model_family,
     match(cohort,names(cohorts)),
     match(predictor,names(FEDERATED_TRANSFER_COX_HR_PREDICTORS)),landmark_days)
+}
+
+# TRUE when a captured HR table matches the units above. Tables captured before 2026-12-17 hold
+# Gleason per point and TSG count per gene; drawing them under the per-SD labels would mislabel them.
+federated_transfer_cox_hr_units_current <- function(d) {
+  if(is.null(d) || !nrow(d) || !"predictor" %in% names(d)) return(TRUE)
+  known <- d$predictor %in% names(FEDERATED_TRANSFER_COX_HR_PREDICTORS)
+  if(!any(known)) return(TRUE)
+  if(!"unit" %in% names(d)) return(!any(d$predictor[known]!="score"))
+  expected <- vapply(d$predictor[known],function(x) FEDERATED_TRANSFER_COX_HR_PREDICTORS[[x]]$type,character(1))
+  all(!is.na(d$unit[known]) & d$unit[known]==expected)
 }
 
 # Forest of the HRs above for one bundle and selected analysis sets: landmarks on y within one row
@@ -2276,8 +2288,8 @@ manuscript_federated_transfer_cox_hr_cohorts <- function(cox_hr, model_family=FE
   list(plot=manuscript_combine(plots,spec),spec=spec,data=data,panels=plots,legend=paste(c(
     paste0("Unpenalized univariable Cox models of time to each endpoint from each landmark for the transferred ",model,
       " score and clinical/somatic predictors, one model per predictor; every predictor in a cohort is fit in the same patients.",
-      " Score per SD (standardized among the cohort's Dana-Farber patients at risk for each endpoint at each landmark),",
-      " Gleason score per 1-point increase, TSG count = number of TP53/RB1/PTEN genes with any alteration (0-3), per additional altered gene.",
+      " Score, Gleason score and TSG count (number of TP53/RB1/PTEN genes with any alteration, 0-3) are each per SD,",
+      " standardized among the cohort's Dana-Farber patients at risk for each endpoint at each landmark.",
       " Cells with at least one event are estimated. 95% Wald CIs, log scale.",
       " Labels give HR (95% CI), the two-sided Wald P and patients/events."),legend),collapse=" "))
 }
@@ -3097,7 +3109,7 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
 # shows XGBoost only (the three-model bars moved to Supplementary Figure 6) and
 # prints each mean AUC(t) above its bar; mirror the first sentences in the manuscript.
 manuscript_transfer_main_caption <- function() paste0(
-  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost model at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. The dynamic DeepHit and Elastic-Net Cox models are compared in Supplementary Figure 6. (b–h) also use the XGBoost score. (b–d) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (e) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top score quintiles (Q1 vs Q5), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark. ",
+  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost model at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. The dynamic DeepHit and Elastic-Net Cox models are compared in Supplementary Figure 6. (b–h) also use the XGBoost score. (b–d) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (e) Separate univariable Cox HRs per SD of each predictor, with 95% Wald CIs and two-sided Wald P values, for the score in the full scored ADT risk set, Gleason score in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes (TSG count, 0–3) in the sequencing cohort. Each predictor is standardized among its own cohort's patients at risk for that endpoint and landmark. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top score quintiles (Q1 vs Q5), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark. ",
   figure_adjustment_terms_note("Supplementary Figure 5"))
 
 # Supplementary Figure 6: Figure 5a for all three transferred federated models.
@@ -3119,7 +3131,7 @@ manuscript_transfer_cox_hr_cohorts_caption <- function() paste(c(
     "(a) ADT landmark cohort: all patients at risk at each landmark after ADT initiation; transferred score.",
     "(b) ADT landmark cohort with Gleason score: patients with a Gleason score before the landmark; transferred score and Gleason score.",
     "(c) Sequencing cohort: sequenced patients with known TP53, RB1, and PTEN status, with landmarks measured from the sequencing date; transferred score and TSG count."),
-  paste("The score is expressed per standard deviation, standardized among each cohort's Dana-Farber patients at risk for each endpoint at each landmark; Gleason score is a continuous covariate per 1-point increase; TSG count is the number of TP53, RB1, and PTEN genes with any mutation, deletion, amplification, or structural variant (0–3), per additional altered gene, in patients with known status for all three genes.",
+  paste("The score, Gleason score, and TSG count are each expressed per standard deviation, standardized among each cohort's Dana-Farber patients at risk for each endpoint at each landmark; TSG count is the number of TP53, RB1, and PTEN genes with any mutation, deletion, amplification, or structural variant (0–3), in patients with known status for all three genes.",
     "On the sequencing clock, the transferred model was rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, and the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation.",
     "Cells were estimated whenever at least one event was observed, so estimates with few events have wide confidence intervals; cells without events, without predictor variation, or whose model could not be fit are labeled not estimable, and competing risks were not modeled.",
     "ADT, androgen-deprivation therapy; AVPC, aggressive-variant prostate cancer; NEPC, neuroendocrine prostate cancer; TSG, tumor suppressor gene.")),
@@ -3797,11 +3809,12 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
     plots[[2L]] <- hr_panel; titles <- c(titles,"Cox hazard ratio")
     legend <- c(legend,paste0("b: hazard ratios from unpenalized univariable Cox models of time to each endpoint from each landmark",
       " using three analysis sets: the full scored ADT cohort for",
-      " the transferred ",federated_transfer_model_label(hr_family)," score per SD (standardized within each endpoint and ADT landmark),",
+      " the transferred ",federated_transfer_model_label(hr_family)," score per SD,",
       " using the matching landmark model and laboratory values before that ADT landmark;",
-      " the full cohort with valid Gleason available before the ADT landmark for Gleason score per 1-point increase;",
-      " and the sequenced cohort with known TP53/RB1/PTEN status for TSG count (0–3),",
-      " per additional altered gene, with follow-up from sequencing report + landmark.",
+      " the full cohort with valid Gleason available before the ADT landmark for Gleason score per SD;",
+      " and the sequenced cohort with known TP53/RB1/PTEN status for TSG count (0–3) per SD,",
+      " with follow-up from sequencing report + landmark.",
+      " Each predictor is standardized among its own analysis set's patients at risk for each endpoint and landmark.",
       " Score and Gleason do not require sequencing. Missing Gleason does not exclude patients from the score",
       " or gene analyses; the continuous score uses all quintiles.",
       " 95% Wald CIs, log scale. Labels give HR (95% CI) and the two-sided Wald P; cohort counts remain in the source tables."))
@@ -4260,8 +4273,14 @@ manuscript_build <- function(items,tables,root) {
     # 5-year probability panels for MANUSCRIPT_TRANSFER_KM_ENDPOINTS. KM curves (c-e) compare score
     # quintiles Q1/Q5, as do the 5-year probabilities (f-h) (score halves 2026-12-11, back to Q1/Q5 2026-12-16).
     cox_hr <- read(paste0("^",FEDERATED_TRANSFER_COX_HR_TABLE,"__platinum[.]csv$"))
+    stale_hr <- !federated_transfer_cox_hr_units_current(cox_hr)
+    if (stale_hr) {
+      message("Federated Figure 5: captured ",FEDERATED_TRANSFER_COX_HR_TABLE,
+        " predates the per-SD Gleason and TSG count hazard ratios; omitting the Cox HR panel (rerun the transfer KM render)")
+      cox_hr <- NULL
+    }
     if (!is.null(km)) {
-      if (is.null(cox_hr) || !nrow(cox_hr)) message("Federated Figure 5: missing captured ",
+      if (!stale_hr && (is.null(cox_hr) || !nrow(cox_hr))) message("Federated Figure 5: missing captured ",
         FEDERATED_TRANSFER_COX_HR_TABLE,"; omitting the Cox HR panel")
       result[["federated_05__top_bottom_20_all_endpoints"]] <- manuscript_federated_transfer_no_dfci(
         transfer,NULL,km,include=character(),key="federated_05_transfer_no_dfci__top_bottom_20_all_endpoints",
