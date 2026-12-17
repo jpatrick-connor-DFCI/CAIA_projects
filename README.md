@@ -59,6 +59,8 @@ model comparison moved S9 -> S6). Its mirror S6a, S8 (AVPC
 criteria), S10 and the original IHC Figure 6 were retired 2026-12-16 (Figure 6 v2 is now Figure 6, and S5 shows the
 models with adjustment terms). Existing retired
 PDFs are archived by the figure workflow. Underlying comparison analyses remain available.
+S9 (added 2026-12-17) compares the transferred XGBoost score with endpoint-trained Age + Gleason and
+Age + TSG count models, and each model plus the score (notebook 04, `federated_models/clinical_baselines.py`).
 
 ## Repository structure
 

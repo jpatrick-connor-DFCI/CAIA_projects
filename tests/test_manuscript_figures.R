@@ -60,11 +60,12 @@ grid_keys <- paste0("federated_06_checklist_no_dfci__lm",rep(c(0,180),each=2),"_
 federated_keys <- c("federated_03_univariable","federated_04_multivariable","federated_04_multivariable__full_features",
   "federated_05_transfer_no_dfci__top_bottom_20_all_endpoints","federated_05_transfer_no_dfci__no_d",
   "federated_05_transfer_no_dfci__cox_hr_cohorts","federated_06_checklist_no_dfci",
-  "federated_05_transfer_no_dfci__model_comparison",grid_keys)
+  "federated_05_transfer_no_dfci__model_comparison","federated_05_transfer_no_dfci__clinical_alternate",
+  "federated_05_transfer_no_dfci__clinical_companion",grid_keys)
 local_keys <- c("01_cohort_overview","02_llm_nepc_avpc__lm0","03_cohort_sensitivity_supplement")
 main5 <- captions[["federated_05_transfer_no_dfci__top_bottom_20_all_endpoints"]]
 main6 <- captions[["federated_06_checklist_no_dfci"]]
-stopifnot(length(captions)==15,setequal(names(captions),c(local_keys,federated_keys)),
+stopifnot(length(captions)==17,setequal(names(captions),c(local_keys,federated_keys)),
   all(startsWith(unname(captions[local_keys]),paste0("Figure ",c(1,2,3),". "))),
   all(grepl("^Federated Figure ([3-6])[. ]",unname(captions[federated_keys[c(1,2,5)]]))),
   setequal(unique(manuscript_base_key(names(captions))),names(MANUSCRIPT_SECTIONS)),
@@ -118,14 +119,14 @@ stopifnot(length(captions)==15,setequal(names(captions),c(local_keys,federated_k
   !grepl("each of TP53, RB1, and PTEN",captions[["federated_05_transfer_no_dfci__cox_hr_cohorts"]],fixed=TRUE))
 caption_root <- tempfile("manuscript-caption-test-")
 caption_paths <- manuscript_write_captions(caption_root)
-stopifnot(length(caption_paths)==30,all(file.exists(caption_paths)))
+stopifnot(length(caption_paths)==34,all(file.exists(caption_paths)))
 # The federated set is numbered on its own; each caption sits in the
 # manuscript folder of its figure's section.
 caption_md <- caption_paths[endsWith(caption_paths,".md")]
 stopifnot(setequal(basename(caption_md),paste0(c("figure1","figure2_lm0","figure3_supplement",
   paste0("federated_figure",c(3,4,6)),"federated_figure4_full_features","federated_figure5_no_d",
   "federated_figure5_top_bottom_20_all_endpoints","federated_figure5_cox_hr_cohorts",
-  "federated_figure5_model_comparison",
+  "federated_figure5_model_comparison","federated_figure5_clinical_alternate","federated_figure5_clinical_companion",
   paste0("federated_figure6_lm",rep(c(0,180),each=2),"_h",c(365,1825))),".md")))
 for(path in caption_md) stopifnot(identical(readLines(path,warn=FALSE),
   readLines(sub("[.]md$",".txt",path),warn=FALSE)))
@@ -821,6 +822,8 @@ expected_names <- c(
   "main/03_federated_lab_associations.pdf"="03_univariate/federated/manuscript/federated_03_univariable.pdf",
   "main/04_federated_predictions.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable.pdf",
   "main/05_federated_transfer_to_DFCI.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__top_bottom_20_all_endpoints.pdf",
+  "main/05_federated_transfer_to_DFCI_alternate.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__clinical_alternate.pdf",
+  "supplement/S9_transfer_companion_alternate.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__clinical_companion.pdf",
   "supplement/S1_cohort_overview.pdf"="01_cohort/manuscript/01_cohort_overview.pdf",
   "supplement/S2_llm_metastatic_vs_adt_intent.pdf"="03_univariate/cohort_sensitivity/adt_vs_llm__platinum__all__incl.pdf",
   "supplement/S3_cohort_sensitivity.pdf"="03_univariate/cohort_sensitivity/manuscript/03_cohort_sensitivity_supplement.pdf",
@@ -828,13 +831,13 @@ expected_names <- c(
   "supplement/S5_models_with_adjustment_terms.pdf"="04_multivariate/federated/manuscript/federated_04_multivariable__full_features.pdf",
   "supplement/S6_transfer_model_comparison.pdf"="05_transfer_survival/manuscript/federated_05_transfer_no_dfci__model_comparison.pdf")
 stopifnot(!any(grepl("S6_full_transfer", renders_plan$target)),
-  nrow(renders_plan)==4L+1L+4L+1L,!anyDuplicated(renders_plan$target),
+  nrow(renders_plan)==length(expected_names),!anyDuplicated(renders_plan$target),
   identical(unname(renders_plan$source[match(names(expected_names),renders_plan$target)]),unname(expected_names)),
   setequal(dirname(renders_plan$target),c("main","supplement")),
   !any(grepl("extension|guideline|cox_hr[.]pdf$",renders_plan$source)),
   !any(grepl("lm90",renders_plan$source,fixed=TRUE)),
   !any(grepl("__v2[.]pdf$", renders_plan$source)),
-  sum(dirname(renders_plan$target)=="main")==4L,
+  sum(dirname(renders_plan$target)=="main")==5L,
   !any(grepl("^main/06_",renders_plan$target)),
   !any(grepl("__full_transfer|S7_full_checklist",c(renders_plan$source,renders_plan$target))),
   !any(grepl("S7_federated_checklist|S9_transfer_cox",renders_plan$target)),

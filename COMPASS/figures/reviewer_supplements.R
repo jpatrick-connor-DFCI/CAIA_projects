@@ -1,5 +1,7 @@
 # Notebook-fed figures rendered from aggregate tables only (no fits):
 #   S7  testing/reviewer_v3_testing.ipynb section 04: transfer mean AUC(t) within metastatic cohorts.
+#   S9  manuscript/04_federated_transfer: the transferred XGBoost score against local Gleason and
+#     TP53/RB1/PTEN baselines (federated_models/clinical_baselines.py; <transfer no-DFCI>/clinical_baselines/).
 #   Main Figure 6  manuscript/05_IHC_v2: IHC testing / lineage findings (formerly "Figure 6 v2").
 #   Alternate Figure 6 (tested patients)  manuscript/05_IHC_v2, last analysis section: NE-positive IHC,
 #     prostate-lineage loss and AR loss among patients with documented staining (figure_6_testing/tested_subset/).
@@ -110,6 +112,260 @@ metastatic_transfer_caption <- function(manifest) c(
     " patient bootstrap draws stratified by event status. Cells with fewer than ",manifest$min_events," events are not estimated (n/e)."),
   figure_mean_auc_note(),
   "Patients and events for every cell are in the source table. ADT, androgen-deprivation therapy; AVPC, aggressive-variant prostate cancer; NEPC, neuroendocrine prostate cancer; LLM, large language model.")
+
+# ---- S9: transferred XGBoost score against local clinical baselines ------------
+# Two analysis sets from notebook 04 (clinical_baselines.py): Age + Gleason on the ADT clock and Age + TSG count
+# on the sequencing clock. Per set: mean AUC(t) of the transferred score, the endpoint-trained baseline and the
+# baseline plus the score (a, c), and their paired differences (b, d). The baseline keeps its Figure 5 e colour.
+CLINICAL_BASELINE_SETS <- list(
+  gleason=list(clock="adt",baseline="Age + Gleason",colors=c("#1baf7a","#0E6B4B"),
+    title="ADT clock: patients with a Gleason score before the landmark",xlab="Landmark after ADT initiation"),
+  somatic=list(clock="sequencing",baseline="Age + TSG count",colors=c("#8e44ad","#55286B"),
+    title="Sequencing clock: sequenced patients",xlab="Landmark after sequencing"))
+CLINICAL_BASELINE_MODELS <- c("compass","baseline","combined")
+CLINICAL_BASELINE_SCORE <- "COMPASS XGBoost"
+CLINICAL_BASELINE_SCORE_COLOR <- "#B58900"   # XGBoost in Figure 5
+CLINICAL_BASELINE_ENDPOINTS <- c(platinum="Platinum",nepc_t1_t2_t3="NEPC (t1–t3)",avpc="AVPC")
+CLINICAL_BASELINE_LANDMARKS <- c(0,180)
+# Paired differences in mean AUC(t); positive favours the first-named model.
+CLINICAL_BASELINE_CONTRASTS <- c(compass_vs_baseline="COMPASS − baseline",
+  combined_vs_baseline="Combined − baseline",combined_vs_compass="Combined − COMPASS")
+CLINICAL_BASELINE_CONTRAST_COLORS <- stats::setNames(c("#D55E00","#0072B2","#009E73"),unname(CLINICAL_BASELINE_CONTRASTS))
+CLINICAL_BASELINE_CONTRAST_SHAPES <- stats::setNames(c(16,17,15),unname(CLINICAL_BASELINE_CONTRASTS))
+
+clinical_baseline_labels <- function(set) {
+  baseline <- CLINICAL_BASELINE_SETS[[set]]$baseline
+  stats::setNames(c(CLINICAL_BASELINE_SCORE,baseline,paste(baseline,"+ COMPASS")),CLINICAL_BASELINE_MODELS)
+}
+
+clinical_baseline_tables <- function(tables) {
+  d <- tables$clinical_baselines
+  keys <- c("analysis_set","endpoint","landmark_days","model")
+  estimates <- c("mean_auc","lower","upper","delta","delta_lower","delta_upper","p_boot",
+    "gain_over_baseline","gain_lower","gain_upper","gain_p_boot")
+  needed <- c(keys,"clock","label","n","events",estimates)
+  if(!all(needed %in% names(d))) stop("Missing columns in clinical_baselines.csv: ",
+    paste(setdiff(needed,names(d)),collapse=", "))
+  d <- d[d$analysis_set %in% names(CLINICAL_BASELINE_SETS) & d$endpoint %in% names(CLINICAL_BASELINE_ENDPOINTS) &
+    d$landmark_days %in% CLINICAL_BASELINE_LANDMARKS & d$model %in% CLINICAL_BASELINE_MODELS,
+    intersect(c(needed,"harrell_c","note"),names(d)),drop=FALSE]
+  for(v in estimates) d[[v]] <- suppressWarnings(as.numeric(d[[v]]))
+  expected <- length(CLINICAL_BASELINE_SETS)*length(CLINICAL_BASELINE_ENDPOINTS)*
+    length(CLINICAL_BASELINE_LANDMARKS)*length(CLINICAL_BASELINE_MODELS)
+  if(anyNA(d[keys]) || anyDuplicated(d[keys]) || nrow(d)!=expected) stop("Incomplete S9 export (",nrow(d)," of ",expected,
+    " analysis set x endpoint x landmark x model rows); rerun the S9 cell of manuscript/04_federated_transfer.ipynb")
+  d <- d[order(match(d$analysis_set,names(CLINICAL_BASELINE_SETS)),match(d$endpoint,names(CLINICAL_BASELINE_ENDPOINTS)),
+    d$landmark_days,match(d$model,CLINICAL_BASELINE_MODELS)),,drop=FALSE]
+  rownames(d) <- NULL
+  sets <- vapply(CLINICAL_BASELINE_SETS[d$analysis_set],function(x) x$clock,character(1))
+  labels <- unlist(lapply(seq_len(nrow(d)),function(i) clinical_baseline_labels(d$analysis_set[i])[[d$model[i]]]))
+  if(!identical(unname(sets),d$clock) || !identical(labels,d$label)) stop("Unexpected S9 clocks or model labels")
+  if(any(!is.finite(d$n) | d$n<0 | !is.finite(d$events) | d$events<0 | d$events>d$n)) stop("Invalid S9 patient or event counts")
+  # The three models of a cell are scored in the same patients.
+  cell <- interaction(d$analysis_set,d$endpoint,d$landmark_days,drop=TRUE)
+  if(any(tapply(d$n,cell,function(x) length(unique(x)))!=1L) || any(tapply(d$events,cell,function(x) length(unique(x)))!=1L))
+    stop("S9 models of one analysis cell differ in patients or events")
+  for(v in list(c("mean_auc","lower","upper"),c("delta","delta_lower","delta_upper"),c("gain_over_baseline","gain_lower","gain_upper")))
+    if(any(is.finite(d[[v[2]]])!=is.finite(d[[v[3]]])) || any(d[[v[2]]]>d[[v[3]]],na.rm=TRUE) ||
+       any(is.finite(d[[v[2]]]) & !is.finite(d[[v[1]]]))) stop("Invalid S9 interval: ",v[1])
+  if(any(c(d$mean_auc,d$lower,d$upper)<0 | c(d$mean_auc,d$lower,d$upper)>1,na.rm=TRUE)) stop("S9 mean AUC(t) outside [0,1]")
+  if(any(c(d$p_boot,d$gain_p_boot)<0 | c(d$p_boot,d$gain_p_boot)>1,na.rm=TRUE)) stop("Invalid S9 bootstrap p-value")
+  # Differences must be the ones the rows imply: COMPASS minus the row, and combined minus its baseline.
+  auc <- function(model) d$mean_auc[d$model==model][match(cell,cell[d$model==model])]
+  if(any(is.finite(d$delta) & d$model=="compass") || any(is.finite(d$gain_over_baseline) & d$model!="combined") ||
+     any(is.finite(d$mean_auc)!=is.finite(d$delta) & d$model!="compass" & is.finite(auc("compass"))) ||
+     any(abs(d$delta-(auc("compass")-d$mean_auc))>1e-6,na.rm=TRUE) ||
+     any(is.finite(d$gain_over_baseline)!=(d$model=="combined" & is.finite(d$mean_auc) & is.finite(auc("baseline")))) ||
+     any(abs(d$gain_over_baseline-(d$mean_auc-auc("baseline")))>1e-6,na.rm=TRUE))
+    stop("S9 differences do not match the mean AUC(t) rows; rerun the S9 cell of manuscript/04_federated_transfer.ipynb")
+  # One row per plotted contrast. Combined - COMPASS is the combined row's delta with its sign reversed.
+  pick <- function(model,contrast,value,lo,hi,p,sign=1) {
+    z <- d[d$model==model,,drop=FALSE]
+    bounds <- cbind(sign*z[[lo]],sign*z[[hi]])
+    data.frame(z[c("analysis_set","clock","endpoint","landmark_days","n","events")],contrast=contrast,
+      difference=sign*z[[value]],lower=pmin(bounds[,1],bounds[,2]),upper=pmax(bounds[,1],bounds[,2]),p_boot=z[[p]])
+  }
+  contrasts <- rbind(pick("baseline","compass_vs_baseline","delta","delta_lower","delta_upper","p_boot"),
+    pick("combined","combined_vs_baseline","gain_over_baseline","gain_lower","gain_upper","gain_p_boot"),
+    pick("combined","combined_vs_compass","delta","delta_lower","delta_upper","p_boot",sign=-1))
+  contrasts <- contrasts[order(match(contrasts$analysis_set,names(CLINICAL_BASELINE_SETS)),
+    match(contrasts$endpoint,names(CLINICAL_BASELINE_ENDPOINTS)),contrasts$landmark_days,
+    match(contrasts$contrast,names(CLINICAL_BASELINE_CONTRASTS))),,drop=FALSE]
+  rownames(contrasts) <- NULL
+  list(clinical_baselines=d,clinical_baseline_contrasts=contrasts)
+}
+
+clinical_baseline_theme <- function() ggplot2::theme_classic() + figure_font_theme() +
+  ggplot2::theme(strip.placement="outside",strip.background=ggplot2::element_blank(),legend.position="top",
+    legend.justification="left",legend.key=ggplot2::element_blank(),legend.background=ggplot2::element_blank(),
+    legend.margin=ggplot2::margin(0,0,0,0),legend.box.spacing=grid::unit(2,"pt"),panel.spacing=grid::unit(.8,"lines"),
+    legend.text=ggplot2::element_text(margin=ggplot2::margin(l=3,r=10)),
+    plot.tag.position="topleft",plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1))
+
+# a / c: Figure 5a-style bars, landmarks on x (labelled with the cell's events/patients), one facet per endpoint,
+# dodged by model. Cells under the event floor are labelled n/e.
+clinical_baseline_auc_panel <- function(d, set, tag) {
+  spec <- CLINICAL_BASELINE_SETS[[set]]; labels <- clinical_baseline_labels(set)
+  z <- d[d$analysis_set==set,,drop=FALSE]
+  z$model_label <- factor(unname(labels[z$model]),levels=unname(labels))
+  z$endpoint_label <- factor(CLINICAL_BASELINE_ENDPOINTS[z$endpoint],levels=CLINICAL_BASELINE_ENDPOINTS)
+  count <- function(x) format(x,big.mark=",",trim=TRUE)
+  z$landmark <- sprintf("Day %s\n%s/%s",z$landmark_days,count(z$events),count(z$n))
+  z$landmark <- factor(z$landmark,levels=unique(z$landmark[order(z$landmark_days)]))
+  z$value <- z$mean_auc; z$lo <- z$lower; z$hi <- z$upper
+  dodge <- ggplot2::position_dodge(width=.84)
+  p <- ggplot2::ggplot(z,ggplot2::aes(landmark,value,fill=model_label,group=model_label)) +
+    ggplot2::geom_col(position=dodge,width=.8,na.rm=TRUE) +
+    ggplot2::geom_hline(yintercept=.5,color="grey40",linetype="dotted",linewidth=.5) +
+    ggplot2::geom_text(ggplot2::aes(y=.35,label=ifelse(is.finite(value),"","n/e")),position=dodge,
+      size=2.3,color="grey40",show.legend=FALSE) +
+    ggplot2::scale_fill_manual(values=stats::setNames(c(CLINICAL_BASELINE_SCORE_COLOR,spec$colors),unname(labels)),
+      name=NULL,drop=FALSE) +
+    ggplot2::facet_grid(.~endpoint_label,scales="free_x") +
+    ggplot2::labs(x=NULL,y="Mean AUC(t)",title=spec$title,tag=tag) +
+    clinical_baseline_theme() + ggplot2::theme(plot.margin=ggplot2::margin(6,8,0,8)) +
+    figure_mean_auc_layer(position=dodge,width=.25)
+  auc_break_axis(p,upper=1.04)
+}
+
+# b / d: the paired differences in the same facets; the x-axis title names the clock.
+clinical_baseline_difference_panel <- function(contrasts, set, tag) {
+  spec <- CLINICAL_BASELINE_SETS[[set]]
+  z <- contrasts[contrasts$analysis_set==set,,drop=FALSE]
+  z$contrast_label <- factor(CLINICAL_BASELINE_CONTRASTS[z$contrast],levels=CLINICAL_BASELINE_CONTRASTS)
+  z$endpoint_label <- factor(CLINICAL_BASELINE_ENDPOINTS[z$endpoint],levels=CLINICAL_BASELINE_ENDPOINTS)
+  z$landmark <- factor(paste("Day",z$landmark_days),levels=paste("Day",CLINICAL_BASELINE_LANDMARKS))
+  bounds <- range(c(z$difference,z$lower,z$upper,-.1,.1),na.rm=TRUE)
+  dodge <- ggplot2::position_dodge(width=.6)
+  ggplot2::ggplot(z,ggplot2::aes(landmark,difference,color=contrast_label,shape=contrast_label,group=contrast_label)) +
+    ggplot2::geom_hline(yintercept=0,color="grey40",linetype="dashed",linewidth=.5) +
+    ggplot2::geom_errorbar(ggplot2::aes(ymin=lower,ymax=upper),position=dodge,width=.2,linewidth=.6,na.rm=TRUE) +
+    ggplot2::geom_point(position=dodge,size=2.4,na.rm=TRUE) +
+    ggplot2::geom_text(ggplot2::aes(y=0,label=ifelse(is.finite(difference),"","n/e")),position=dodge,vjust=-.6,
+      size=2.3,color="grey40",show.legend=FALSE) +
+    ggplot2::scale_color_manual(values=CLINICAL_BASELINE_CONTRAST_COLORS,name=NULL,drop=FALSE) +
+    ggplot2::scale_shape_manual(values=CLINICAL_BASELINE_CONTRAST_SHAPES,name=NULL,drop=FALSE) +
+    ggplot2::scale_y_continuous(limits=bounds+c(-.03,.03),labels=scales::label_number(accuracy=.01,style_negative="minus")) +
+    ggplot2::facet_grid(.~endpoint_label) +
+    ggplot2::labs(x=spec$xlab,y="Difference in\nmean AUC(t)",tag=tag) +
+    clinical_baseline_theme() +
+    ggplot2::theme(strip.text=ggplot2::element_blank(),plot.margin=ggplot2::margin(2,8,8,8))
+}
+
+clinical_baseline_panels <- function(tables) {
+  sets <- names(CLINICAL_BASELINE_SETS)
+  unlist(lapply(seq_along(sets),function(i) list(
+    clinical_baseline_auc_panel(tables$clinical_baselines,sets[[i]],letters[[2L*i-1L]]),
+    clinical_baseline_difference_panel(tables$clinical_baseline_contrasts,sets[[i]],letters[[2L*i]]))),recursive=FALSE)
+}
+
+# The mean AUC(t) panels are taller by their title and endpoint strips.
+CLINICAL_BASELINE_HEIGHTS <- c(1.3,1,1.3,1)
+clinical_baseline_scene <- function(tables) figure_stack_grobs(clinical_baseline_panels(tables),CLINICAL_BASELINE_HEIGHTS)
+
+clinical_baseline_caption <- function(manifest) c(
+  "Supplementary Figure S9. The transferred XGBoost score against local Gleason and TP53/RB1/PTEN baselines at Dana-Farber.",
+  paste0("(a) Mean AUC(t) of the frozen no-Dana-Farber XGBoost score (COMPASS), a Cox model on age and Gleason score, and that model plus the score,",
+    " at ADT days 0 and 180 for platinum (the training endpoint), NEPC (pathology tiers 1–3) and strict AVPC, among patients with a valid Gleason score (2–10) available before the landmark.",
+    " (b) Paired differences in mean AUC(t) between those models in the same patients; positive values favour the first-named model."),
+  paste0("(c, d) The same for a Cox model on age and the number of TP53, RB1 and PTEN with any alteration (TSG count, 0–3) among sequenced patients on the sequencing clock:",
+    " time zero is the report date of the specimen closest to ADT initiation, the score is recomputed from laboratory values before sequencing plus the landmark, and follow-up runs from there.",
+    " No sequencing data are used on the ADT clock."),
+  paste0("The local models are fit at Dana-Farber directly to the endpoint they are scored on, with ",manifest$n_folds,
+    "-fold cross-validation stratified by event status, so each patient is scored by a model that did not see them; the score was trained at the other sites on platinum alone and is applied unchanged.",
+    " In the combined model the score is one more input and only its weight is fit locally.",
+    " Combined − baseline is what the score adds to the clinical variables; combined − COMPASS is what they add to the score."),
+  paste0("Mean AUC(t) is the IPCW cumulative/dynamic AUC on the federated week grid rebuilt in each analysis set. 95% CIs and the paired differences use ",
+    format(manifest$n_bootstrap,big.mark=",")," patient bootstrap draws stratified by event status and shared across the models of a cell.",
+    " Cells with fewer than ",manifest$min_events," events are not estimated (n/e). Events/patients are printed under each landmark."),
+  figure_adjustment_terms_note(),figure_mean_auc_note(),
+  "Bootstrap p-values for every difference are in the source table. ADT, androgen-deprivation therapy; AVPC, aggressive-variant prostate cancer; NEPC, neuroendocrine prostate cancer; TSG, tumour-suppressor gene.")
+
+# The same three comparison panels form Figure 5e–g or a self-contained supplement.
+# Use the paired bootstrap gain, never a subtraction of marginal confidence bounds.
+clinical_gain_panel <- function(contrasts,tag) {
+  d <- contrasts[contrasts$contrast=="combined_vs_baseline",,drop=FALSE]
+  d$endpoint_label <- factor(CLINICAL_BASELINE_ENDPOINTS[d$endpoint],levels=CLINICAL_BASELINE_ENDPOINTS)
+  d$row <- factor(paste(ifelse(d$analysis_set=="gleason","Gleason","TSG count"),d$landmark_days,sep=" · day "),
+    levels=rev(c("Gleason · day 0","Gleason · day 180","TSG count · day 0","TSG count · day 180")))
+  bounds <- range(c(-.05,.05,d$lower,d$upper,d$difference),finite=TRUE)
+  ggplot2::ggplot(d,ggplot2::aes(x=difference,y=row,colour=analysis_set)) +
+    ggplot2::geom_vline(xintercept=0,linetype="dashed",colour="grey45") +
+    ggplot2::geom_hline(yintercept=2.5,colour="grey88") +
+    ggplot2::geom_errorbar(ggplot2::aes(xmin=lower,xmax=upper),orientation="y",width=.22,linewidth=.65,na.rm=TRUE) +
+    ggplot2::geom_point(ggplot2::aes(shape=factor(landmark_days)),size=2.6,na.rm=TRUE) +
+    ggplot2::geom_text(ggplot2::aes(x=0,label=ifelse(is.finite(difference),"","n/e")),hjust=-.5,size=3) +
+    ggplot2::scale_colour_manual(values=c(gleason="#0E6B4B",somatic="#55286B")) +
+    ggplot2::scale_shape_manual(values=c("0"=1,"180"=16)) +
+    ggplot2::scale_x_continuous(limits=bounds,breaks=scales::breaks_pretty(4),
+      labels=scales::label_number(accuracy=.01,style_negative="minus")) +
+    ggplot2::facet_grid(.~endpoint_label) +
+    ggplot2::labs(x="Change in mean AUC(t) after adding COMPASS (combined − baseline)",y=NULL,tag=tag) +
+    clinical_baseline_theme() + ggplot2::theme(legend.position="none",plot.margin=ggplot2::margin(8,12,6,8))
+}
+
+clinical_gain_panels <- function(tables,tags=letters[1:3]) {
+  list(clinical_baseline_auc_panel(tables$clinical_baselines,"gleason",tags[1]) +
+      ggplot2::labs(title="Days from ADT initiation in patients with a recorded Gleason score"),
+    clinical_baseline_auc_panel(tables$clinical_baselines,"somatic",tags[2]) +
+      ggplot2::labs(title="Days from the sequencing report in patients with tumour sequencing"),
+    clinical_gain_panel(tables$clinical_baseline_contrasts,tags[3]))
+}
+
+clinical_gain_scene <- function(tables) gridExtra::arrangeGrob(
+  grobs=lapply(clinical_gain_panels(tables),figure_plot_grob),ncol=1,heights=c(3,3,2.3))
+
+clinical_gain_caption <- function(manifest) c(
+  "Supplementary Figure S9 (standalone alternative). Incremental discrimination of COMPASS at Dana-Farber.",
+  paste("Mean time-dependent AUC for platinum initiation, NEPC tiers 1–3 and strict AVPC.",
+    "(a) Age and Gleason score at days 0 and 180 after ADT initiation among patients with a prior Gleason score.",
+    "(b) Age and number of altered TP53, RB1 and PTEN genes (TSG count) at days 0 and 180 after the sequencing report closest to ADT initiation.",
+    "Each panel compares the baseline, COMPASS alone and their combination in the same patients within each endpoint and landmark.",
+    "Counts show events/patients. COMPASS uses laboratory values available before each landmark."),
+  paste0("(c) Paired change in mean AUC(t) after adding COMPASS to each baseline. Positive values favour the combined model. ",
+    "The XGBoost score was trained on platinum at the other three institutions and applied unchanged. ",
+    "Baseline and combined Cox models were fitted separately for each endpoint at Dana-Farber with ",manifest$n_folds,
+    "-fold cross-validation. Error bars show 95% intervals from ",format(manifest$n_bootstrap,big.mark=","),
+    " patient bootstrap draws stratified by event status and shared across models. Fewer than ",manifest$min_events," events are marked n/e."),
+  figure_adjustment_terms_note(),figure_mean_auc_note())
+
+# Retain the original transfer plots and layout in the first two rows of each
+# alternative. Recompose from panels so e–h become a–d in the companion PDF.
+clinical_transfer_alternates <- function(main,clinical) {
+  if(is.null(main) || length(main$panels)!=8L || !identical(main$spec$km_panels,2:4) ||
+     !identical(unname(main$spec$titles[5]),"Cox hazard ratio")) {
+    warning("Skipping Figure 5 alternatives: the original Figure 5 requires all eight panels")
+    return(list())
+  }
+  assemble <- function(key,indices,lower,heights) {
+    spec <- main$spec
+    spec$key <- key
+    spec$layout <- rbind(rep(1L,6),rep(2:4,each=2))
+    spec$km_panels <- if(indices[1]==1L) 2:4 else integer()
+    spec$titles <- spec$titles[indices]
+    spec$height <- sum(heights)
+    spec$row_heights <- heights
+    spec$layout <- rbind(spec$layout,matrix(rep(4L+seq_along(lower),each=6),ncol=6,byrow=TRUE))
+    spec$titles <- c(spec$titles,vapply(lower,function(p) p$labels$title,character(1)))
+    # The comparison panels carry their own cohort titles and tags.
+    plot <- manuscript_combine(c(main$panels[indices],lapply(lower,figure_plot_grob)),spec)
+    # Publish the unrounded estimates and their analysis settings with each alternative.
+    settings <- clinical$manifest[c("n_folds","n_bootstrap","seed","min_events","penalizer")]
+    settings$manifest_md5 <- clinical$signature$manifest
+    manuscript_capture_statistics(key,c(clinical$tables,list(clinical_settings=as.data.frame(settings))))
+    list(spec=spec,plot=plot,panels=c(main$panels[indices],lower),legend=manuscript_captions()[[key]])
+  }
+  gain <- clinical_gain_panels(clinical$tables,letters[5:7])
+  gain[[3]] <- gain[[3]] + ggplot2::labs(title="Incremental discrimination")
+  differences <- lapply(seq_along(CLINICAL_BASELINE_SETS),function(i) {
+    set <- names(CLINICAL_BASELINE_SETS)[i]
+    clinical_baseline_difference_panel(clinical$tables$clinical_baseline_contrasts,set,letters[4+i]) +
+      ggplot2::labs(title=CLINICAL_BASELINE_SETS[[set]]$baseline) +
+      ggplot2::theme(strip.text=ggplot2::element_text(face="bold"))
+  })
+  list(assemble("federated_05_transfer_no_dfci__clinical_alternate",1:4,gain,c(3.4,3.45,3.2,3.2,2.65)),
+    assemble("federated_05_transfer_no_dfci__clinical_companion",5:8,differences,c(3.6,4.2,3.2,3.2)))
+}
 
 # ---- Main Figure 6 (formerly "v2"): subsequent IHC testing and lineage findings ----
 # The notebook 05_IHC_v2 compiled figure, restyled for the manuscript: a continuous-score ORs for four outcomes
@@ -348,6 +604,22 @@ REVIEWER_SUPPLEMENTS <- list(
   metastatic_transfer=list(notebook="04_metastatic_transfer",notebook_file="reviewer_v3_testing.ipynb",figure="S7_metastatic_transfer",
     files="metastatic_mean_auc.csv",tables=metastatic_transfer_tables,scene=metastatic_transfer_scene,
     panels=function(t) metastatic_transfer_panels(t),caption=metastatic_transfer_caption,height=7.2),
+  # S9: notebook 04's clinical-baseline cell (clinical_baselines.py), exported next to the transfer outputs.
+  clinical_baselines=list(notebook="04_federated_transfer",notebook_dir="manuscript",figure="S9_clinical_baselines",
+    files="clinical_baselines.csv",
+    input=function(config) {
+      root <- config$clinical_baselines_path
+      if(is.null(root)) {
+        transfer <- config$federated_transfer_no_dfci_path
+        if(is.null(transfer)) transfer <- file.path(config$data_root,"rhino_data_v3","federated_transfer_adt_no_DFCI")
+        root <- file.path(transfer,"clinical_baselines")
+      }
+      root
+    },
+    tables=clinical_baseline_tables,scene=clinical_baseline_scene,
+    panels=function(t) clinical_baseline_panels(t),caption=clinical_baseline_caption,height=10,
+    alternate=list(key="clinical_increment",figure="S9_clinical_increment_alternate",scene=clinical_gain_scene,
+      panels=clinical_gain_panels,caption=clinical_gain_caption,height=8.3)),
   # Main Figure 6 (relabelled from "Figure 6 v2" 2026-12-16; it replaced the original IHC Figure 6, which is retired
   # and wrote the same filename). Manifests written before the relabel name the old figure, so both are accepted.
   ihc_validation_v2=list(notebook="05_IHC_v2",notebook_dir="manuscript",figure="06_ihc_validation",
@@ -418,6 +690,7 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
       source_tables <- lapply(source_tables,function(x) x[,setdiff(names(x),spec$private_columns),drop=FALSE])
       tables <- spec$tables(source_tables)
       figure_atomic_rds(list(signature=signature,manifest=manifest,tables=tables,source_tables=source_tables,
+        alternate=if(!is.null(spec$alternate)) spec$alternate$scene(tables),
         plot=if(length(formals(spec$scene))>1L) spec$scene(tables,manifest) else spec$scene(tables)),snapshot)
     }
   }
@@ -425,18 +698,18 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
   prepared <- readRDS(snapshot)
   if(!identical(prepared$signature$mean_auc_display,figure_mean_auc_display()))
     stop("Mean AUC(t) display changed; rerun final_figure_data_prep.R with COMPASS_MEAN_AUC_DISPLAY=",figure_mean_auc_display())
-  if(stage!="prepare") {
+  render <- function(spec,key,plot) {
     filename <- paste0(spec$figure,".pdf")
     dir.create(file.path(output_root,section),recursive=TRUE,showWarnings=FALSE)
     path <- file.path(output_root,section,filename)
-    receipt <- file.path(cache,"rendered.rds")
+    receipt <- file.path(cache,if(is.null(spec$key)) "rendered.rds" else paste0("rendered_",key,".rds"))
     signature <- list(prepared=prepared$signature,output=figure_absolute_path(path),
       data=figure_absolute_path(data_root),dpi=dpi)
     previous <- if(file.exists(receipt)) readRDS(receipt) else NULL
     unchanged <- file.exists(path) && identical(previous$pdf,unname(tools::md5sum(path)))
     if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
       temporary <- tempfile(paste0(".",key,"-"),tmpdir=dirname(path),fileext=".pdf")
-      ggplot2::ggsave(temporary,prepared$plot,width=if(is.null(spec$width)) FIGURE_MANUSCRIPT_WIDTH else spec$width,height=spec$height,dpi=dpi,
+      ggplot2::ggsave(temporary,plot,width=if(is.null(spec$width)) FIGURE_MANUSCRIPT_WIDTH else spec$width,height=spec$height,dpi=dpi,
         device=figure_pdf_device,bg="white")
       if(!file.rename(temporary,path)) stop("Cannot publish ",spec$figure)
     }
@@ -462,6 +735,13 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
       if(!file.rename(old,file.path(archive,basename(old)))) stop("Cannot retire ",old)
     }
     message(spec$figure,": ",path)
+  }
+  if(stage!="prepare") {
+    render(spec,key,prepared$plot)
+    if(!is.null(spec$alternate)) {
+      if(is.null(prepared$alternate)) stop("Rerun final_figure_data_prep.R for the alternate supplement")
+      render(spec$alternate,spec$alternate$key,prepared$alternate)
+    }
   }
   invisible(list(snapshot=snapshot,key=key))
 }
