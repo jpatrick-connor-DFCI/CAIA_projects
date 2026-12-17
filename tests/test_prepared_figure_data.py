@@ -192,18 +192,31 @@ def test_transfer_notebook_skips_feature_set_bundles(tmp_path):
         path.write_text("{}")
     assert namespace["find_bundles"](tmp_path, dh) == [
         tmp_path / "no_DFCI" / "deephit_lm0" / dh, tmp_path / "no_DFCI" / "deephit_lm180" / dh]
-    # rhino_data_v3 refits without adjustment terms reuse the regular names; only S10 (04's last section) scores them.
+    # rhino_data_v3 refits without adjustment terms reuse the regular names. Since 2026-12-16 they are the
+    # primary models; the regular copy (adjustment terms kept at inference) is scored only by S10 (04's last section).
     xgb = "xgboost_federated_model_adt.json"
     xgb_paths = [tmp_path / "no_DFCI" / folder / xgb for folder in ("xgboost", "xgboost_wo_adjustment_terms")]
     for path in xgb_paths:
         path.parent.mkdir(parents=True)
         path.write_text("{}")
-    assert namespace["find_bundles"](tmp_path, xgb) == xgb_paths[:1]
-    # The figure loaders' glob skips them too (mirrors federated_v2_export_files in figure_workflow.R).
+    assert namespace["find_bundles"](tmp_path, xgb) == xgb_paths[1:]
+    adjustment_terms.check_primary_paths("xgboost_cox", xgb_paths[1:], tmp_path)
+    for wrong in ([], xgb_paths[:1]):
+        with pytest.raises((FileNotFoundError, ValueError)):
+            adjustment_terms.check_primary_paths("xgboost_cox", wrong, tmp_path)
+    # The figure loaders' glob reads the primary copy too (mirrors federated_v2_export_files in figure_workflow.R).
     metrics = "xgboost_federated_metrics_adt.csv"
     for folder in ("xgboost", "xgboost_wo_adjustment_terms"):
         (tmp_path / "no_DFCI" / folder / metrics).write_text("x\n")
-    assert prep.federated_v2_export_files(tmp_path / "results.csv", metrics) == [tmp_path / "no_DFCI" / "xgboost" / metrics]
+    assert prep.federated_v2_export_files(tmp_path / "results.csv", metrics) == [
+        tmp_path / "no_DFCI" / "xgboost_wo_adjustment_terms" / metrics]
+    # A regular copy whose refit is not delivered is tracked through its (absent) refit path, never read itself.
+    (tmp_path / "w_DFCI" / "xgboost").mkdir(parents=True)
+    (tmp_path / "w_DFCI" / "xgboost" / metrics).write_text("x\n")
+    assert tmp_path / "w_DFCI" / "xgboost_wo_adjustment_terms" / metrics in prep.federated_v2_export_files(
+        tmp_path / "results.csv", metrics)
+    assert tmp_path / "w_DFCI" / "xgboost" / metrics not in prep.federated_v2_export_files(
+        tmp_path / "results.csv", metrics)
 
 
 def test_federated_transfer_path_override(tmp_path):
@@ -276,23 +289,27 @@ def test_federated_v3_layout(tmp_path):
     config["federated"] = True
     federated_path = Path(config["federated_path"])
     root = federated_path.parent
+    # Elastic-net / XGBoost: the primary refits without adjustment terms, beside the regular copies.
     files = {
-        "elastic_net": "cox_federated_elasticnet_metrics_adt.csv",
-        "xgboost": "xgboost_federated_metrics_adt.csv",
+        "elastic_net_wo_adjustment_terms": "cox_federated_elasticnet_metrics_adt.csv",
+        "xgboost_wo_adjustment_terms": "xgboost_federated_metrics_adt.csv",
         "deephit_lm0": "deephit_federated_metrics_adt.csv",
         "deephit_lm180": "deephit_federated_metrics_adt.csv",
         "predictive_checklists": "predictive_checklist_metrics_adt.csv",
     }
     delivered = [root / marker / family / name for marker in ("w_DFCI", "no_DFCI") for family, name in files.items()]
-    for path in delivered:
+    regular = [root / marker / family / files[family + "_wo_adjustment_terms"]
+               for marker in ("w_DFCI", "no_DFCI") for family in ("elastic_net", "xgboost")]
+    for path in delivered + regular:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("landmark_days\n0\n")
     for marker in ("w_DFCI", "no_DFCI"):
         assert prep.federated_v2_export_files(federated_path, "deephit_federated_metrics_adt.csv") == sorted(
             root / m / f"deephit_lm{lm}" / "deephit_federated_metrics_adt.csv"
             for m in ("no_DFCI", "w_DFCI") for lm in (0, 180))
-        assert root / marker / "xgboost" / "xgboost_federated_metrics_adt.csv" in prep.federated_v2_export_files(
-            federated_path, "xgboost_federated_metrics_adt.csv")
+        found = prep.federated_v2_export_files(federated_path, "xgboost_federated_metrics_adt.csv")
+        assert root / marker / "xgboost_wo_adjustment_terms" / "xgboost_federated_metrics_adt.csv" in found
+        assert root / marker / "xgboost" / "xgboost_federated_metrics_adt.csv" not in found
         # The feature-set checklist resolves to v3 when feature_set_models/ has none.
         assert prep.federated_feature_set_file(
             federated_path, marker, "predictive_checklists", "predictive_checklist_metrics_adt.csv") == (
@@ -302,8 +319,9 @@ def test_federated_v3_layout(tmp_path):
     v2.parent.mkdir(parents=True)
     v2.write_text("landmark_days\n0\n")
     assert prep.federated_feature_set_file(federated_path, "w_DFCI", "predictive_checklists", v2.name) == v2
-    assert prep.federated_feature_set_file(federated_path, "w_DFCI", "federated_cox", files["elastic_net"]) == (
-        root / prep.FEDERATED_FEATURE_SET_ROOT / "w_DFCI" / "federated_cox" / files["elastic_net"])
+    en = files["elastic_net_wo_adjustment_terms"]
+    assert prep.federated_feature_set_file(federated_path, "w_DFCI", "federated_cox", en) == (
+        root / prep.FEDERATED_FEATURE_SET_ROOT / "w_DFCI" / "federated_cox" / en)
     # Every delivered file is fingerprinted once and present.
     sources = prep.prepare(config)["federated_sources"]
     paths = [s["path"] for s in sources]
@@ -312,6 +330,7 @@ def test_federated_v3_layout(tmp_path):
         assert str(path) in paths
         assert not sources[paths.index(str(path))].get("missing")
     assert not any("rhino_results" in p for p in paths)
+    assert not any(str(path) in paths for path in regular)
 
 
 def test_arpi_preparation_does_not_require_adt(tmp_path):

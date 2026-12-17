@@ -358,8 +358,13 @@ local({
     expand_grid(landmark_days=c(0,90,180),horizon_days=c(365,1825),config="baseline",position=1) %>%
       mutate(feature="age_at_anchor",op="<=",threshold_value=58,M=1,N=1))
   for(variant in c("w_DFCI","no_DFCI")) {
+    # Regular copies (adjustment terms kept, AUC .75) beside the primary refits without them (AUC .78).
     put(perf("xgboost_cox"),variant,"xgboost","xgboost_federated_metrics_adt.csv")
     put(perf("elastic_net_cox"),variant,"elastic_net","cox_federated_elasticnet_metrics_adt.csv")
+    put(mutate(perf("xgboost_cox"),test_mean_auc_t=.78,adjust_only_mode="drop"),variant,"xgboost_wo_adjustment_terms",
+      "xgboost_federated_metrics_adt.csv")
+    put(mutate(perf("elastic_net_cox"),test_mean_auc_t=.78,adjust_only_mode="drop"),variant,"elastic_net_wo_adjustment_terms",
+      "cox_federated_elasticnet_metrics_adt.csv")
     for(lm in c(0,180))
       put(expand_grid(landmark_days=lm,training_arm=c("landmark","dynamic"),config=c("both","baseline")) %>%
         filter(!(training_arm=="dynamic" & config=="baseline")) %>%
@@ -373,11 +378,12 @@ local({
     marker <- FEDERATED_MULTIVARIABLE_VARIANTS[[variant]]$marker
     xgb <- federated_multivariable_files(fed,"xgboost",variant)$metrics
     enet <- federated_multivariable_files(fed,"elastic_net",variant)$metrics
-    stopifnot(identical(xgb,file.path(root,marker,"xgboost","xgboost_federated_metrics_adt.csv")),
-      identical(enet,file.path(root,marker,"elastic_net","cox_federated_elasticnet_metrics_adt.csv")),
+    # Since 2026-12-16 the refits without adjustment terms are the primary models.
+    stopifnot(identical(xgb,file.path(root,marker,"xgboost_wo_adjustment_terms","xgboost_federated_metrics_adt.csv")),
+      identical(enet,file.path(root,marker,"elastic_net_wo_adjustment_terms","cox_federated_elasticnet_metrics_adt.csv")),
       !nzchar(federated_multivariable_v1_note(fed,list(xgb))))
     d <- prepare_federated_performance(load_federated_multivariable(xgb,"xgboost","metrics"),"xgboost")
-    stopifnot(nrow(d)==4L,all(is.finite(d$auc)))
+    stopifnot(nrow(d)==4L,all(is.finite(d$auc)),all(d$auc[d$config=="both"]==.78))
     dh <- load_federated_dynamic_deephit(fed,variant)
     stopifnot(nrow(dh)==2L,all(dh$training_arm=="dynamic"),all(dh$auc==.8),
       setequal(dh$landmark_days,c(0,180)),grepl("deephit_lm0",dh$source_path[1],fixed=TRUE),
@@ -390,6 +396,9 @@ local({
     loaded <- load_federated_checklists(fed,variant)
     stopifnot(nrow(loaded$metrics)==8L,all(loaded$metrics$landmark_days %in% c(0,180)))
   }
+  # A regular copy whose refit is missing stops the reader: no silent fallback to adjustment terms at inference.
+  unlink(file.path(root,"w_DFCI","elastic_net_wo_adjustment_terms"),recursive=TRUE)
+  stopifnot(inherits(tryCatch(federated_multivariable_files(fed,"elastic_net","pooled"),error=identity),"error"))
   # feature_set_models/ (v2) still takes precedence when both are present.
   v2 <- put(checklist_metrics,"feature_set_models","w_DFCI","predictive_checklists","predictive_checklist_metrics_adt.csv")
   stopifnot(identical(federated_checklist_files(fed)$metrics,v2))

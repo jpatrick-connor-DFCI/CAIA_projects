@@ -92,6 +92,7 @@ metastatic_transfer_caption <- function(manifest) c(
     " for platinum (the training endpoint), NEPC (pathology tiers 1–3) and strict AVPC, in all scored patients (as Figure 5a) and three metastatic cohorts:",
     " LLM-abstracted metastatic disease anywhere in the record (Supplementary Figure S2), medication-based ADT intent for metastatic disease,",
     " and a dated metastasis on or before ADT initiation plus the landmark (the only definition available at prediction time)."),
+  figure_adjustment_terms_note(deephit=TRUE),
   "The record-wide LLM and ADT-intent definitions use information after the landmark, so they are retrospective strata, not deployable subgroups. Nothing is refit; cohorts are subsets of the Figure 5a risk sets.",
   paste0("Mean AUC(t) is the IPCW cumulative/dynamic AUC on the federated week grid rebuilt in each cohort (event-time quartiles, at most 25 points);",
     " DeepHit scores CIF(h) at each grid week, elastic-net and XGBoost their risk score. 95% CIs from ",manifest$n_bootstrap,
@@ -226,7 +227,8 @@ avpc_criteria_caption <- function(manifest) c(
     " (b) The ",AVPC_CRITERIA_TOP_PATTERNS," most frequent exact criterion combinations among the same cases (bars) and the criteria in each combination (filled dots); all combinations are listed in the source table."),
   paste0("(c) Mean AUC(t) of the frozen no-Dana-Farber XGBoost platinum score at ADT days 0 and 180 for strict AVPC (as Figure 5a) and for criteria C1, C3, C4 and C7, each scored as its own endpoint",
     " in the whole cohort (the first dated occurrence of the criterion, not only AVPC cases), with the transfer's feature build and incident-event gate.",
-    " Patients meeting a criterion without a date are excluded from that endpoint, not counted as event-free. C2, C5 and C6 had too few events to estimate."),
+    " Patients meeting a criterion without a date are excluded from that endpoint, not counted as event-free. C2, C5 and C6 had too few events to estimate.",
+    " ",figure_adjustment_terms_note()),
   paste0("Text beside each estimate gives the mean AUC(t) (95% CI) and events/patients. 95% CIs from ",manifest$n_bootstrap,
     " patient bootstrap draws stratified by event status; fewer than ",manifest$min_events," events are not estimated."),
   figure_mean_auc_note(),
@@ -390,16 +392,21 @@ figure6_v2_caption <- function(manifest) {
   if(is.null(x) || !nzchar(x)) stop("Figure 6 v2 manifest has no caption; rerun notebook 05_IHC_v2")
   for(k in c("A","B","C")) x <- gsub(paste0("(",k,")"),paste0("(",tolower(k),")"),x,fixed=TRUE)
   x <- sub("^Figure 6\\.","Figure 6 (v2).",x)
-  c(x,"The extraction is rule-based from pathology reports; testing opportunities and follow-up vary between patients.")
+  c(x,"The extraction is rule-based from pathology reports; testing opportunities and follow-up vary between patients.",
+    figure_adjustment_terms_note())
 }
 
-# ---- S10: federated models without adjustment terms ------------------------------
-# Notebook manuscript/04 (last section) writes <transfer_no_dfci>/wo_adjustment_terms/: the federated held-out test
-# metrics of the regular and refit models (both training pools), their DFCI transfer and the paired difference.
+# ---- S10: federated models with adjustment terms ---------------------------------
+# Since 2026-12-16 the primary elastic-net Cox / XGBoost models everywhere are the refits WITHOUT adjustment terms
+# at inference (adjustment_terms.PRIMARY, FEDERATED_PRIMARY_ADJUSTMENT in figure_workflow.R); S10 shows the regular
+# models, which keep the adjustment terms, against them. Notebook manuscript/04 (last section) writes
+# <transfer_no_dfci>/adjustment_terms/: the federated held-out test metrics of both versions (both training pools),
+# their DFCI transfer and the paired difference (without minus with).
 ADJUSTMENT_FAMILIES <- c(elastic_net_cox="Elastic-net Cox",xgboost_cox="XGBoost")
 ADJUSTMENT_POOLS <- c(w_DFCI="Trained with\nDana-Farber",no_DFCI="Trained without\nDana-Farber")
-ADJUSTMENT_LEVELS <- c(with="With adjustment terms (Figures 4–5)",without="Without adjustment terms")
-ADJUSTMENT_COLORS <- stats::setNames(c("#A6A6A6","#0072B2"),unname(ADJUSTMENT_LEVELS))
+# Primary first (left bar, first legend key); blue = primary, grey = comparator.
+ADJUSTMENT_LEVELS <- c(without="Without adjustment terms (primary; Figures 4–5)",with="With adjustment terms")
+ADJUSTMENT_COLORS <- stats::setNames(c("#0072B2","#A6A6A6"),unname(ADJUSTMENT_LEVELS))
 ADJUSTMENT_ENDPOINTS <- METASTATIC_TRANSFER_ENDPOINTS   # platinum, NEPC (t1–t3), strict AVPC
 ADJUSTMENT_LANDMARKS <- c(0,180)
 ADJUSTMENT_WIDTHS <- c(4.35,5.65)   # a: y strips + 2 facet columns; b: 3 facet columns, equal facet widths
@@ -428,8 +435,9 @@ adjustment_terms_tables <- function(tables) {
   if(anyNA(h[keys]) || anyDuplicated(h[keys]) || nrow(h)!=16L)
     stop("Incomplete S10 federated export (",nrow(h)," of 16 pool x model x adjustment x landmark rows)")
   h$delivered <- adjustment_terms_flag(h$delivered)
+  # The with-Dana-Farber elastic-net refit may still be a placeholder; every other cell is required.
   if(!all(h$delivered[h$adjustment=="with"]) || !all(h$delivered[h$pool=="no_DFCI"]))
-    stop("S10 needs the regular models of both pools and both no-Dana-Farber refits")
+    stop("S10 needs the models with adjustment terms of both pools and both no-Dana-Farber refits")
   if(any(!h$delivered & is.finite(h$test_mean_auc_t))) stop("S10 metrics for an undelivered model")
   ok <- h$delivered & is.finite(h$n_test)
   if(any(ok & (h$n_events_test<0 | h$n_events_test>h$n_test))) stop("Invalid S10 federated test counts")
@@ -491,7 +499,7 @@ adjustment_terms_theme <- function() ggplot2::theme_classic() + figure_font_them
     panel.spacing=grid::unit(.8,"lines"),plot.title.position="plot",
     plot.tag.position="topleft",plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1))
 
-# Bars by landmark, with vs without adjustment terms dodged; one facet row per model family.
+# Bars by landmark, without (primary) vs with adjustment terms dodged; one facet row per model family.
 # columns maps the facet-column key (pool or endpoint) to its label. Labels above each CI give the mean AUC(t);
 # a missing estimate reads "Not yet available" (placeholder: refit not delivered yet) or "n/e" (not estimable).
 adjustment_terms_panel <- function(d, columns, tag, title, family_strips=TRUE) {
@@ -542,17 +550,19 @@ adjustment_terms_scene <- function(tables) {
 }
 
 adjustment_terms_caption <- function(manifest) c(
-  "Supplementary Figure S10. Federated elastic-net Cox and XGBoost models refit without adjustment terms.",
-  paste0("Each multivariable model was also refit in the federated runs with its adjustment terms (the number of observations of each laboratory value,",
-    " missing-value indicators and static covariates) fitted during training and then dropped, so its predictions use the laboratory features and age alone.",
-    " Grey bars repeat the regular models with adjustment terms (Figures 4 and 5); blue bars show the refits. Values above the bars give each mean AUC(t)."),
+  "Supplementary Figure S10. Federated elastic-net Cox and XGBoost models with adjustment terms at inference.",
+  paste0("The primary elastic-net Cox and XGBoost models (Figures 4–6 and Supplementary Figures S6–S9) use no adjustment terms at inference:",
+    " the adjustment terms (the number of observations of each laboratory value and the missing-value indicators)",
+    " are fitted during federated training and then dropped, so predictions use the laboratory features and age alone.",
+    " Here they are compared with the same models trained and applied with the adjustment terms kept at inference.",
+    " Blue bars repeat the primary models (Figures 4 and 5); grey bars show the models with adjustment terms. Values above the bars give each mean AUC(t)."),
   paste0("(a) Held-out test mean AUC(t) for platinum (the training endpoint) in the federated cross-site evaluation, from the federated runs' metric files,",
     " for models trained on all four sites (Dana-Farber, Fred Hutch, Johns Hopkins and MSK; held-out patients from all four) and models trained without Dana-Farber",
-    " (held-out patients from Fred Hutch, Johns Hopkins and MSK). Each refit is tested on the same held-out patients as its regular model.",
+    " (held-out patients from Fred Hutch, Johns Hopkins and MSK). Both versions are tested on the same held-out patients.",
     if(length(manifest$not_delivered)) paste0(" Not yet available (empty placeholder until delivered): ",
       paste(adjustment_terms_not_delivered(unlist(manifest$not_delivered)),collapse="; "),".") else "",
     " 95% CIs from ",manifest$federated_n_bootstrap," patient bootstrap draws stratified by site."),
-  paste0("(b) The models trained without Dana-Farber, frozen and applied to the Dana-Farber (DFCI-PROFILE) cohort at ADT days 0 and 180 for platinum,",
+  paste0("(b) Both versions of the models trained without Dana-Farber, frozen and applied to the Dana-Farber (DFCI-PROFILE) cohort at ADT days 0 and 180 for platinum,",
     " NEPC (pathology tiers 1–3) and strict AVPC, as in Figure 5a: the same risk sets, federated week grid and ",manifest$n_bootstrap,
     " patient bootstrap draws stratified by event status; nothing is refit. The paired difference in mean AUC(t) (without minus with adjustment terms,",
     " on the same bootstrap resamples) is in the source table. n/e, not estimable."),
@@ -573,11 +583,13 @@ REVIEWER_SUPPLEMENTS <- list(
     panels=function(t) {p <- avpc_criteria_panels(t); list(p$counts,p$bars,p$matrix,p$transfer$plot)},
     caption=avpc_criteria_caption,height=8.4/2.15*(1+AVPC_CRITERIA_BOTTOM_SHARE)),
   adjustment_terms=list(notebook="04_federated_transfer",notebook_dir="manuscript",
-    figure="S10_models_without_adjustment_terms",
+    figure="S10_models_with_adjustment_terms",
+    # Before 2026-12-16 S10 showed the refits without adjustment terms; that export is archived after a render.
+    retired="S10_models_without_adjustment_terms",
     files=c("federated_heldout_metrics.csv","transfer_metrics.csv","transfer_paired_delta.csv"),
     input=function(config) {
       root <- config$adjustment_terms_root
-      if(is.null(root)) root <- file.path(config$federated_transfer_no_dfci_path,"wo_adjustment_terms")
+      if(is.null(root)) root <- file.path(config$federated_transfer_no_dfci_path,"adjustment_terms")
       root
     },
     tables=adjustment_terms_tables,scene=adjustment_terms_scene,
@@ -675,6 +687,15 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
         stats::setNames(prepared$source_tables,paste0("source_",names(prepared$source_tables)))),
       file.path(data_out,"caption.txt"),
       list(preparation=prepared$signature,analysis_manifest=prepared$manifest,figure_md5=unname(tools::md5sum(path))))
+    # Earlier filenames of this figure (PDF and manuscript_data bundle) move into the cache after a successful render.
+    for(retired in spec$retired) for(old in c(file.path(output_root,section,paste0(retired,".pdf")),
+                                             file.path(output_root,"manuscript_data",section,retired))) if(file.exists(old)) {
+      parent <- file.path(cache,"previous_exports")
+      dir.create(parent,showWarnings=FALSE)
+      archive <- tempfile("renamed-",tmpdir=parent)
+      dir.create(archive)
+      if(!file.rename(old,file.path(archive,basename(old)))) stop("Cannot retire ",old)
+    }
     message(spec$figure,": ",path)
   }
   invisible(list(snapshot=snapshot,key=key))

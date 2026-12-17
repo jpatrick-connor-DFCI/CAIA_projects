@@ -115,6 +115,8 @@ def test_individual_tiers_exclude_mixed_histories_not_just_higher_tiers():
     assert cases("t1_only") == {9}  # patient 1 cannot be inferred to be pure t1 from cumulative flags
     assert not cases("t2_only")      # patient 2 must be excluded despite having no t1
     assert 3 in cases("t3_no_t1_t2") and 2 not in cases("t3_no_t1_t2")
+    # S6a mirror: tiers 1+2 without tier 3 keeps the t1+t2 history, drops the t2+t3 one.
+    assert {1, 9} <= cases("t1_t2_no_t3") and not {2, 3} & cases("t1_t2_no_t3")
     assert audit.query("person_id == 4").eligible.all()
     with pytest.raises(ValueError, match="Individual tier flags are required"):
         nts.patient_labels(local.drop(columns=nts.TIER_FLAGS))
@@ -132,7 +134,7 @@ def test_no_events_and_empty_cohorts_keep_unavailable_mean_auc_rows():
     for col in nts.FLAGS + nts.TIER_FLAGS:
         local[col] = 0
     result = nts.run(scores, local, load_followup(local), n_bootstrap=2)
-    assert len(result["auc"]) == 10
+    assert len(result["auc"]) == 12
     assert result["auc"].mean_auc.isna().all()
     assert result["auc"].auc_bootstrap_valid.eq(0).all()
     local["nepc_t2"] = np.nan
@@ -182,7 +184,7 @@ def test_raw_auc_and_full_population_cox_match_direct_estimates():
     draws = fet.bootstrap_mean_auc(a.duration_days, a.event, {"raw": a.risk_score}, grid, 12, 0)["raw"]
     np.testing.assert_allclose([got.mean_auc_lo, got.mean_auc_hi], fet._ci(draws))
     assert got.auc_start_days == valid.min()*7 and got.auc_end_days == valid.max()*7
-    assert len(result["auc"]) == 10 and "horizon_days" not in result["auc"]
+    assert len(result["auc"]) == 12 and "horizon_days" not in result["auc"]
     counts = result["counts"]
     exclusions = counts.filter(regex="^excluded_").sum(axis=1)
     assert (counts.n+exclusions).equals(counts.n_scored)

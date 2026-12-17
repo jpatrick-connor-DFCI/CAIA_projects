@@ -1,4 +1,4 @@
-"""Supplementary Figure S10 inputs: federated models refit without adjustment terms."""
+"""Primary models without adjustment terms at inference, and the Supplementary Figure S10 comparison."""
 from __future__ import annotations
 
 import copy
@@ -54,6 +54,18 @@ def test_wo_adjustment_paths_are_recognised_relative_to_the_root(tmp_path):
     assert not adj.is_wo_adjustment_path(odd / "no_DFCI/xgboost/x.json", odd)
 
 
+def test_the_regular_copy_is_the_comparator(tmp_path):
+    root = tmp_path / "rhino_data_v3"
+    assert adj.is_comparator_path(root / "no_DFCI/xgboost/x.json", root)
+    assert adj.is_comparator_path(root / "w_DFCI/elastic_net/x.json", root)
+    for kept in ("no_DFCI/xgboost_wo_adjustment_terms/x.json", "no_DFCI/deephit_lm0/x.json",
+                 "no_DFCI/predictive_checklists/x.json", "federated_xgboost/lm_0/no_DFCI/x.json"):
+        assert not adj.is_comparator_path(root / kept, root), kept
+    # The switch still supports the old primary.
+    assert adj.is_comparator_path(root / "no_DFCI/xgboost_wo_adjustment_terms/x.json", root, primary="with")
+    assert not adj.is_comparator_path(root / "no_DFCI/xgboost/x.json", root, primary="with")
+
+
 def test_heldout_metrics_keep_every_cell_and_flag_undelivered_refits(tmp_path):
     _delivery(tmp_path)
     d = adj.heldout_metrics(tmp_path)
@@ -67,8 +79,12 @@ def test_heldout_metrics_keep_every_cell_and_flag_undelivered_refits(tmp_path):
     assert both.loc[both["adjustment"].eq("without"), "test_mean_auc_t"].eq(.78).all()
     assert both.loc[both["landmark_days"].eq(180), "n_test"].eq(820).all()
     assert d.loc[d["adjustment"].eq("without") & d["delivered"], "n_adjust_only"].eq(270).all()
-    assert set(adj.bundle_paths(tmp_path, "w_DFCI")) == {"xgboost_cox"}
-    assert set(adj.bundle_paths(tmp_path, "no_DFCI")) == set(adj.FAMILY_DIRS)
+    assert set(adj.bundle_paths(tmp_path, "w_DFCI", "without")) == {"xgboost_cox"}
+    assert set(adj.bundle_paths(tmp_path, "no_DFCI", "without")) == set(adj.FAMILY_DIRS)
+    # The S10 comparator is the regular model, delivered for every pool.
+    assert adj.PRIMARY == "without" and adj.COMPARATOR == "with"
+    assert set(adj.bundle_paths(tmp_path, "w_DFCI")) == set(adj.FAMILY_DIRS)
+    assert all(not adj.is_wo_adjustment_path(p, tmp_path) for p in adj.bundle_paths(tmp_path, "w_DFCI").values())
 
 
 def test_heldout_metrics_refuse_duplicates_and_a_refit_not_in_drop_mode(tmp_path):
@@ -156,11 +172,15 @@ def test_transfer_table_and_export_write_checksummed_aggregates(runs, tmp_path):
         assert "person_id" not in pd.read_csv(out / name).columns
 
 
-def test_notebook_04_skips_the_refits_in_its_bundle_search_and_scores_them_last():
+def test_notebook_04_scores_the_refits_as_primary_and_the_regular_models_last():
     nb = json.loads((ROOT / "COMPASS/notebooks/manuscript/04_federated_transfer.ipynb").read_text())
     cells = {c.get("id"): "".join(c["source"]) for c in nb["cells"]}
-    assert "not adj.is_wo_adjustment_path(p, root)" in cells["c858a12d"]
+    assert "not adj.is_comparator_path(p, root)" in cells["c858a12d"]
+    assert "adj.check_primary_paths(family, BUNDLE_PATHS[family]" in cells["c858a12d"]
     assert nb["cells"][-1].get("id") == "adj_terms_run"
     run = cells["adj_terms_run"]
     assert '**{**TRANSFER_KW, "endpoints": adj.FIGURE_ENDPOINTS}' in run
-    assert "adj.paired_delta(res[\"scores\"], wo_res[\"scores\"]" in run and "adj.export(ADJ_OUT" in run
+    assert "adj.bundle_paths(RHINO_ROOT, \"no_DFCI\", adj.COMPARATOR)" in run
+    assert "by_adjustment = {adj.PRIMARY: res, adj.COMPARATOR: cmp_res}" in run
+    assert "adj.paired_delta(by_adjustment[\"with\"][\"scores\"], by_adjustment[\"without\"][\"scores\"]" in run
+    assert "adj.export(ADJ_OUT" in run

@@ -39,10 +39,10 @@ FIGURES <- c(
   transfer_survival       = TRUE,  # 05_transfer_survival: federated Fig 5 (no-DFCI transfer)
   transfer_checklists     = FALSE, # 06_transfer_checklists: checklist transfer grid, dropped 2026-12-03 (not cited)
   ihc_validation          = TRUE,  # notebook 05: raw-score AUC, Cox HR, time-dependent AUC
-  nepc_tier_specificity   = TRUE,  # notebook 04: NEPC tiers excluding higher tiers (S6)
+  nepc_tier_specificity   = TRUE,  # notebook 04: NEPC tiers excluding higher (S6) / lower (S6a) tiers
   metastatic_transfer     = TRUE,  # testing/04: transfer within metastatic cohorts, EN / XGBoost / DeepHit (S7)
   avpc_criteria           = TRUE,  # testing/07: AVPC criterion distribution and transfer by criterion (S8)
-  adjustment_terms        = TRUE,  # manuscript/04 last section: EN / XGBoost refit without adjustment terms (S10)
+  adjustment_terms        = TRUE,  # manuscript/04 last section: EN / XGBoost with adjustment terms vs the primary refits (S10)
   ihc_validation_v2       = TRUE)  # manuscript/05_IHC_v2: Figure 6 v2, lineage-finding ORs (a) + OOF LR ROCs (b-c)
 
 # Authoritative for both entry scripts, including existing RStudio sessions.
@@ -160,9 +160,10 @@ for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
     # Figure 6 v2: notebook 05_IHC_v2 exports (figure_manifest.json written last).
     figure6_testing_root = Sys.getenv("COMPASS_FIGURE6_TESTING_ROOT",
       file.path(NEPC_PROJ_PATH, "text_interpretation", "post_landmark", "figure_6_testing")),
-    # S10: notebook 04's last section writes <transfer_no_dfci>/wo_adjustment_terms/ (figure_manifest.json last).
+    # S10 (models with adjustment terms vs the primary refits without): notebook 04's last section writes
+    # <transfer_no_dfci>/adjustment_terms/ (figure_manifest.json last).
     adjustment_terms_root = Sys.getenv("COMPASS_ADJUSTMENT_TERMS_ROOT",
-      file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci, "wo_adjustment_terms")),
+      file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci, "adjustment_terms")),
     # S7/S8: testing notebooks write <COMPASS_FIG_ROOT>/reviewer_v3_data/<notebook>/ (v3.output_dirs).
     reviewer_v3_data_root = Sys.getenv("COMPASS_REVIEWER_V3_DATA_ROOT", file.path(FIG_ROOT, "reviewer_v3_data")),
     # An explicit COMPASS_MANUSCRIPT_FIG_ROOT is the original ADT_figures root; variants nest under it.

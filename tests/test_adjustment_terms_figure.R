@@ -1,11 +1,11 @@
-# Synthetic end-to-end Supplementary Figure S10 (notebook 04's refits without adjustment terms):
+# Synthetic end-to-end Supplementary Figure S10 (models with adjustment terms vs the primary refits without):
 #   Rscript tests/test_adjustment_terms_figure.R
 local({
   root <- tempfile("adjustment-terms-",tmpdir=Sys.getenv("COMPASS_TEST_OUTPUT_ROOT",tempdir()))
   dir.create(root)
   if(Sys.getenv("COMPASS_TEST_KEEP_OUTPUT")=="1") message("Synthetic S10: ",root)
   else on.exit(unlink(root,recursive=TRUE))
-  input <- file.path(root,"wo_adjustment_terms"); dir.create(input)
+  input <- file.path(root,"adjustment_terms"); dir.create(input)
   families <- c("elastic_net_cox","xgboost_cox")
   # Federated held-out metrics, as adj.heldout_metrics writes them: every pool x family x adjustment x landmark x config,
   # the with-Dana-Farber elastic-net refit not yet delivered (empty placeholder), the regular-model rows written as Python booleans.
@@ -39,7 +39,7 @@ local({
   publish <- function(set=tables) {
     for(name in names(set)) write.csv(set[[name]],file.path(input,paste0(name,".csv")),row.names=FALSE,na="")
     paths <- file.path(input,paste0(names(set),".csv"))
-    jsonlite::write_json(list(schema_version=1L,status="complete",figure="S10_models_without_adjustment_terms",
+    jsonlite::write_json(list(schema_version=1L,status="complete",figure="S10_models_with_adjustment_terms",primary="without",
       landmarks=c(0,180),config="both",endpoints=c("platinum","nepc_t1_t2_t3","avpc"),n_bootstrap=200L,seed=0L,
       federated_n_bootstrap=1000L,not_delivered="w_DFCI/elastic_net_cox",
       files=data.frame(name=basename(paths),md5=unname(tools::md5sum(paths)))),
@@ -73,15 +73,28 @@ local({
     sum(a$label=="Not yet\navailable")==2L,sum(b$label=="n/e")==2L,
     # Mean AUC(t) printed above each estimable bar: 14 federated (16 less 2 undelivered).
     sum(nzchar(labels$label))==14L,"0.82" %in% labels$label,"0.80" %in% labels$label,
-    grepl("^Supplementary Figure S10\\.",caption),
+    grepl("^Supplementary Figure S10\\. Federated elastic-net Cox and XGBoost models with adjustment terms at inference\\.",caption),
+    grepl("The primary elastic-net Cox and XGBoost models",caption,fixed=TRUE),
+    grepl("Blue bars repeat the primary models",caption,fixed=TRUE),
+    # The primary (without) is the first level: left bar, first legend key, blue.
+    identical(names(ADJUSTMENT_LEVELS),c("without","with")),
+    identical(unname(ADJUSTMENT_COLORS[ADJUSTMENT_LEVELS[["without"]]]),"#0072B2"),
+    identical(levels(panels$federated$data$adjustment_label),unname(ADJUSTMENT_LEVELS)),
     grepl("Not yet available (empty placeholder until delivered): the elastic-net Cox refit trained with Dana-Farber.",
       caption,fixed=TRUE),
     grepl("1000 patient bootstrap draws stratified by site",caption,fixed=TRUE),
     grepl("200 patient bootstrap draws stratified by event status",caption,fixed=TRUE))
   stopifnot(file.rename(input,paste0(input,".hidden")))
+  # The pre-2026-12-16 S10 (refits without adjustment terms) is archived after the renamed figure publishes.
+  old_pdf <- file.path(root,"figures","supplement","S10_models_without_adjustment_terms.pdf")
+  old_bundle <- file.path(root,"figures","manuscript_data","supplement","S10_models_without_adjustment_terms")
+  dir.create(old_bundle,recursive=TRUE); writeLines("old",file.path(old_bundle,"caption.txt")); writeLines("old",old_pdf)
   entry("run_figure_render")
-  pdf <- file.path(root,"figures","supplement","S10_models_without_adjustment_terms.pdf")
-  bundle <- file.path(root,"figures","manuscript_data","supplement","S10_models_without_adjustment_terms")
+  pdf <- file.path(root,"figures","supplement","S10_models_with_adjustment_terms.pdf")
+  bundle <- file.path(root,"figures","manuscript_data","supplement","S10_models_with_adjustment_terms")
+  stopifnot(!file.exists(old_pdf),!dir.exists(old_bundle),
+    length(list.files(file.path(root,"cache","adjustment_terms","previous_exports"),
+      pattern="S10_models_without_adjustment_terms[.]pdf$",recursive=TRUE))==1L)
   stopifnot(file.info(pdf)$size>1000,file.exists(file.path(bundle,"caption.txt")),
     file.exists(file.path(root,"figures_data","supplement","adjustment_terms",
       c("federated_heldout.csv","transfer.csv","paired_delta.csv","caption.txt","provenance.json"))),

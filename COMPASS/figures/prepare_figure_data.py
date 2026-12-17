@@ -218,22 +218,47 @@ FEDERATED_CHECKLIST_FILES = ("predictive_checklist_checklists_adt.csv", "predict
 # (<model>/lm_<days>/w_DFCI/; rhino_data_v2) or a family folder per variant
 # (w_DFCI/<model>/; rhino_data_v3), each optionally under adt/. Mirrors
 # federated_v2_export_files() in figure_workflow.R, which reads a family's
-# per-landmark files together when its legacy export is absent. The
-# <marker>/<model>_wo_adjustment_terms/ refits (same file names) are excluded;
-# only Supplementary Figure S10 reads them, from notebook 04's aggregates.
+# per-landmark files together when its legacy export is absent. Elastic-net
+# Cox / XGBoost are read from the primary copy only: since 2026-12-16 the
+# <marker>/<model>_wo_adjustment_terms/ refits (FEDERATED_PRIMARY_ADJUSTMENT,
+# mirrors adjustment_terms.PRIMARY); the regular <marker>/<model>/ copy (same
+# file names) is read only by Supplementary Figure S10, from notebook 04's
+# aggregates. A missing refit is tracked as an absent path, so its delivery
+# invalidates preparation (R refuses to render without it).
 FEDERATED_V2_VARIANT_MARKERS = ("w_DFCI", "no_DFCI")
 FEDERATED_WO_ADJUSTMENT_SUFFIX = "_wo_adjustment_terms"
+FEDERATED_PRIMARY_ADJUSTMENT = "without"
+FEDERATED_ADJUSTMENT_FAMILY_DIRS = ("elastic_net", "xgboost")
+
+
+def _federated_regular_family_index(parts: tuple) -> int | None:
+    for i, (a, b) in enumerate(zip(parts, parts[1:])):
+        if a in FEDERATED_V2_VARIANT_MARKERS and b in FEDERATED_ADJUSTMENT_FAMILY_DIRS:
+            return i + 1
+    return None
 
 
 def federated_v2_export_files(federated_path: Path, filename: str) -> list[Path]:
     root = federated_path.parent
-    return sorted({path for marker in FEDERATED_V2_VARIANT_MARKERS
-                   for pattern in (f"*_{marker}/{filename}", f"*_{marker}/adt/{filename}",
-                                   f"*/lm_*/{marker}/{filename}", f"*/lm_*/{marker}/adt/{filename}",
-                                   f"{marker}/*/{filename}", f"{marker}/*/adt/{filename}")
-                   for path in root.glob(pattern)
-                   if not any(part.endswith(FEDERATED_WO_ADJUSTMENT_SUFFIX)
-                              for part in path.relative_to(root).parts)})
+    found = {path for marker in FEDERATED_V2_VARIANT_MARKERS
+             for pattern in (f"*_{marker}/{filename}", f"*_{marker}/adt/{filename}",
+                             f"*/lm_*/{marker}/{filename}", f"*/lm_*/{marker}/adt/{filename}",
+                             f"{marker}/*/{filename}", f"{marker}/*/adt/{filename}")
+             for path in root.glob(pattern)}
+    out = set()
+    for path in found:
+        parts = path.relative_to(root).parts
+        wo = any(part.endswith(FEDERATED_WO_ADJUSTMENT_SUFFIX) for part in parts)
+        if FEDERATED_PRIMARY_ADJUSTMENT != "without":
+            if not wo:
+                out.add(path)
+            continue
+        i = _federated_regular_family_index(parts)
+        if i is None:
+            out.add(path)   # the refit itself, DeepHit, checklists, legacy layouts
+        else:               # regular copy: track its primary twin instead (absent paths included)
+            out.add(root.joinpath(*parts[:i], parts[i] + FEDERATED_WO_ADJUSTMENT_SUFFIX, *parts[i + 1:]))
+    return sorted(out)
 # Adjust-only refits delivered beside the regular models, read by the federated
 # feature-set supplement (variant marker, model folder, file). The XGBoost path is
 # tracked before its delivery, so it reruns the job on arrival. Mirrors

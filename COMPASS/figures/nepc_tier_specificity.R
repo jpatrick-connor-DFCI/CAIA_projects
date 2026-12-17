@@ -1,10 +1,28 @@
-# Notebook 04: raw-score validation of union and exclusive NEPC tiers (Supplementary Figure S6).
-# Notebook 04 exports all five contrasts; the figure shows the three nested ones.
+# Notebook 04: raw-score validation of union and exclusive NEPC tiers (Supplementary Figures S6 and S6a).
+# Notebook 04 exports all six contrasts. S6 drops tiers from the top (tier 1 first); S6a mirrors it,
+# dropping tiers from the bottom (tier 3 first). Only tier 2 alone is exported but not drawn.
 NEPC_TIER_CONTRASTS <- c(t1_t2_t3="Tiers 1–3", t2_t3_no_t1="Tiers 2+3; no tier 1",
-  t1_only="Tier 1 only", t2_only="Tier 2 only", t3_no_t1_t2="Tier 3 only")
+  t1_only="Tier 1 only", t2_only="Tier 2 only", t3_no_t1_t2="Tier 3 only",
+  t1_t2_no_t3="Tiers 1+2; no tier 3")
 NEPC_TIER_SHOWN <- c(t1_t2_t3="Tiers 1–3", t2_t3_no_t1="Tiers 2–3; excluding tier 1",
   t3_no_t1_t2="Tier 3; excluding tiers 1–2")
+NEPC_TIER_SHOWN_A <- c(t1_t2_t3="Tiers 1–3", t1_t2_no_t3="Tiers 1–2; excluding tier 3",
+  t1_only="Tier 1; excluding tiers 2–3")
 NEPC_TIER_FILENAME <- "S6_nepc_tier_specificity.pdf"
+NEPC_TIER_FILENAME_A <- "S6a_nepc_tier_specificity_excluding_tier3.pdf"
+# One prepared snapshot feeds both figures; each has its own PDF, data folder and caption.
+NEPC_TIER_FIGURES <- list(
+  S6=list(shown=NEPC_TIER_SHOWN,filename=NEPC_TIER_FILENAME,data="nepc_tier_specificity",
+    title="Supplementary Figure S6. NEPC tier specificity of the frozen no-DFCI XGBoost NEPC tiers 1–3 risk score, excluding the more specific tiers.",
+    contrasts=paste("Three contrasts versus non-NEPC at ADT days 0 and 180: tiers 1–3; tiers 2–3 excluding anyone ever tier 1;",
+      "tier 3 excluding anyone ever tier 1 or 2. Supplementary Figure S6a is the mirror (tiers 1–2 excluding tier 3; tier 1 excluding tiers 2–3).",
+      "Notebook 04 also exports tier 2 only (not shown).")),
+  S6a=list(shown=NEPC_TIER_SHOWN_A,filename=NEPC_TIER_FILENAME_A,data="nepc_tier_specificity_excluding_tier3",
+    title="Supplementary Figure S6a. NEPC tier specificity of the frozen no-DFCI XGBoost NEPC tiers 1–3 risk score, excluding the less specific tiers.",
+    contrasts=paste("Three contrasts versus non-NEPC at ADT days 0 and 180: tiers 1–3; tiers 1–2 excluding anyone ever tier 3;",
+      "tier 1 excluding anyone ever tier 2 or 3. This mirrors Supplementary Figure S6 (which excludes tier 1 first); the tiers 1–3 rows are identical in both.",
+      "Notebook 04 also exports tier 2 only (not shown).")))
+NEPC_TIER_ALL_SHOWN <- unique(unlist(lapply(NEPC_TIER_FIGURES,function(f) names(f$shown))))
 
 nepc_tier_tables <- function(tables) {
   columns <- list(summary=c("n","events","hr_per_sd","hr_lo","hr_hi","p_wald","cox_note"),
@@ -41,21 +59,39 @@ nepc_tier_tables <- function(tables) {
   for(col in c("hr_per_sd","hr_lo","hr_hi"))
     if(any(!is.na(tables$summary[[col]]) & (!is.finite(tables$summary[[col]]) | tables$summary[[col]]<=0)))
       stop("Invalid Cox hazard ratio")
-  lapply(tables,function(d) d[d$outcome %in% names(NEPC_TIER_SHOWN),,drop=FALSE])
+  lapply(tables,function(d) d[d$outcome %in% NEPC_TIER_ALL_SHOWN,,drop=FALSE])
 }
+
+nepc_tier_shown_tables <- function(tables,shown) lapply(tables,function(d) d[d$outcome %in% names(shown),,drop=FALSE])
 
 # Panel letters sit at the top left of each panel; no panel titles or column headers
 # (the caption describes the estimate, Wald P and events/patients columns).
-nepc_tier_panels <- function(tables) list(
-  figure_validation_panel(tables$summary,NEPC_TIER_SHOWN,
-    "hr_per_sd","hr_lo","hr_hi",NULL,
-    "HR per SD (log scale)",log_scale=TRUE,p_column="p_wald",tag="a",headers=FALSE),
-  figure_validation_panel(tables$auc,NEPC_TIER_SHOWN,
-    "mean_auc","mean_auc_lo","mean_auc_hi",NULL,
-    "Mean AUC(t)",show_outcomes=FALSE,tag="b",headers=FALSE))
+nepc_tier_panels <- function(tables,shown=NEPC_TIER_SHOWN) {
+  tables <- nepc_tier_shown_tables(tables,shown)
+  list(
+    figure_validation_panel(tables$summary,shown,
+      "hr_per_sd","hr_lo","hr_hi",NULL,
+      "HR per SD (log scale)",log_scale=TRUE,p_column="p_wald",tag="a",headers=FALSE),
+    figure_validation_panel(tables$auc,shown,
+      "mean_auc","mean_auc_lo","mean_auc_hi",NULL,
+      "Mean AUC(t)",show_outcomes=FALSE,tag="b",headers=FALSE))
+}
 
-nepc_tier_scene <- function(tables) figure_validation_scene(nepc_tier_panels(tables),
+nepc_tier_scene <- function(tables,shown=NEPC_TIER_SHOWN) figure_validation_scene(nepc_tier_panels(tables,shown),
   widths=c(4.2,2.6,2.5,2.1))
+
+nepc_tier_caption <- function(figure) c(figure$title,figure$contrasts,figure_adjustment_terms_note(),
+  "Excluded-tier status uses original individual flags, checked against Stage-2 cumulative unions, over the entire recorded history including after the target event. These are retrospective conditional analyses, not deployable risk groups.",
+  "Controls have no recorded broad NEPC or pathology-tier NEPC. Missing labels and untiered broad NEPC are excluded; absence of a recorded diagnosis does not prove biological absence.",
+  "Raw frozen union-NEPC endpoint scores are reused for patients at risk at ADT days 0/180. No score training, LR, train/validation split or cutoff optimization.",
+  "Event date is the first dated pathology-tier NEPC union event after excluding unwanted tiers. Prior/undated target events are excluded.",
+  "Follow-up follows Figure 5b: patients are censored at death or last contact, whichever came first, and 3,650 days after the landmark; target events after the cap remain censored, not diagnosed negatives. For tiers 1–3 the only difference from Figure 5b is the control group.",
+  "a. Full-population score-only Cox HR per population SD, 95% Wald CI and nominal two-sided Wald P without multiplicity correction. HR and mean AUC(t) panels share aligned outcome/landmark rows. The text beside each panel gives the estimate (95% CI); in a, the second line gives the Wald P and events/patients, and in b, events/patients.",
+  "b. Raw-score survival-weighted IPCW mean AUC(t), using the existing federated week-grid estimator: event-time quartiles, at most 25 grid points, at least two supported horizons and >=50% grid coverage. This is not the arithmetic mean of four fixed-horizon AUCs.",
+  figure_mean_auc_note(),
+  "Patient-bootstrap 95% CIs use a fixed full-cohort grid, with censoring and support re-estimated per resample; at least ten valid draws required. Each cohort may have a different integration window; start/end times, valid horizons and bootstrap counts are exported.",
+  "The contrasts share controls and overlap in cases; they are not independent. Horizon controls include patients still event-free at that horizon, including later target cases.",
+  "Missing estimates/CIs are labeled. Source tables give exclusion counts, events/patients, integration windows and fit/bootstrap diagnostics. No C-index is plotted.")
 
 run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FALSE,render_overwrite=FALSE,dpi=200) {
   stage <- match.arg(stage,c("all","prepare","render"))
@@ -98,7 +134,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
       source_tables <- tables
       tables <- nepc_tier_tables(tables)
       prepared <- list(signature=signature,manifest=manifest,tables=tables,source_tables=source_tables,
-        plot=nepc_tier_scene(tables))
+        plots=lapply(NEPC_TIER_FIGURES,function(f) nepc_tier_scene(tables,f$shown)))
       figure_atomic_rds(prepared,snapshot)
     }
   }
@@ -107,59 +143,56 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
   if(is.null(prepared$source_tables)) stop("Missing manuscript statistics; rerun final_figure_data_prep.R")
   if(!identical(prepared$signature$mean_auc_display,figure_mean_auc_display()))
     stop("Mean AUC(t) display changed; rerun final_figure_data_prep.R with COMPASS_MEAN_AUC_DISPLAY=",figure_mean_auc_display())
-  if(prepared$manifest$schema_version!=2L || any(!prepared$tables$summary$outcome %in% names(NEPC_TIER_SHOWN)))
+  if(prepared$manifest$schema_version!=2L || is.null(prepared$plots) || !setequal(names(prepared$plots),names(NEPC_TIER_FIGURES)) ||
+     !setequal(prepared$tables$summary$outcome,NEPC_TIER_ALL_SHOWN))
     stop("Stale tier figure; rerun notebook 04 and figure preparation")
   if(stage!="prepare") {
     dir.create(file.path(output_root,"supplement"),recursive=TRUE,showWarnings=FALSE)
-    path <- file.path(output_root,"supplement",NEPC_TIER_FILENAME)
-    receipt <- file.path(cache,"rendered.rds")
-    signature <- list(prepared=prepared$signature,output=figure_absolute_path(output),
-      data=figure_absolute_path(data_root),dpi=dpi)
-    previous <- if(file.exists(receipt)) readRDS(receipt) else NULL
-    unchanged <- file.exists(path) && identical(previous$pdf,unname(tools::md5sum(path)))
-    if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
-      temporary <- tempfile(".nepc-tier-",tmpdir=dirname(path),fileext=".pdf")
-      ggplot2::ggsave(temporary,prepared$plot,width=FIGURE_MANUSCRIPT_WIDTH,height=5.8,dpi=dpi,device=figure_pdf_device,bg="white")
-      if(!file.rename(temporary,path)) stop("Cannot publish NEPC tier figure")
+    for(key in names(NEPC_TIER_FIGURES)) {
+      figure <- NEPC_TIER_FIGURES[[key]]
+      path <- file.path(output_root,"supplement",figure$filename)
+      # S6 keeps its original receipt name so an unchanged S6 PDF is not redrawn.
+      receipt <- file.path(cache,if(key=="S6") "rendered.rds" else paste0("rendered_",key,".rds"))
+      signature <- list(prepared=prepared$signature,output=figure_absolute_path(output),
+        data=figure_absolute_path(data_root),dpi=dpi,figure=key)
+      if(key=="S6") signature$figure <- NULL
+      previous <- if(file.exists(receipt)) readRDS(receipt) else NULL
+      unchanged <- file.exists(path) && identical(previous$pdf,unname(tools::md5sum(path)))
+      if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
+        temporary <- tempfile(".nepc-tier-",tmpdir=dirname(path),fileext=".pdf")
+        ggplot2::ggsave(temporary,prepared$plots[[key]],width=FIGURE_MANUSCRIPT_WIDTH,height=5.8,dpi=dpi,device=figure_pdf_device,bg="white")
+        if(!file.rename(temporary,path)) stop("Cannot publish NEPC tier figure ",key)
+      }
+      shown <- nepc_tier_shown_tables(prepared$tables,figure$shown)
+      data_out <- file.path(data_root,"supplement",figure$data)
+      dir.create(data_out,recursive=TRUE,showWarnings=FALSE)
+      for(name in names(shown)) utils::write.csv(shown[[name]],file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
+      jsonlite::write_json(prepared$manifest,file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)
+      if(key=="S6") {
+        # Previous filenames are archived after the renumbered figure is published.
+        for(retired in c(file.path(output,"nepc_tiers_excluding_higher.pdf"),
+                        file.path(dirname(output),"S8_nepc_tier_specificity.pdf"),
+                        file.path(dirname(output),"S7_nepc_tier_specificity.pdf"))) if(file.exists(retired)) {
+          parent <- file.path(cache,"previous_exports")
+          dir.create(parent,showWarnings=FALSE)
+          archive <- tempfile("renumbered-",tmpdir=parent)
+          dir.create(archive)
+          if(!file.rename(retired,file.path(archive,basename(retired)))) stop("Cannot retire ",retired)
+        }
+        figure_retire_export_data(output,cache)
+      }
+      writeLines(nepc_tier_caption(figure),file.path(data_out,"caption.txt"))
+      figure_atomic_rds(list(signature=signature,pdf=unname(tools::md5sum(path))),receipt)
+      panels <- nepc_tier_panels(prepared$tables,figure$shown)
+      manuscript_publish_standalone(config,file.path("supplement",figure$filename),
+        lapply(panels,`[[`,"plot"),
+        c(stats::setNames(shown,paste0("shown_",names(shown))),
+          stats::setNames(prepared$source_tables,paste0("source_",names(prepared$source_tables)))),
+        file.path(data_out,"caption.txt"),
+        list(preparation=prepared$signature,analysis_manifest=prepared$manifest,
+          figure_md5=unname(tools::md5sum(path))))
+      message("NEPC tier supplement ",key,": ",path)
     }
-    data_out <- file.path(data_root,"supplement","nepc_tier_specificity")
-    dir.create(data_out,recursive=TRUE,showWarnings=FALSE)
-    for(name in names(prepared$tables)) utils::write.csv(prepared$tables[[name]],file.path(data_out,paste0(name,".csv")),row.names=FALSE,na="")
-    jsonlite::write_json(prepared$manifest,file.path(data_out,"provenance.json"),auto_unbox=TRUE,pretty=TRUE)
-    # Previous filenames are archived after the renumbered figure is published.
-    for(retired in c(file.path(output,"nepc_tiers_excluding_higher.pdf"),
-                    file.path(dirname(output),"S8_nepc_tier_specificity.pdf"),
-                    file.path(dirname(output),"S7_nepc_tier_specificity.pdf"))) if(file.exists(retired)) {
-      parent <- file.path(cache,"previous_exports")
-      dir.create(parent,showWarnings=FALSE)
-      archive <- tempfile("renumbered-",tmpdir=parent)
-      dir.create(archive)
-      if(!file.rename(retired,file.path(archive,basename(retired)))) stop("Cannot retire ",retired)
-    }
-    figure_retire_export_data(output,cache)
-    writeLines(c("Supplementary Figure S6. NEPC tier specificity of the frozen no-DFCI XGBoost NEPC tiers 1–3 risk score.",
-      "Three contrasts versus non-NEPC at ADT days 0 and 180: tiers 1–3; tiers 2–3 excluding anyone ever tier 1; tier 3 excluding anyone ever tier 1 or 2. Notebook 04 also exports tier 1 only and tier 2 only (not shown).",
-      "Excluded-tier status uses original individual flags, checked against Stage-2 cumulative unions, over the entire recorded history including after the target event. These are retrospective conditional analyses, not deployable risk groups.",
-      "Controls have no recorded broad NEPC or pathology-tier NEPC. Missing labels and untiered broad NEPC are excluded; absence of a recorded diagnosis does not prove biological absence.",
-      "Raw frozen union-NEPC endpoint scores are reused for patients at risk at ADT days 0/180. No score training, LR, train/validation split or cutoff optimization.",
-      "Event date is the first dated pathology-tier NEPC union event after excluding unwanted tiers. Prior/undated target events are excluded.",
-      "Follow-up follows Figure 5b: patients are censored at death or last contact, whichever came first, and 3,650 days after the landmark; target events after the cap remain censored, not diagnosed negatives. For tiers 1–3 the only difference from Figure 5b is the control group.",
-      "a. Full-population score-only Cox HR per population SD, 95% Wald CI and nominal two-sided Wald P without multiplicity correction. HR and mean AUC(t) panels share aligned outcome/landmark rows. The text beside each panel gives the estimate (95% CI); in a, the second line gives the Wald P and events/patients, and in b, events/patients.",
-      "b. Raw-score survival-weighted IPCW mean AUC(t), using the existing federated week-grid estimator: event-time quartiles, at most 25 grid points, at least two supported horizons and >=50% grid coverage. This is not the arithmetic mean of four fixed-horizon AUCs.",
-      figure_mean_auc_note(),
-      "Patient-bootstrap 95% CIs use a fixed full-cohort grid, with censoring and support re-estimated per resample; at least ten valid draws required. Each cohort may have a different integration window; start/end times, valid horizons and bootstrap counts are exported.",
-      "The contrasts share controls and overlap in cases; they are not independent. Horizon controls include patients still event-free at that horizon, including later target cases.",
-      "Missing estimates/CIs are labeled. Source tables give exclusion counts, events/patients, integration windows and fit/bootstrap diagnostics. No C-index is plotted."),file.path(data_out,"caption.txt"))
-    figure_atomic_rds(list(signature=signature,pdf=unname(tools::md5sum(path))),receipt)
-    panels <- nepc_tier_panels(prepared$tables)
-    manuscript_publish_standalone(config,file.path("supplement",NEPC_TIER_FILENAME),
-      lapply(panels,`[[`,"plot"),
-      c(stats::setNames(prepared$tables,paste0("shown_",names(prepared$tables))),
-        stats::setNames(prepared$source_tables,paste0("source_",names(prepared$source_tables)))),
-      file.path(data_out,"caption.txt"),
-      list(preparation=prepared$signature,analysis_manifest=prepared$manifest,
-        figure_md5=unname(tools::md5sum(path))))
-    message("NEPC tier supplement: ",path)
   }
   invisible(list(snapshot=snapshot,output=output))
 }

@@ -935,17 +935,35 @@ FEDERATED_NO_DFCI_MODEL_COLORS <- c("Elastic-Net Cox, no DFCI"="#1F3D73",
 # (w_DFCI/<model>/, e.g. w_DFCI/deephit_lm0/; rhino_data_v3), each with an
 # optional adt/ subfolder. A family's
 # per-landmark files load together; the duplicate-key checks catch overlaps.
-# Mirrors federated_v2_export_files() in prepare_figure_data.py. rhino_data_v3's
-# <marker>/<model>_wo_adjustment_terms/ refits reuse the regular file names; they
-# are excluded here and read only by Supplementary Figure S10 (reviewer_supplements.R).
+# Mirrors federated_v2_export_files() in prepare_figure_data.py.
+# Elastic-net Cox and XGBoost come in two copies with the same file names: the regular
+# <marker>/<model>/ (adjustment terms kept at inference) and the rhino_data_v3 refit
+# <marker>/<model>_wo_adjustment_terms/ (adjust_only_mode="drop"). Since 2026-12-16 the refit
+# is the primary model everywhere (FEDERATED_PRIMARY_ADJUSTMENT, mirrors adjustment_terms.PRIMARY);
+# the other copy is excluded here and read only by Supplementary Figure S10 (reviewer_supplements.R).
+# A regular file whose primary refit is missing is an error, never a silent fallback.
+# Dynamic DeepHit and the predictive checklists have no refit and are read as delivered.
 FEDERATED_WO_ADJUSTMENT_SUFFIX <- "_wo_adjustment_terms"
+FEDERATED_PRIMARY_ADJUSTMENT <- "without"
+FEDERATED_ADJUSTMENT_FAMILY_DIRS <- c("elastic_net","xgboost")
+federated_regular_family_path <- function(relative)
+  grepl(paste0("(^|/)(w_DFCI|no_DFCI)/(",paste(FEDERATED_ADJUSTMENT_FAMILY_DIRS,collapse="|"),")/"),relative)
 federated_v2_export_files <- function(federated_path, file, variant="pooled") {
   marker <- FEDERATED_MULTIVARIABLE_VARIANTS[[variant]]$marker
   root <- dirname(federated_path)
   paths <- sort(unique(Sys.glob(c(file.path(root,paste0("*_",marker),c(file,file.path("adt",file))),
     file.path(root,"*","lm_*",marker,c(file,file.path("adt",file))),
     file.path(root,marker,"*",c(file,file.path("adt",file)))))))
-  paths[!grepl(paste0(FEDERATED_WO_ADJUSTMENT_SUFFIX,"/"),substring(paths,nchar(root)+1L),fixed=TRUE)]
+  relative <- substring(paths,nchar(root)+2L)
+  wo <- grepl(paste0(FEDERATED_WO_ADJUSTMENT_SUFFIX,"/"),relative,fixed=TRUE)
+  if(!identical(FEDERATED_PRIMARY_ADJUSTMENT,"without")) return(paths[!wo])
+  regular <- federated_regular_family_path(relative)
+  twins <- file.path(root,sub(paste0("(^|/)(w_DFCI|no_DFCI)/(",paste(FEDERATED_ADJUSTMENT_FAMILY_DIRS,collapse="|"),")/"),
+    paste0("\\1\\2/\\3",FEDERATED_WO_ADJUSTMENT_SUFFIX,"/"),relative[regular]))
+  if(any(!file.exists(twins)))
+    stop("Primary models are the refits without adjustment terms; missing: ",
+      paste(twins[!file.exists(twins)],collapse=", "),call.=FALSE)
+  paths[!regular]
 }
 
 # Per-landmark files are read as text and typed together, so a column that is
@@ -3016,7 +3034,8 @@ manuscript_transfer_caption <- function(no_d=FALSE,km_panels=TRUE) {
       if(km_panels) "Elastic-Net versions, the 0-day landmark, score × TP53/RB1/PTEN Kaplan-Meier curves, and head-to-head Kaplan-Meier grids are provided as supplementary figures. " else "",
       "The local and combined Cox models were fitted on the Dana-Farber patients they were evaluated on and were scored with stratified 5-fold cross-validated (out-of-fold) predictions; in the combined models, the transferred score was standardized within the evaluated patients. Gleason scores were used only if available before the landmark. ",
       sprintf("For %s, the transferred models were rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation, and age was age at sequencing. ",if(km_panels) seq_panels else "c"),
-      "Patients/events in panel a were 2,267/182 at day 0 and 2,197/158 at day 180 for platinum; 2,237/197 and 2,165/171 for AVPC; and 2,231/50 and 2,172/41 for NEPC. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve."))
+      "Patients/events in panel a were 2,267/182 at day 0 and 2,197/158 at day 180 for platinum; 2,237/197 and 2,165/171 for AVPC; and 2,231/50 and 2,172/41 for NEPC. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve."),
+    figure_adjustment_terms_note("Supplementary Figure 10"))
 }
 
 # Federated Figure 5 variant: XGBoost only, with the 5-year platinum panel.
@@ -3031,6 +3050,7 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
       "Score groups use cutpoints computed among the Dana-Farber patients at risk for each endpoint at the landmark, and among sequenced patients in e; they are not federated training cutoffs. Panels b-d use the ADT-initiation clock; all groups in e use the sequencing-date clock from day 180. ",
       "For e, the transferred model was rescored on laboratory values before the sequencing date plus the landmark, outcomes were measured from that point, the sequencing date was the report date of the tumor sequencing test reported closest to ADT initiation, Gleason scores were used only if available before the landmark, and competing risks were not modeled. ",
       "Elastic-Net versions, the 0-day landmark, score × TP53/RB1/PTEN Kaplan-Meier curves, and head-to-head Kaplan-Meier grids are provided as supplementary figures. ",
+      figure_adjustment_terms_note("Supplementary Figure 10")," ",
       "Patients/events in panel a were 2,267/182 at day 0 and 2,197/158 at day 180 for platinum; 2,237/197 and 2,165/171 for AVPC; and 2,231/50 and 2,172/41 for NEPC. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve.")),
     collapse="\n\n")
   if (extreme_percent == 20L) {
@@ -3048,14 +3068,16 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
 # shows XGBoost only (the three-model bars moved to Supplementary Figure 9) and
 # prints each mean AUC(t) above its bar; mirror the first sentences in the manuscript.
 manuscript_transfer_main_caption <- function() paste0(
-  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost model at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC; values above the bars give each mean AUC(t). The dynamic DeepHit and Elastic-Net Cox models are compared in Supplementary Figure 9. (b–h) also use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top score quintiles (Q1 vs Q5), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark.")
+  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost model at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC; values above the bars give each mean AUC(t). The dynamic DeepHit and Elastic-Net Cox models are compared in Supplementary Figure 9. (b–h) also use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top score quintiles (Q1 vs Q5), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark. ",
+  figure_adjustment_terms_note("Supplementary Figure 10"))
 
 # Supplementary Figure 9: Figure 5a for all three transferred federated models.
 manuscript_transfer_model_comparison_caption <- function() paste(c(
   "Supplementary Figure 9. Transfer of the three platinum-trained federated models to DFCI.",
   paste("Mean AUC(t) with 95% CIs of the federated XGBoost, dynamic DeepHit and Elastic-Net Cox models, trained for platinum treatment on Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data and applied unchanged to Dana-Farber patients,",
     "at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. Values above the bars give each mean AUC(t); the dotted line marks 0.5.",
-    "The XGBoost bars repeat Figure 5a. Each score is recomputed from laboratory inputs available before each landmark."),
+    "The XGBoost bars repeat Figure 5a. Each score is recomputed from laboratory inputs available before each landmark.",
+    figure_adjustment_terms_note("Supplementary Figure 10",deephit=TRUE)),
   "ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve; AVPC, aggressive-variant prostate cancer; CI, confidence interval; NEPC, neuroendocrine prostate cancer."),
   collapse="\n\n")
 
@@ -3165,11 +3187,13 @@ manuscript_captions_default <- function() {
       "Panels a and b display features with finite estimates, absolute log hazard ratios of at most 4, and confidence-interval upper-to-lower ratios below 100; mean-feature q values were calculated before these display exclusions. Panels c-f were drawn from aggregate site exports (binned means and Kaplan-Meier curves) without patient-level data. Cohorts included 22,140 patients (665 platinum events) at day 0 and 21,215 (565) at day 180; by site at day 0, Dana-Farber contributed 5,855 (230 events), Fred Hutch 3,275 (90), Johns Hopkins 3,070 (35), and MSK 9,940 (310). The trajectory analyses include 22,035 patients for PSA and 17,935 for testosterone. Site counts are rounded to the nearest 5 for disclosure control, and Kaplan-Meier follow-up is grouped into 30-day intervals. Cutoffs, group sizes, events, and log-rank P values for d and f are reported in federated_km_quintile_summary.csv. ADT, androgen-deprivation therapy; CBC, complete blood count; CMP, comprehensive metabolic panel; LFT, liver-function test; PSA, prostate-specific antigen; SD, standard deviation."),
     federated_04_multivariable=caption(
       "Federated Figure 4. Federated multivariable laboratory models for prediction of platinum treatment.",
+      figure_adjustment_terms_note("Supplementary Figure 10",deephit=TRUE),
       "Error bars on mean AUC(t) show 95% confidence intervals supplied with the federated held-out test metrics; bars without a supplied interval are marked CI unavailable.",
       "(a) Held-out test mean time-dependent area under the receiver-operating-characteristic curve, AUC(t), at 0 and 180 days after ADT initiation for Elastic-Net Cox and XGBoost survival models trained on all four sites and an age-only Cox baseline (hatched). When available, the dynamic DeepHit arm is also shown in a. Error bars denote 95% confidence intervals; values above the bars give each mean AUC(t). The dotted horizontal line marks 0.5. (b) Nonzero Elastic-Net Cox coefficients of the four-site model at each landmark, with up to 15 coefficients of largest absolute value displayed. Coefficients are plotted as hazard ratios (exponentiated coefficients) on a logarithmic axis centered at 1: ratios above 1 indicate higher platinum hazard and ratios below 1 lower hazard, conditional on the other selected features. Androgen-axis features are in bold in b and c. (c) XGBoost split-gain feature importance of the four-site model at each landmark, with up to 15 positive-gain features displayed. Colors in b and c identify laboratory categories.",
       "Models were trained on pooled Dana-Farber, Fred Hutch, Johns Hopkins, and Memorial Sloan Kettering data; test-set sample sizes/events were 4,429/133 at day 0 and 4,245/113 at day 180. Performance values are from held-out test sets rather than training or tuning cross-validation. Age, body height, identifiers, observation counts and missingness indicators are excluded before ranking features in b and c. Elastic-Net coefficients are signed log hazard-ratio coefficients. XGBoost gains are unsigned measures of split improvement and are not signed effects or SHAP values. When shown, dynamic DeepHit has no age-only baseline or feature-level coefficients; its held-out metrics use the same horizon grid. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve; SHAP, Shapley additive explanations."),
     federated_04_multivariable__full_features=caption(
       "Federated Figure 4 supplement. Federated model performance and the strongest feature values.",
+      figure_adjustment_terms_note("Supplementary Figure 10",deephit=FALSE),
       "Error bars on mean AUC(t) show 95% confidence intervals supplied with the federated held-out test metrics; bars without a supplied interval are marked CI unavailable.",
       "(a) Held-out mean AUC(t) for the full models and both age-only baselines at each landmark; error bars denote 95% confidence intervals. (b) Up to 20 Elastic-Net coefficients per landmark, ranked by absolute value. (c) Up to 20 XGBoost split gains per landmark. Panels b and c are chosen from all supplied features, including age, body height, observation counts, missingness indicators and zero-valued features when present. Colors identify feature categories.",
       "Models pool four sites. Coefficients are signed log hazard ratios; gains measure split improvement and do not encode direction. Identifier features, if present, are retained for audit; consult the accompanying data legend."),

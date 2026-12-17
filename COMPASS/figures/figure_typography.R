@@ -64,6 +64,15 @@ figure_mean_auc_note <- function() if(figure_mean_auc_ci())
   "Mean AUC(t) error bars show 95% CIs where available; missing CIs are marked unavailable." else
   "Mean AUC(t) values are printed above the bars or points to three decimal places; CIs remain in the source tables where available."
 
+# Since 2026-12-16 the primary elastic-net Cox / XGBoost models are the federated refits without adjustment
+# terms at inference (adjustment_terms.PRIMARY; FEDERATED_PRIMARY_ADJUSTMENT in figure_workflow.R). Every
+# caption showing them carries this note; supplement names the comparison figure in the caption's own style.
+figure_adjustment_terms_note <- function(supplement="Supplementary Figure S10", deephit=FALSE) paste0(
+  "The elastic-net Cox and XGBoost models use no adjustment terms at inference: the laboratory observation counts and",
+  " missing-value indicators were fitted during federated training and dropped before export, so predictions use the",
+  " laboratory features and age alone (the same models keeping these terms are compared in ",supplement,").",
+  if(deephit) " The dynamic DeepHit model was not refit without adjustment terms and is used as delivered." else "")
+
 # Callers supply value/lo/hi and preserve their existing grouping/dodge. values=TRUE (vertical bars, ci
 # display) also prints each estimate to two decimals above the top of its CI (Figures 4 and 5, 2026-12-16).
 figure_mean_auc_layer <- function(position=ggplot2::position_identity(), horizontal=FALSE, width=.22,

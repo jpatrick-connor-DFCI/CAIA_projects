@@ -123,10 +123,11 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | `main/06_ihc_validation.pdf` | `ihc_validation.R` (deprecated notebook `deprecated_05_LR_for_IHC`): four outcome-specific maps of binary AUC versus survival mean AUC(t), with marginal CIs; four IHC outcomes (any IHC, NE marker-positive, AR marker-negative, strict NE+/AR-) |
 | `main/06_ihc_validation_v2.pdf` | `reviewer_supplements.R` (notebook `manuscript/05_IHC_v2`): candidate Figure 6 v2; (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss, with an OR (95% CI) / P (LRT) table and top/bottom-quintile n/N (%) as the rightmost columns, (b–c) ROC curves of out-of-fold LR predictions (stratified 5-fold by event status) for IHC testing and NE-positive IHC; days 0/180 |
 | `supplement/S6_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
+| `supplement/S6a_nepc_tier_specificity_excluding_tier3.pdf` | `nepc_tier_specificity.R` (notebook 04) |
 | `supplement/S7_metastatic_transfer.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 04): elastic-net Cox, XGBoost and dynamic DeepHit mean AUC(t) for platinum, NEPC (t1–t3) and strict AVPC in all patients and three metastatic cohorts |
 | `supplement/S8_avpc_criteria.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 07): AVPC criterion counts and exact combinations, and XGBoost mean AUC(t) for strict AVPC and C1, C3, C4, C7 |
 | `supplement/S9_transfer_model_comparison.pdf` | `manuscript_renders_plan()` (`federated_05_transfer_no_dfci__model_comparison`): Figure 5a's mean AUC(t) bars for all three transferred models (XGBoost, dynamic DeepHit, elastic-net Cox); Figure 5a itself shows XGBoost only |
-| `supplement/S10_models_without_adjustment_terms.pdf` | `reviewer_supplements.R` (notebook `manuscript/04_federated_transfer` last section): elastic-net Cox and XGBoost refit without adjustment terms vs the regular models; (a) federated held-out test mean AUC(t), platinum, trained with and without Dana-Farber, (b) DFCI transfer of the no-Dana-Farber models for platinum, NEPC (t1–t3) and strict AVPC |
+| `supplement/S10_models_with_adjustment_terms.pdf` | `reviewer_supplements.R` (notebook `manuscript/04_federated_transfer` last section): elastic-net Cox and XGBoost with adjustment terms at inference vs the primary models without them; (a) federated held-out test mean AUC(t), platinum, trained with and without Dana-Farber, (b) DFCI transfer of the no-Dana-Farber models for platinum, NEPC (t1–t3) and strict AVPC |
 | `supplement/federated_checklist_transfer/*.pdf` | Landmark × horizon checklists; AUC for platinum, NEPC tiers 1 / 1–2 / 1–3 and AVPC, KM for platinum, NEPC tiers 1–3 and AVPC (as Figure 5) |
 
 The numbered checklist-transfer S7 and Cox-cohort S9 have been removed (S9 is now the transfer model comparison); the former
@@ -217,11 +218,11 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
 | `transfer_checklists` | `06_transfer_checklists/` | Unnumbered transfer checklist alternatives, plus one panel per landmark x horizon |
 | `ihc_validation` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation/`) | Original Fig 6, deprecated notebook `deprecated_05_LR_for_IHC`: raw risk-score binary AUC, full-population Cox HR with p-values, mean AUC(t); days 0/180 |
-| `nepc_tier_specificity` (enabled by default) | `supplement/S6_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 6, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180 |
+| `nepc_tier_specificity` (enabled by default) | `supplement/S6_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 6, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180. Also renders the mirror S6a, `supplement/S6a_nepc_tier_specificity_excluding_tier3.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity_excluding_tier3/`): tiers 1–3, tiers 1–2 excluding tier 3, tier 1 excluding tiers 2–3 |
 | `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation_v2.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 v2, notebook 05_IHC_v2: the notebook's compiled A–C panels restyled for the manuscript; the original Fig 6 is still rendered |
 | `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, testing section 04: one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
 | `avpc_criteria` (enabled by default) | `supplement/S8_avpc_criteria.pdf` (data in `ADT_figure_data/supplement/avpc_criteria/`) | Supplementary Fig 8, testing section 07: (a) cases per criterion, (b) UpSet combinations, (c) S6-style mean AUC(t) forest for strict AVPC, C1, C3, C4, C7 |
-| `adjustment_terms` (enabled by default) | `supplement/S10_models_without_adjustment_terms.pdf` (data in `ADT_figure_data/supplement/adjustment_terms/`) | Supplementary Fig 10, notebook 04's last section: rows elastic-net Cox / XGBoost, bars with vs without adjustment terms by landmark; (a) federated held-out test by training pool, (b) DFCI transfer by endpoint |
+| `adjustment_terms` (enabled by default) | `supplement/S10_models_with_adjustment_terms.pdf` (data in `ADT_figure_data/supplement/adjustment_terms/`) | Supplementary Fig 10, notebook 04's last section: rows elastic-net Cox / XGBoost, bars without (primary, blue) vs with (grey) adjustment terms by landmark; (a) federated held-out test by training pool, (b) DFCI transfer by endpoint |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
 score export. It reuses frozen no-DFCI XGBoost scores for the union-NEPC endpoint.
@@ -262,8 +263,10 @@ COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/fi
 COMPASS_FIGURE_GROUPS=nepc_tier_specificity Rscript COMPASS/notebooks/figures/run_figure_render.R
 ```
 
-Output: `supplement/S6_nepc_tier_specificity.pdf`, with aggregate CSVs, provenance and
-caption in `supplement/nepc_tier_specificity/` under the figure data root (see below). A previous
+Output: `supplement/S6_nepc_tier_specificity.pdf` (excluding the more specific tiers) and its mirror
+`supplement/S6a_nepc_tier_specificity_excluding_tier3.pdf` (tiers 1–2 excluding tier 3; tier 1 excluding tiers 2–3),
+both from one prepared snapshot, with aggregate CSVs, provenance and caption in `supplement/nepc_tier_specificity/`
+and `supplement/nepc_tier_specificity_excluding_tier3/` under the figure data root (see below). A previous
 `nepc_tiers_excluding_higher.pdf` is moved into the cache. Validate with
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
 
@@ -307,27 +310,30 @@ dynamic DeepHit arm (not in `transfer_scores.csv`) with notebook 04's frame buil
 the notebook's 10-event floor are drawn as n/e. Validate with `pytest tests/test_reviewer_v3.py`
 and `Rscript tests/test_reviewer_supplements.R`.
 
-### S10 (notebook 04, models without adjustment terms)
+### Primary models without adjustment terms, and S10 (notebook 04, models with adjustment terms)
 
 rhino_data_v3 ships each multivariable family refit with `adjust_only_mode="drop"` in
-`<pool>/<family>_wo_adjustment_terms/` (elastic-net Cox and XGBoost for both pools; the with-Dana-Farber elastic-net
-refit is expected but not yet delivered). The folders reuse the regular file names, so notebook 04's `find_bundles` and
-`federated_v2_export_files()` (R and Python) skip them; Figure 4/5 inputs are unchanged. The last section of
-`04_federated_transfer.ipynb` (`COMPASS/federated_models/adjustment_terms.py`) compiles both pools' federated
-held-out metrics, scores the no-DFCI refits on DFCI with the Figure 5 frames, seed and bootstrap, computes the paired
-mean AUC(t) difference against the regular models, and writes `federated_heldout_metrics.csv`,
+`<pool>/<family>_wo_adjustment_terms/` (elastic-net Cox and XGBoost for both pools). **Since 2026-12-16 these refits
+are the primary elastic-net Cox / XGBoost models in every figure**: `federated_v2_export_files()` (R and Python) reads
+them for Figure 4 and skips the regular `<pool>/elastic_net/` / `<pool>/xgboost/` copies (same file names), and
+notebook 04's `find_bundles` scores them, so Figure 5, S6/S6a, S7–S9 and Figure 6 follow through `transfer_scores.csv`.
+A regular file without its refit stops the render (`FEDERATED_PRIMARY_ADJUSTMENT`, `adjustment_terms.PRIMARY`);
+DeepHit and the checklists have no refit and are read as delivered. The last section of `04_federated_transfer.ipynb`
+(`COMPASS/federated_models/adjustment_terms.py`) compiles both versions' federated held-out metrics, scores the regular
+no-DFCI models (adjustment terms kept at inference) on DFCI with the Figure 5 frames, seed and bootstrap, computes the
+paired mean AUC(t) difference (without − with), and writes `federated_heldout_metrics.csv`,
 `transfer_metrics.csv`, `transfer_paired_delta.csv` and `figure_manifest.json` to
-`<transfer_no_dfci>/wo_adjustment_terms/` (`COMPASS_ADJUSTMENT_TERMS_ROOT` overrides). It shares the S7/S8 runner:
+`<transfer_no_dfci>/adjustment_terms/` (`COMPASS_ADJUSTMENT_TERMS_ROOT` overrides). It shares the S7/S8 runner:
 
 ```bash
 COMPASS_FIGURE_GROUPS=adjustment_terms Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
 COMPASS_FIGURE_GROUPS=adjustment_terms Rscript COMPASS/notebooks/figures/run_figure_render.R
 ```
 
-The renderer requires the regular models of both pools and both no-DFCI refits, and checks that each refit was
-tested on its regular model's federated test patients and DFCI risk sets. An undelivered refit (currently the with-Dana-Farber
-elastic-net Cox) keeps an empty placeholder slot labelled "Not yet available" and is named in the caption; it fills in
-once its folder exists and notebook 04 is rerun. Validate with `pytest tests/test_adjustment_terms.py` and
+The renderer requires the models with adjustment terms of both pools and both no-DFCI refits, and checks that both
+versions were tested on the same federated test patients and DFCI risk sets. A missing refit keeps an empty S10
+placeholder slot labelled "Not yet available" (Figure 4 refuses to render without it). The previous
+`S10_models_without_adjustment_terms.pdf` and its manuscript_data bundle are archived into the cache on the first render. Validate with `pytest tests/test_adjustment_terms.py` and
 `Rscript tests/test_adjustment_terms_figure.R`.
 
 The legacy `ihc_validation` group consumes the aggregate exports and final `figure_manifest.json` from

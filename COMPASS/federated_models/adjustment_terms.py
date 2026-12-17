@@ -1,31 +1,38 @@
-"""Federated models refit without adjustment terms: Supplementary Figure S10 inputs.
+"""Elastic-net Cox / XGBoost with and without adjustment terms at inference.
 
 rhino_data_v3 ships, next to each regular model folder, a refit fitted with
 ``adjust_only_mode="drop"`` in ``<pool>/<family>_wo_adjustment_terms/``.  The
 adjustment terms (lab ``n_observations`` counts, ``__missing`` indicators and
 static covariates) are fit during training and then dropped, so the shipped
 bundle's ``covariate_cols`` hold only the predictors and it scores with the
-ordinary :mod:`survival_common.federated_inference` path.  Delivered:
+ordinary :mod:`survival_common.federated_inference` path.
+
+Since 2026-12-16 these refits are the **primary** elastic-net Cox and XGBoost
+models everywhere (``PRIMARY = "without"``): Figure 4 (federated), notebook 04's
+transfer run (Figure 5, S6/S6a, S7-S9, Figure 6 and every reader of
+``transfer_scores.csv``).  The regular models, which keep the adjustment terms at
+inference, are the comparator in Supplementary Figure S10 only.  Dynamic DeepHit
+and the predictive checklists have no refit and are used as delivered.
 
 =========================  ==========  ========
-family                     w_DFCI      no_DFCI
+refit delivered            w_DFCI      no_DFCI
 =========================  ==========  ========
-elastic-net Cox            expected*   yes
+elastic-net Cox            cluster*    yes
 XGBoost                    yes         yes
 =========================  ==========  ========
 
-* Not in the 2026-12-16 copy; read from the same path once delivered. Until then its
-  row is kept empty (``delivered=False``) and S10 draws an empty placeholder slot.
+* On the cluster, not in the local 2026-12-16 copy. A missing pool x family keeps
+  its S10 row empty (``delivered=False``, an empty placeholder slot); Figure 4 and
+  notebook 04 refuse to fall back to the regular model.
 
 Notebook 04 (last section) uses this module to
 
-* compile the federated held-out test metrics of the regular and the refit
-  models for both training pools (``federated_heldout_metrics.csv``),
-* score the no-DFCI refits on the DFCI cohort with the same frames, seed and
-  bootstrap as the Figure 5 run, next to the regular models
-  (``transfer_metrics.csv``), and
-* compare each refit with its regular model on the same bootstrap resamples
-  (``transfer_paired_delta.csv``),
+* compile the federated held-out test metrics of both versions for both training
+  pools (``federated_heldout_metrics.csv``),
+* score the no-DFCI regular (comparator) models on the DFCI cohort with the same
+  frames, seed and bootstrap as the Figure 5 run, next to the primary models'
+  rows (``transfer_metrics.csv``), and
+* compare the two on the same bootstrap resamples (``transfer_paired_delta.csv``),
 
 then writes ``figure_manifest.json`` for ``figures/reviewer_supplements.R``.
 Only aggregate rows are written; patient scores stay in memory.
@@ -41,8 +48,12 @@ from survival_common import federated_endpoint_transfer as fet
 from survival_common import federated_scoring as fs
 
 WO_SUFFIX = "_wo_adjustment_terms"
-FIGURE = "S10_models_without_adjustment_terms"
-OUTPUT_SUBDIR = "wo_adjustment_terms"
+# Which version is the primary model ("without" = the *_wo_adjustment_terms refits).
+# Mirrors FEDERATED_PRIMARY_ADJUSTMENT in figures/figure_workflow.R and prepare_figure_data.py.
+PRIMARY = "without"
+COMPARATOR = "with" if PRIMARY == "without" else "without"
+FIGURE = "S10_models_with_adjustment_terms"
+OUTPUT_SUBDIR = "adjustment_terms"
 FAMILY_DIRS = {"elastic_net_cox": "elastic_net", "xgboost_cox": "xgboost"}
 BUNDLE_FILES = {"elastic_net_cox": "cox_federated_elasticnet_model_adt.json",
                 "xgboost_cox": "xgboost_federated_model_adt.json"}
@@ -67,12 +78,36 @@ TRANSFER_COLUMNS = ("n_patients", "n_events", "c_index", "c_index_lo", "c_index_
 
 
 def is_wo_adjustment_path(path, root) -> bool:
-    """True when ``path`` lies in a ``*_wo_adjustment_terms`` folder under ``root``.
-
-    Notebook 04's bundle search and the federated figure loaders skip these
-    folders: they hold a second copy of each family under the same file names.
-    """
+    """True when ``path`` lies in a ``*_wo_adjustment_terms`` folder under ``root``."""
     return any(part.endswith(WO_SUFFIX) for part in Path(path).relative_to(root).parts)
+
+
+def is_regular_family_path(path, root) -> bool:
+    """True when ``path`` lies in a regular ``<pool>/elastic_net/`` or ``<pool>/xgboost/`` folder."""
+    parts = Path(path).relative_to(root).parts
+    return any(a in POOLS and b in FAMILY_DIRS.values() for a, b in zip(parts, parts[1:]))
+
+
+def is_comparator_path(path, root, primary: str = PRIMARY) -> bool:
+    """True for the non-primary copy of an elastic-net / XGBoost model (same file names).
+
+    Notebook 04's bundle search skips these folders; only the S10 section reads them.
+    """
+    if primary not in ADJUSTMENTS:
+        raise ValueError(f"unknown primary adjustment {primary!r}")
+    return is_regular_family_path(path, root) if primary == "without" else is_wo_adjustment_path(path, root)
+
+
+def check_primary_paths(family: str, paths, root, primary: str = PRIMARY) -> None:
+    """Refuse a primary elastic-net / XGBoost bundle that is not the expected version."""
+    if family not in FAMILY_DIRS:
+        return
+    if not paths:
+        raise FileNotFoundError(f"no {family} bundle {'without' if primary == 'without' else 'with'} adjustment "
+                                f"terms under {root}; expected {model_dir(root, 'no_DFCI', family, primary)}")
+    wrong = [p for p in paths if is_wo_adjustment_path(p, root) != (primary == "without")]
+    if wrong:
+        raise ValueError(f"{family}: not the primary ({primary} adjustment terms) version: {wrong}")
 
 
 def model_dir(root, pool: str, family: str, adjustment: str) -> Path:
@@ -81,9 +116,9 @@ def model_dir(root, pool: str, family: str, adjustment: str) -> Path:
     return Path(root) / pool / (FAMILY_DIRS[family] + (WO_SUFFIX if adjustment == "without" else ""))
 
 
-def bundle_paths(root, pool: str = "no_DFCI") -> dict[str, Path]:
-    """Delivered refit bundles of one pool, by family (a family not delivered is absent)."""
-    paths = {f: model_dir(root, pool, f, "without") / BUNDLE_FILES[f] for f in FAMILY_DIRS}
+def bundle_paths(root, pool: str = "no_DFCI", adjustment: str = COMPARATOR) -> dict[str, Path]:
+    """Delivered bundles of one pool and version, by family (a family not delivered is absent)."""
+    paths = {f: model_dir(root, pool, f, adjustment) / BUNDLE_FILES[f] for f in FAMILY_DIRS}
     return {f: p for f, p in paths.items() if p.is_file()}
 
 
@@ -133,9 +168,11 @@ def heldout_metrics(root) -> pd.DataFrame:
 
 def transfer_table(with_metrics: pd.DataFrame, without_metrics: pd.DataFrame,
                    endpoints=FIGURE_ENDPOINTS) -> pd.DataFrame:
-    """DFCI transfer metrics of the regular (``with``) and refit (``without``) models, one row per cell."""
+    """DFCI transfer metrics with (regular) and without (refit) adjustment terms, one row per cell."""
     frames = []
     for adjustment, d in (("with", with_metrics), ("without", without_metrics)):
+        if d is None or d.empty:
+            raise ValueError(f"no transfer metrics {adjustment} adjustment terms")
         d = d[d["model_family"].isin(FAMILY_DIRS) & d["endpoint"].isin(endpoints)
               & d["landmark_days"].isin(LANDMARKS) & d["config"].isin(CONFIGS)]
         keep = ["endpoint", "bundle", "model_family", "landmark_days", "config",
@@ -208,4 +245,5 @@ def export(out_dir, heldout: pd.DataFrame, transfer: pd.DataFrame, delta: pd.Dat
     for name, table in zip(FILES, (heldout, transfer, delta)):
         table.to_csv(out_dir / name, index=False)
     return write_figure_manifest(out_dir, list(FILES), figure=FIGURE, landmarks=list(LANDMARKS),
-                                 config="both", endpoints=list(FIGURE_ENDPOINTS), **metadata)
+                                 config="both", endpoints=list(FIGURE_ENDPOINTS), primary=PRIMARY,
+                                 **metadata)

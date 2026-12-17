@@ -54,7 +54,8 @@ hazard ratios, Kaplan–Meier curves, and clinical/sequencing subgroup results. 
 platinum-trained model weights need not be retrained for this endpoint change.
 
 The former S6 full-transfer clinical-model comparison is removed from the manuscript
-render plan; the NEPC tier-specificity figure is now S6 (formerly S7). Existing retired
+render plan; the NEPC tier-specificity figure is now S6 (formerly S7), with its mirror S6a
+(tiers 1–2 excluding tier 3; tier 1 excluding tiers 2–3). Existing retired
 PDFs are archived by the figure workflow. Underlying comparison analyses remain available.
 
 ## Repository structure
@@ -1067,15 +1068,23 @@ bundles trained with DFCI are not scored (DFCI patients would be in-sample).
   therefore do not matter. A family that has not been delivered yet is skipped
   with a warning. The checklist is read from its fixed path
   (`no_DFCI/predictive_checklists/`, else v2's `feature_set_models/no_DFCI/predictive_checklists/`).
-  The `*_wo_adjustment_terms/` refits reuse the regular file names and are skipped here (and by the
-  federated figure loaders); only the last section scores them.
-- **Refits without adjustment terms (Supplementary Figure S10, last section).** rhino_data_v3 ships the
-  elastic-net Cox and XGBoost refit with `adjust_only_mode="drop"` (`no_DFCI/{elastic_net,xgboost}_wo_adjustment_terms/`;
-  with-DFCI elastic-net Cox expected, an empty placeholder in S10 until delivered). `adjustment_terms.py` compiles both pools' federated held-out test metrics, scores the
-  no-DFCI refits on platinum, NEPC (t1–t3) and strict AVPC with the Figure 5 frames, seed and bootstrap, and
-  computes the paired mean AUC(t) difference against the regular models on the same resamples. Aggregates go to
-  `federated_transfer_adt_no_DFCI/wo_adjustment_terms/` with `figure_manifest.json`, read by the R group
-  `adjustment_terms` (`supplement/S10_models_without_adjustment_terms.pdf`).
+- **Primary models: no adjustment terms at inference (since 2026-12-16).** Elastic-net Cox and XGBoost are the
+  rhino_data_v3 refits with `adjust_only_mode="drop"` (`<pool>/{elastic_net,xgboost}_wo_adjustment_terms/`): the lab
+  observation counts and missing-value indicators are fit during training and dropped before export, so predictions
+  use the laboratory features and age alone. They are used everywhere: Figure 4 (federated, via
+  `federated_v2_export_files()` in R and Python), this notebook's transfer run and therefore every reader of
+  `transfer_scores.csv` / `transfer_run.json` (Figures 5–6, S6/S6a, S7–S9, the text-interpretability notebooks).
+  The regular `<pool>/elastic_net/` and `<pool>/xgboost/` folders (same file names, adjustment terms kept) are
+  skipped by the bundle search and the figure loaders; a missing refit is an error, never a fallback. The switch is
+  `adjustment_terms.PRIMARY` (mirrored by `FEDERATED_PRIMARY_ADJUSTMENT` in `figure_workflow.R` and
+  `prepare_figure_data.py`). Dynamic DeepHit and the predictive checklists have no refit and are used as delivered.
+- **Models with adjustment terms (Supplementary Figure S10, last section).** `adjustment_terms.py` compiles both
+  versions' federated held-out test metrics for both pools, scores the regular no-DFCI models on platinum, NEPC
+  (t1–t3) and strict AVPC with the Figure 5 frames, seed and bootstrap, and computes the paired mean AUC(t) difference
+  (without − with) on the same resamples. A pool × family whose refit is missing keeps an empty S10 placeholder slot.
+  Aggregates go to `federated_transfer_adt_no_DFCI/adjustment_terms/` with `figure_manifest.json`, read by the R group
+  `adjustment_terms` (`supplement/S10_models_with_adjustment_terms.pdf`; the earlier
+  `S10_models_without_adjustment_terms.pdf` is archived on the first render).
 - **Dynamic DeepHit only.** `fet.keep_training_arm` cuts the merged DeepHit bundle to the
   dynamic arm's full models plus the landmark arm's age-only model, which is its paired
   comparator. DeepHit is scored in its own run (same seed, frames and bootstrap resamples) and
