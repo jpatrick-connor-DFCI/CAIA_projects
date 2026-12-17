@@ -222,7 +222,7 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_checklists` | `06_transfer_checklists/` | Unnumbered transfer checklist alternatives, plus one panel per landmark x horizon |
 | `nepc_tier_specificity` (enabled by default) | `supplement/S8_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 8, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180, decluttered like Figure 6a (one label per contrast, headed estimate / P (Wald) / Events/N table, Day key in panel a, no footer). The mirror S6a was retired 2026-12-16 |
 | `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 (formerly "v2"), notebook 05_IHC_v2: the notebook's compiled A–C panels restyled for the manuscript |
-| `ihc_validation_tested` (enabled by default) | `main/06_ihc_validation_tested.pdf` (data in `ADT_figure_data/main/ihc_validation_tested/`) | Alternate Fig 6 among tested patients, notebook 05_IHC_v2 (last analysis section): (a) continuous-score ORs for NE-positive IHC, prostate-lineage loss and AR loss among patients with documented staining; (b–d) ROC curves of out-of-fold LR predictions for the same three outcomes. Not a numbered manuscript figure |
+| `ihc_validation_tested` (disabled by default) | `main/06_ihc_validation_tested.pdf` (data in `ADT_figure_data/main/ihc_validation_tested/`) | Alternate Fig 6 among tested patients, notebook 05_IHC_v2 (last analysis section): (a) continuous-score ORs for NE-positive IHC, prostate-lineage loss and AR loss among patients with documented staining; (b–d) ROC curves of out-of-fold LR predictions for the same three outcomes. Not a numbered manuscript figure |
 | `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, testing section 04: one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
@@ -297,9 +297,9 @@ cohort to patients with documented staining in the window (`TESTED_POPULATION`: 
 `tested_subset/` folder inside the Figure 6 export root. Three outcomes are required at both landmarks (six OR
 rows, one population, the same tested cohort for every outcome), each with a ROC panel; IHC testing is not an
 outcome. ORs stay per SD of all scored patients and the quintile columns keep the all-scored cutoffs, so
-panel a is directly comparable with Figure 6a. It writes `main/06_ihc_validation_tested.pdf` and stops with a
-message to rerun the notebook when `tested_subset/` has not been exported yet; set its toggle to `FALSE` in
-`figure_run.R` to skip it.
+panel a is directly comparable with Figure 6a. It is disabled by default (2026-12-17): set its toggle to `TRUE`
+in `figure_run.R`, or name it in `COMPASS_FIGURE_GROUPS`, to write `main/06_ihc_validation_tested.pdf`. When
+enabled it stops with a message to rerun the notebook if `tested_subset/` has not been exported yet.
 
 Validate with `pytest tests/test_figure6_testing.py`, `Rscript tests/test_figure6_v2.R` and
 `Rscript tests/test_figure6_tested.R`.

@@ -41,7 +41,7 @@ FIGURES <- c(
   nepc_tier_specificity   = TRUE,  # notebook 04: NEPC tiers excluding higher tiers (S8)
   metastatic_transfer     = TRUE,  # testing/04: transfer within metastatic cohorts, EN / XGBoost / DeepHit (S7)
   ihc_validation_v2       = TRUE,  # manuscript/05_IHC_v2: main Figure 6, lineage-finding ORs (a) + OOF LR ROCs (b-c)
-  ihc_validation_tested   = TRUE)  # manuscript/05_IHC_v2 (tested_subset/): alternate Figure 6 among tested patients, ORs (a) + ROCs (b-d)
+  ihc_validation_tested   = FALSE) # manuscript/05_IHC_v2 (tested_subset/): alternate Figure 6 among tested patients, ORs (a) + ROCs (b-d); disabled 2026-12-17
 # Supplement order (2026-12-16): S1 cohort overview, S2 LLM vs metastatic, S3 cohort sensitivity, S4 checklist,
 # S5 models with adjustment terms, S6 transfer model comparison, S7 metastatic transfer, S8 NEPC tier specificity.
 # Retired 2026-12-16: the original IHC Figure 6 (ihc_validation), S6a, the AVPC-criteria S8 (avpc_criteria) and
