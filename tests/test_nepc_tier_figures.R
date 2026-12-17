@@ -66,7 +66,9 @@ local({
   # Decluttered like Figure 6a (2026-12-16): one y label per contrast, headed table, Day key in panel a only.
   table_a <- unique(ggplot2::layer_data(panels[[1]]$labels,2)$label)
   table_b <- unique(ggplot2::layer_data(panels[[2]]$labels,2)$label)
-  stopifnot(identical(table_a,c("HR (95% CI)","P (Wald)","Events/N")),identical(table_b,c("Estimate (95% CI)","Events/N")),
+  stopifnot(identical(table_a,c("HR (95% CI)","P (Wald)","Events/N")),identical(table_b,c("AUC (95% CI)","Events/N")),
+    # Each row prints its own estimate (a scalar ifelse once recycled row 1 to every row).
+    anyDuplicated(Filter(function(x) grepl("^[0-9.]+ [(]",x),ggplot2::layer_data(panels[[1]]$labels,1)$label))==0L,
     identical(as.character(panels[[1]]$plot$scales$get_scales("y")$labels),unname(NEPC_TIER_SHOWN)),
     "Day 180" %in% unlist(lapply(seq_along(panels[[1]]$plot$layers),function(i) ggplot2::layer_data(panels[[1]]$plot,i)$label)),
     !"Day 180" %in% unlist(lapply(seq_along(panels[[2]]$plot$layers),function(i) ggplot2::layer_data(panels[[2]]$plot,i)$label)),

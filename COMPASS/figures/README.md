@@ -105,13 +105,14 @@ clock. Each gene counts once if it has any alteration. Each
 score uses the corresponding ADT-landmark model and pre-landmark laboratory
 values. Score and Gleason do not require sequencing; missing Gleason does not
 restrict the score or gene sets. The continuous score includes all quintiles.
-Rows run in letter order: a, b, c/d/e, f/g/h. KM panels c/d/e compare score quintiles
+Rows run in letter order: a (mean AUC(t)), b/c/d (KM), e (Cox HR forest), f/g/h (probabilities); the KM row
+sits above the HR forest since 2026-12-16. KM panels b/c/d compare score quintiles
 Q1 vs Q5. Panels f/g/h show 5-year event
 probabilities (`FEDERATED_TRANSFER_KM_HORIZON = 1825`) by score quintiles Q1 vs Q5 (`score_extreme`,
-as in c/d/e; `probability_half=FALSE`; the `score_half` median split remains available), Gleason
+as in b/c/d; `probability_half=FALSE`; the `score_half` median split remains available), Gleason
 ≤7/≥8 and no/any TSG alteration; a group whose follow-up
 never reaches sequencing +5 years is labeled "Not estimable". Cox HR cells
-(panel b) are fitted whenever at least one event is observed
+(panel e) are fitted whenever at least one event is observed
 (`FEDERATED_TRANSFER_COX_HR_MIN_EVENTS = 1`); KM curves still need 5 events. Rerun
 R preparation before rendering to rebuild the HR table and scene cache.
 
@@ -267,7 +268,7 @@ provenance and caption in `supplement/nepc_tier_specificity/` under the figure d
 `nepc_tiers_excluding_higher.pdf` and the retired S6a PDF and data folder are moved into the cache. Validate with
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
 
-### Figure 6 (manuscript/05_IHC_v2.ipynb; formerly "Figure 6 v2")
+### Figure 6 (manuscript/05_IHC_v2.ipynb; formerly "Figure 6 v2"; 12 in wide, fonts ×1.2)
 
 Use [`05_IHC_v2.ipynb`](../notebooks/manuscript/05_IHC_v2.ipynb) for the current IHC analysis.
 It supersedes the deprecated `deprecated_05_LR_for_IHC.ipynb`.

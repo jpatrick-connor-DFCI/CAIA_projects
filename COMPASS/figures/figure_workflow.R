@@ -3097,7 +3097,7 @@ manuscript_transfer_xgboost_caption <- function(extreme_percent=10L) {
 # shows XGBoost only (the three-model bars moved to Supplementary Figure 6) and
 # prints each mean AUC(t) above its bar; mirror the first sentences in the manuscript.
 manuscript_transfer_main_caption <- function() paste0(
-  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost model at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. The dynamic DeepHit and Elastic-Net Cox models are compared in Supplementary Figure 6. (b–h) also use the XGBoost score. (b) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top score quintiles (Q1 vs Q5), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark. ",
+  "Figure 5. Transfer of platinum-trained federated models to DFCI. (a) Mean AUC(t) with 95% CIs of the federated XGBoost model at ADT days 0 and 180 for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC. The dynamic DeepHit and Elastic-Net Cox models are compared in Supplementary Figure 6. (b–h) also use the XGBoost score. (b–d) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves from ADT day 180 for the bottom and top score quintiles, with pointwise 95% CIs and log-rank tests. (e) Separate univariable Cox HRs with 95% Wald CIs and two-sided Wald P values for the score per SD in the full scored ADT risk set, Gleason score per point in the Gleason-available ADT cohort, and number of altered TP53/RB1/PTEN genes per gene in the sequencing cohort. The TSG clock starts at sequencing report date plus landmark, whereas score and Gleason use ADT landmarks. (f–h) Corresponding five-year event probabilities (1 − KM survival) from sequencing report date +180 days, stratified by the bottom and top score quintiles (Q1 vs Q5), Gleason ≤7/≥8, or no/any TSG alteration, with 95% CIs. The transferred score is recomputed from laboratory inputs available before each relevant landmark. ",
   figure_adjustment_terms_note("Supplementary Figure 5"))
 
 # Supplementary Figure 6: Figure 5a for all three transferred federated models.
@@ -3792,7 +3792,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   hr_family <- if(length(model_families)==1L) model_families else FEDERATED_TRANSFER_KM_FIGURE$model_family
   hr_panel <- if(is.null(cox_hr)) NULL else plot_federated_transfer_cox_hr(
     filter(cox_hr,landmark_days %in% settings$landmarks),hr_family,show_counts=FALSE,compact=TRUE)
-  if(!is.null(cox_hr) && is.null(hr_panel)) message("Federated Figure 5: no Cox hazard ratios for ",hr_family,"; omitting panel b")
+  if(!is.null(cox_hr) && is.null(hr_panel)) message("Federated Figure 5: no Cox hazard ratios for ",hr_family,"; omitting the Cox HR panel (e)")
   if(!is.null(hr_panel)) {
     plots[[2L]] <- hr_panel; titles <- c(titles,"Cox hazard ratio")
     legend <- c(legend,paste0("b: hazard ratios from unpenalized univariable Cox models of time to each endpoint from each landmark",
@@ -3845,7 +3845,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   if(!is.null(km) && !length(extra$plots)) message("Federated Figure 5: no KM panels estimable; omitting them")
   k <- length(extra$km)
   main_figure <- identical(key,"federated_05_transfer_no_dfci__top_bottom_20_all_endpoints")
-  # A single-line rotated label and tighter side margins widen c/d/e's plotting areas.
+  # A single-line rotated label and tighter side margins widen the KM panels (b-d since 2026-12-16).
   if(main_figure) for(i in seq_len(k)) extra$plots[[i]] <- extra$plots[[i]] +
     ggplot2::labs(y=gsub("\n"," ",extra$plots[[i]]$labels$y,fixed=TRUE))
   km_rows <- manuscript_transfer_panel_rows(n+seq_len(k))
@@ -3853,7 +3853,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
     rows <- c(rows,km_rows)
     row_heights <- c(row_heights,rep(MANUSCRIPT_TRANSFER_ROW_HEIGHTS["km"],length(km_rows)))
   }
-  # Probability panels (f-h) are shorter and the discrimination/KM rows (a, c-e) taller, so the rows are similar in height.
+  # Probability panels (f-h) are shorter and the discrimination/KM rows (a, b-d) taller, so the rows are similar in height.
   if(length(extra$probability_panels) && probability_endpoints) {
     row_heights[1L] <- 3.4
     if(k) row_heights[n+seq_along(km_rows)] <- 3.45
@@ -3868,6 +3868,23 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   }
   plots <- c(plots,extra$plots); titles <- c(titles,extra$titles); legend <- c(legend,extra$legend)
   row_heights <- unname(row_heights)
+  km_panels <- if(main_figure) n+seq_len(k) else integer()
+  # Main Figure 5 (2026-12-16): the KM row moves up to b-d and the Cox HR forest down to e, above the
+  # probabilities (f-h). Letters follow plot order, so the plots, their layout rows, heights, titles and
+  # legend letters are permuted together.
+  # Layout rows: a (1), the HR row (2), the KM row(s), then the probability row(s); n == 2 (no clinical panels).
+  if(main_figure && n_hr==1L && n==2L && k) {
+    order <- c(1L,n+seq_len(k),2L,setdiff(seq_along(plots),c(1L,2L,n+seq_len(k))))
+    position <- match(seq_along(plots),order)
+    row_order <- c(1L,2L+seq_along(km_rows),2L,setdiff(seq_along(rows),c(1L,2L,2L+seq_along(km_rows))))
+    rows <- lapply(rows[row_order],function(r) position[r])
+    row_heights <- row_heights[row_order]
+    plots <- plots[order]; titles <- titles[order]
+    relabel <- grepl("^[a-z]: ",legend)
+    old <- match(substr(legend[relabel],1,1),letters)
+    legend[relabel] <- paste0(letters[position[old]],substring(legend[relabel],2))
+    km_panels <- 1L+seq_len(k)
+  }
   # S6 is 10% taller than its previous 1.25-scaled layout.
   if(identical(key,"federated_05_transfer_no_dfci__no_d")) row_heights <- row_heights*1.25*1.10
   # Main Figure 05 gets 32% more horizontal space at the existing point sizes
@@ -3880,7 +3897,7 @@ manuscript_federated_transfer_no_dfci <- function(metrics,clinical=NULL,km=NULL,
   spec <- list(key=key,width=width,
     height=sum(row_heights),layout=do.call(rbind,rows),titles=titles,
     row_heights=row_heights,shared_legend_panels=integer(),
-    km_panels=if(main_figure) n+seq_len(k) else integer())
+    km_panels=km_panels)
   list(plot=manuscript_combine(plots,spec),spec=spec,data=metrics,panels=plots,legend=paste(
     c(legend,FEDERATED_TRANSFER_SPEC$source),collapse="\n"))
 }

@@ -180,28 +180,33 @@ figure_validation_table_panel <- function(d, outcomes, estimate, lo, hi, axis_ti
   d$value <- d[[estimate]]; d$lo <- d[[lo]]; d$hi <- d[[hi]]
   mean_auc <- identical(estimate,"mean_auc")
   show_ci <- !mean_auc || figure_mean_auc_ci()
-  top <- length(outcomes)*3; header <- top+.45; ylim <- c(.25,top+.9)
+  # Rows sit at base+2 (day 0) and base+1 (day 180); separators fall midway between groups (base+3); the
+  # header row sits just above the first group.
+  top <- length(outcomes)*3; header <- top+.2; ylim <- c(.4,top+.65)
   groups <- data.frame(outcome=names(outcomes),y=(length(outcomes)-seq_along(outcomes))*3+1.5)
   yscale <- function() ggplot2::scale_y_continuous(limits=ylim,breaks=groups$y,
     labels=if(show_outcomes) unname(outcomes) else rep("",nrow(groups)),expand=ggplot2::expansion(0))
-  estimate_text <- ifelse(!is.finite(d$value),"Not estimable",ifelse(!show_ci,sprintf("%.3f",d$value),
+  # show_ci is a scalar: branch with if(), not ifelse(), which would recycle the first row's text to every row.
+  estimate_text <- ifelse(!is.finite(d$value),"Not estimable",if(!show_ci) sprintf("%.3f",d$value) else
     ifelse(is.finite(d$lo) & is.finite(d$hi),sprintf("%.2f (%.2f–%.2f)",d$value,d$lo,d$hi),
-      sprintf("%.2f; CI unavailable",d$value))))
+      sprintf("%.2f; CI unavailable",d$value)))
   columns <- list(estimate_text)
   names(columns) <- if(show_ci) estimate_header else sub(" \\(95% CI\\)$","",estimate_header)
   if(!is.null(p_column)) columns[["P (Wald)"]] <- ifelse(!is.finite(d[[p_column]]),"—",
     ifelse(d[[p_column]]<.001,"<0.001",sprintf("%.3f",d[[p_column]])))
   columns[["Events/N"]] <- sprintf("%s/%s",format(d$events,trim=TRUE,big.mark=","),format(d$n,trim=TRUE,big.mark=","))
-  if(is.null(positions)) positions <- c(0,if(!is.null(p_column)) .5,1)
-  last <- length(columns)
+  # The first (estimate) column is left-aligned at its position; later columns are right-aligned at theirs.
+  if(is.null(positions)) positions <- c(0,if(!is.null(p_column)) .66,1)
   xlim <- if(log_scale) range(c(.8,1.25,d$value,d$lo,d$hi),finite=TRUE)*c(.85,1.15) else c(0,1)
   at <- function(f) if(log_scale) 10^(log10(xlim[1])+f*diff(log10(xlim))) else xlim[1]+f*diff(xlim)
   theme <- ggplot2::theme_classic() + figure_font_theme() +
     ggplot2::theme(legend.position="none",axis.ticks.y=ggplot2::element_blank(),
       axis.line.y=ggplot2::element_blank(),plot.margin=ggplot2::margin(8,8,8,8))
   plot <- ggplot2::ggplot(d,ggplot2::aes(value,y,color=landmark,shape=landmark)) +
-    ggplot2::geom_hline(yintercept=seq(.5,top,by=3),color="grey92",linewidth=.35) +
-    ggplot2::geom_vline(xintercept=if(log_scale) 1 else .5,linetype="dashed",color="grey65") +
+    (if(length(outcomes)>1) ggplot2::geom_hline(yintercept=seq(3,top-3,by=3),color="grey88",linewidth=.35)) +
+    # The reference line stops below the header row so it never crosses the key.
+    ggplot2::annotate("segment",x=if(log_scale) 1 else .5,xend=if(log_scale) 1 else .5,y=ylim[1],yend=top-.4,
+      linetype="dashed",color="grey65") +
     (if(mean_auc) figure_mean_auc_layer(horizontal=TRUE,width=.16) else
       ggplot2::geom_errorbar(ggplot2::aes(xmin=lo,xmax=hi),orientation="y",width=.16,linewidth=.6,na.rm=TRUE)) +
     ggplot2::geom_point(size=2.5,na.rm=TRUE) +
@@ -209,18 +214,20 @@ figure_validation_table_panel <- function(d, outcomes, estimate, lo, hi, axis_ti
     ggplot2::scale_shape_manual(values=c(`Day 0`=16,`Day 180`=17),drop=FALSE) + yscale() +
     ggplot2::labs(tag=tag,x=axis_title,y=NULL) + theme
   if(key) {
+    # Left-anchored with room for "Day 0" before the second symbol.
     legend_key <- data.frame(landmark=factor(c("Day 0","Day 180"),levels=c("Day 0","Day 180")),
-      value=at(c(.40,.68)),text_x=at(c(.43,.71)),y=header)
+      value=at(c(.04,.46)),text_x=at(c(.09,.51)),y=header)
     plot <- plot + ggplot2::geom_point(data=legend_key,size=2.5) +
       ggplot2::geom_text(data=legend_key,ggplot2::aes(text_x,y,label=landmark),inherit.aes=FALSE,hjust=0,
         color="black",size=FIGURE_FONT_SIZES[["body"]]/ggplot2::.pt,family=FIGURE_FONT)
   }
   if(!is.null(tag)) plot <- plot + ggplot2::theme(plot.tag.position="topleft",
     plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1))
-  plot <- plot + if(log_scale) ggplot2::scale_x_log10(limits=xlim) else
-    ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25),
+  plot <- plot + if(log_scale) ggplot2::scale_x_log10(limits=xlim,
+    breaks=function(lim) {b <- 2^(-4:6); b[b>=lim[1] & b<=lim[2]]},labels=function(b) format(b,trim=TRUE,drop0trailing=TRUE)) else
+    ggplot2::scale_x_continuous(limits=c(0,1),breaks=seq(0,1,.25),labels=c("0","","0.5","","1"),
       expand=ggplot2::expansion(if(mean_auc) c(.08,.08) else c(.02,.02)))
-  hjust <- function(j) if(j==last && positions[j]>.9) 1 else 0
+  hjust <- function(j) if(j==1L) 0 else 1
   cells <- do.call(rbind,lapply(seq_along(columns),function(j)
     data.frame(x=positions[j],y=d$y,label=columns[[j]],hjust=hjust(j))))
   headers <- data.frame(x=positions,y=header,label=names(columns),hjust=vapply(seq_along(columns),hjust,numeric(1)))
@@ -236,8 +243,16 @@ figure_validation_table_panel <- function(d, outcomes, estimate, lo, hi, axis_ti
 
 # Normalize before layout measurement, including plot-specific overrides. Keep
 # blank axes, label colors, rotations, margins and deliberate bold annotations.
+# options(compass.figure_font_scale=x) scales every role size for one figure (main Figure 6, 2026-12-16);
+# the default 1 leaves all other figures unchanged.
+figure_font_scale <- function() {
+  x <- getOption("compass.figure_font_scale",1)
+  if(!is.numeric(x) || length(x)!=1L || !is.finite(x) || x<=0) stop("compass.figure_font_scale must be a positive number")
+  x
+}
 figure_style_plot <- function(p, legend_size=NULL) {
   if(!inherits(p,"ggplot")) return(figure_style_grob(p))
+  scale <- figure_font_scale()
   complete <- ggplot2::theme_get() + p$theme
   roles <- c(text="body",plot.title="title",plot.subtitle="subtitle",plot.caption="caption",plot.tag="tag",
     axis.title="axis_title",axis.title.x="axis_title",axis.title.y="axis_title",
@@ -251,8 +266,8 @@ figure_style_plot <- function(p, legend_size=NULL) {
     if(!inherits(element,"element_text")) return(element)
     role <- roles[[field]]
     element$family <- FIGURE_FONT
-    element$size <- if(role == "legend" && !is.null(legend_size)) legend_size else
-      unname(FIGURE_FONT_SIZES[[role]])
+    element$size <- scale*(if(role == "legend" && !is.null(legend_size)) legend_size else
+      unname(FIGURE_FONT_SIZES[[role]]))
     if(field!="plot.subtitle") element$face <- figure_font_face(role)
     element$lineheight <- 1
     element
@@ -266,7 +281,7 @@ figure_style_plot <- function(p, legend_size=NULL) {
     # Checklist cards explicitly size their text and spacing together.
     font_size <- layer$figure_font_size
     if(is.null(font_size)) font_size <- FIGURE_FONT_SIZES[["body"]]
-    copy$aes_params$size <- font_size / ggplot2::.pt
+    copy$aes_params$size <- scale * font_size / ggplot2::.pt
     if(!is.null(copy$geom_params$size.unit)) copy$geom_params$size.unit <- "mm"
     copy
   })

@@ -260,7 +260,12 @@ figure6_v2_row <- function(panel, widths) {
 
 # The forest's y labels are outcome names only (2026-12-16), so the table gets the width for its five columns.
 FIGURE6_V2_ROW_WIDTHS <- c(4.4,5.6)
+# 2026-12-16: Figure 6 is 20% wider than the shared manuscript canvas, with every font 20% larger (the
+# table columns keep their spacing because the width grows with the text); height 9.6 -> 10.4 in.
+FIGURE6_V2_WIDTH <- FIGURE_MANUSCRIPT_WIDTH*1.2
+FIGURE6_V2_FONT_SCALE <- 1.2
 figure6_v2_scene <- function(tables, manifest=NULL) {
+  old <- options(compass.figure_font_scale=FIGURE6_V2_FONT_SCALE); on.exit(options(old),add=TRUE)
   tail <- if(is.null(manifest$tail_fraction)) 20 else 100*manifest$tail_fraction
   p <- figure6_v2_panels(tables,tail)
   roc <- gridExtra::arrangeGrob(figure_plot_grob(p$roc_ihc),figure_plot_grob(p$roc_ne),ncol=2)
@@ -303,7 +308,7 @@ REVIEWER_SUPPLEMENTS <- list(
     tables=figure6_v2_tables,scene=figure6_v2_scene,
     panels=function(t) {p <- figure6_v2_panels(t); list(p$association$plot,p$association$labels,p$roc_ihc,p$roc_ne)},
     # OOF probability thresholds are per-patient values; they never enter the snapshot or manuscript_data.
-    private_columns="threshold",caption=figure6_v2_caption,height=9.6))
+    private_columns="threshold",caption=figure6_v2_caption,height=10.4,width=FIGURE6_V2_WIDTH))
 
 reviewer_supplement_input <- function(config, key) {
   root <- config$reviewer_v3_data_root
@@ -370,7 +375,7 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
     unchanged <- file.exists(path) && identical(previous$pdf,unname(tools::md5sum(path)))
     if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
       temporary <- tempfile(paste0(".",key,"-"),tmpdir=dirname(path),fileext=".pdf")
-      ggplot2::ggsave(temporary,prepared$plot,width=FIGURE_MANUSCRIPT_WIDTH,height=spec$height,dpi=dpi,
+      ggplot2::ggsave(temporary,prepared$plot,width=if(is.null(spec$width)) FIGURE_MANUSCRIPT_WIDTH else spec$width,height=spec$height,dpi=dpi,
         device=figure_pdf_device,bg="white")
       if(!file.rename(temporary,path)) stop("Cannot publish ",spec$figure)
     }

@@ -79,7 +79,7 @@ stopifnot(length(captions)==15,setequal(names(captions),c(local_keys,federated_k
   grepl("same sequenced patients with a Gleason score",captions[["federated_06_checklist_no_dfci"]],fixed=TRUE),
   !any(grepl("C-index",unname(captions),fixed=TRUE)),
   grepl("4,429/133",captions[["federated_04_multivariable"]],fixed=TRUE),
-  # Main Figure 5 is the manuscript caption verbatim (AUC a, Cox HRs b, KM c–e, probabilities f–h).
+  # Main Figure 5 is the manuscript caption verbatim (AUC a, KM b–d, Cox HRs e, probabilities f–h; 2026-12-16).
   startsWith(main5,"Figure 5. Transfer of platinum-trained federated models to DFCI. "),
   # 2026-12-16: panel a is XGBoost only; the three models moved to S6 (S9 until the reorder). No AUC values print above bars.
   grepl("federated XGBoost model at ADT days 0 and 180",main5,fixed=TRUE),
@@ -96,8 +96,8 @@ stopifnot(length(captions)==15,setequal(names(captions),c(local_keys,federated_k
     "Supplementary Figure 5. Federated elastic-net Cox and XGBoost models with adjustment terms at inference."),
   grepl("compared in Supplementary Figure 5",captions[["federated_04_multivariable"]],fixed=TRUE),
   grepl("for platinum, NEPC tier 1, NEPC tiers 1–2, NEPC tiers 1–3, and AVPC",main5,fixed=TRUE),
-  grepl("(b) Separate univariable Cox HRs",main5,fixed=TRUE),
-  grepl("(c–e) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves",main5,fixed=TRUE),
+  grepl("(e) Separate univariable Cox HRs",main5,fixed=TRUE),
+  grepl("(b–d) Platinum-free, NEPC tiers 1–3-free, and AVPC-free Kaplan–Meier curves",main5,fixed=TRUE),
   grepl("(f–h) Corresponding five-year event probabilities",main5,fixed=TRUE),
   !grepl("averaged over 1, 2, 3, and 5 years",main5,fixed=TRUE),
   # The unnumbered legacy checklist composite and the checklist grid show the same endpoint subsets.
@@ -690,16 +690,18 @@ fig5_hr <- manuscript_federated_transfer_no_dfci(transfer_metrics,NULL,km_tables
   key="federated_05_transfer_no_dfci__top_bottom_20_all_endpoints",model_families="xgboost_cox",probability=TRUE,
   extreme_percent=20L,probability_endpoints=TRUE,cox_hr=cox_hr)
 stopifnot(inherits(fig5_hr$plot,"gtable"),length(fig5_hr$panels)==8L,
-  identical(fig5_hr$spec$titles[-2],fig5_endpoints$spec$titles),fig5_hr$spec$titles[2]=="Cox hazard ratio",
-  all(fig5_hr$spec$layout[2,]==2L),identical(fig5_hr$spec$layout[3,],rep(3:5,each=2)),
-  identical(fig5_hr$spec$layout[4,],rep(6:8,each=2)),
+  # 2026-12-16: KM row moved up to b-d, Cox HR forest down to e (above the f-h probabilities).
+  identical(fig5_hr$spec$titles[-5],fig5_endpoints$spec$titles),fig5_hr$spec$titles[5]=="Cox hazard ratio",
+  identical(fig5_hr$spec$layout[2,],rep(2:4,each=2)),all(fig5_hr$spec$layout[3,]==5L),
+  identical(fig5_hr$spec$layout[4,],rep(6:8,each=2)),identical(fig5_hr$spec$km_panels,2:4),
+  grepl("e: hazard ratios from unpenalized",fig5_hr$legend,fixed=TRUE),
   abs(fig5_hr$spec$height-fig5_endpoints$spec$height-MANUSCRIPT_TRANSFER_ROW_HEIGHTS[["hr"]])<1e-9,
   grepl("the transferred Federated XGBoost score per SD",fig5_hr$legend,fixed=TRUE),
   grepl("using three analysis sets: the full scored ADT cohort",fig5_hr$legend,fixed=TRUE),
   grepl("follow-up from sequencing report + landmark",fig5_hr$legend,fixed=TRUE),
   grepl("TSG count (0–3), per additional altered gene",fig5_hr$legend,fixed=TRUE),
   grepl("Gleason score per 1-point increase",fig5_hr$legend,fixed=TRUE),
-  grepl("c: Kaplan-Meier platinum-free survival",fig5_hr$legend,fixed=TRUE),
+  grepl("b: Kaplan-Meier platinum-free survival",fig5_hr$legend,fixed=TRUE),
   grepl("f: Kaplan-Meier 5-year Platinum probability",fig5_hr$legend,fixed=TRUE),
   !grepl("hazard ratio",fig5_endpoints$legend,ignore.case=TRUE))
 # Main Figure 5 endpoint subsets: endpoints limit panel a, km_endpoints limit the HR, KM and probability panels.
@@ -707,7 +709,7 @@ fig5_subset <- manuscript_federated_transfer_no_dfci(transfer_metrics,NULL,km_ta
   key="federated_05_transfer_no_dfci__top_bottom_20_all_endpoints",model_families="xgboost_cox",probability=TRUE,
   extreme_percent=20L,probability_endpoints=TRUE,cox_hr=cox_hr,
   endpoints=c("platinum","nepc","avpc"),km_endpoints=c("platinum","avpc"))
-stopifnot(length(fig5_subset$panels)==6L,fig5_subset$spec$titles[2]=="Cox hazard ratio",
+stopifnot(length(fig5_subset$panels)==6L,fig5_subset$spec$titles[4]=="Cox hazard ratio",
   !grepl("NEPC-free",fig5_subset$legend,fixed=TRUE),
   identical(length(manuscript_federated_transfer_km(km_tables,probability=TRUE,extreme_percent=20L,
     probability_endpoints=TRUE,endpoints="platinum")$plots),2L),

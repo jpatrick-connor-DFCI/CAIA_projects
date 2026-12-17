@@ -65,13 +65,15 @@ nepc_tier_panels <- function(tables,shown=NEPC_TIER_SHOWN) {
   list(
     figure_validation_table_panel(tables$summary,shown,"hr_per_sd","hr_lo","hr_hi",
       "HR per SD (log scale)","HR (95% CI)",log_scale=TRUE,p_column="p_wald",tag="a",key=TRUE,
-      positions=c(0,.5,1)),
+      positions=c(0,.69,1)),
     figure_validation_table_panel(tables$auc,shown,"mean_auc","mean_auc_lo","mean_auc_hi",
-      "Mean AUC(t)","Estimate (95% CI)",show_outcomes=FALSE,tag="b",positions=c(0,1)))
+      "Mean AUC(t)","AUC (95% CI)",show_outcomes=FALSE,tag="b",positions=c(0,1)))
 }
 
-# Table columns are wider than the former two-line labels; the forest y labels are one line per contrast.
-NEPC_TIER_WIDTHS <- c(4.3,2.8,2.1,2.2)
+# Inches on the 10 in canvas: forest a (incl. contrast labels), table a, forest b, table b. The tables are sized
+# so the bold headers clear each other (estimate left-aligned; P and Events/N right-aligned).
+NEPC_TIER_WIDTHS <- c(3.5,2.75,1.75,2.0)
+NEPC_TIER_HEIGHT <- 4.4
 nepc_tier_scene <- function(tables,shown=NEPC_TIER_SHOWN) figure_validation_scene(nepc_tier_panels(tables,shown),
   widths=NEPC_TIER_WIDTHS,footer=FALSE)
 
@@ -155,7 +157,7 @@ run_nepc_tier_workflow <- function(config,stage,script_dir,prepare_overwrite=FAL
       unchanged <- file.exists(path) && identical(previous$pdf,unname(tools::md5sum(path)))
       if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
         temporary <- tempfile(".nepc-tier-",tmpdir=dirname(path),fileext=".pdf")
-        ggplot2::ggsave(temporary,prepared$plots[[key]],width=FIGURE_MANUSCRIPT_WIDTH,height=5.8,dpi=dpi,device=figure_pdf_device,bg="white")
+        ggplot2::ggsave(temporary,prepared$plots[[key]],width=FIGURE_MANUSCRIPT_WIDTH,height=NEPC_TIER_HEIGHT,dpi=dpi,device=figure_pdf_device,bg="white")
         if(!file.rename(temporary,path)) stop("Cannot publish NEPC tier figure ",key)
       }
       shown <- nepc_tier_shown_tables(prepared$tables,figure$shown)
