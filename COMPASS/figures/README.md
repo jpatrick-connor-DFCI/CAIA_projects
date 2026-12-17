@@ -97,16 +97,11 @@ redraws. Files previously owned by a figure's manifest are removed when no longe
 produced; untracked user files are preserved.
 
 The Figure 05 Cox-HR alternative uses three analysis sets at the 0- and
-180-day landmarks: the full scored ADT cohort for the continuous XGBoost score,
-the full cohort with valid pre-landmark Gleason for Gleason
+180-day landmarks: the full scored ADT cohort for the continuous XGBoost score
+(per SD), the full cohort with valid pre-landmark Gleason for Gleason (per point)
 on the ADT clock, and the sequenced cohort with known TP53/RB1/PTEN status for
-a single TSG-count HR (number of altered genes, 0–3) on the sequencing-report
-clock. Each gene counts once if it has any alteration. All three HRs are per SD
-(since 2026-12-17; Gleason was per point and TSG count per gene), each predictor
-standardized among its own analysis set's patients at risk for that endpoint and
-landmark. The table's `sd_score` column holds that SD, so `log_hr / sd_score` is
-the log HR per point or per gene. An HR table captured before the change is
-treated as stale: panel e is omitted with a message until preparation is rerun. Each
+a single TSG-count HR per additional altered gene (0–3) on the sequencing-report
+clock. Each gene counts once if it has any alteration. Each
 score uses the corresponding ADT-landmark model and pre-landmark laboratory
 values. Score and Gleason do not require sequencing; missing Gleason does not
 restrict the score or gene sets. The continuous score includes all quintiles.
@@ -227,6 +222,7 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_checklists` | `06_transfer_checklists/` | Unnumbered transfer checklist alternatives, plus one panel per landmark x horizon |
 | `nepc_tier_specificity` (enabled by default) | `supplement/S8_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 8, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180, decluttered like Figure 6a (one label per contrast, headed estimate / P (Wald) / Events/N table, Day key in panel a, no footer). The mirror S6a was retired 2026-12-16 |
 | `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 (formerly "v2"), notebook 05_IHC_v2: the notebook's compiled A–C panels restyled for the manuscript |
+| `ihc_validation_tested` (enabled by default) | `main/06_ihc_validation_tested.pdf` (data in `ADT_figure_data/main/ihc_validation_tested/`) | Alternate Fig 6 among tested patients, notebook 05_IHC_v2 (last analysis section): (a) continuous-score ORs for NE-positive IHC, prostate-lineage loss and AR loss among patients with documented staining; (b–d) ROC curves of out-of-fold LR predictions for the same three outcomes. Not a numbered manuscript figure |
 | `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, testing section 04: one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
@@ -294,7 +290,19 @@ COMPASS_FIGURE_GROUPS=ihc_validation_v2 Rscript COMPASS/notebooks/figures/final_
 COMPASS_FIGURE_GROUPS=ihc_validation_v2 Rscript COMPASS/notebooks/figures/run_figure_render.R
 ```
 
-Validate with `pytest tests/test_figure6_testing.py` and `Rscript tests/test_figure6_v2.R`.
+`ihc_validation_tested` is the same analysis restricted to tested patients, for comparison with Figure 6
+(where an untested patient counts as not having a finding). The notebook's last analysis section limits the
+cohort to patients with documented staining in the window (`TESTED_POPULATION`: `ihc_tested` by default, or
+`ne_tested` / `full_panel`) and writes the same two table names and their own `figure_manifest.json` to the
+`tested_subset/` folder inside the Figure 6 export root. Three outcomes are required at both landmarks (six OR
+rows, one population, the same tested cohort for every outcome), each with a ROC panel; IHC testing is not an
+outcome. ORs stay per SD of all scored patients and the quintile columns keep the all-scored cutoffs, so
+panel a is directly comparable with Figure 6a. It writes `main/06_ihc_validation_tested.pdf` and stops with a
+message to rerun the notebook when `tested_subset/` has not been exported yet; set its toggle to `FALSE` in
+`figure_run.R` to skip it.
+
+Validate with `pytest tests/test_figure6_testing.py`, `Rscript tests/test_figure6_v2.R` and
+`Rscript tests/test_figure6_tested.R`.
 
 ### S7 (testing notebook section 04)
 
@@ -397,7 +405,7 @@ still resolve.
 Set `COMPASS_MANUSCRIPT_FIG_ROOT` to the figures repository containing `main/`
 and `supplement/` to publish there directly. It defaults to
 `<COMPASS_FIG_ROOT>/ADT_figures`. The figure folder holds PDFs only. The data
-(tables, captions, methods and provenance) for `ihc_validation_v2`, `metastatic_transfer` and `nepc_tier_specificity`
+(tables, captions, methods and provenance) for `ihc_validation_v2`, `ihc_validation_tested`, `metastatic_transfer` and `nepc_tier_specificity`
 goes to `COMPASS_MANUSCRIPT_DATA_ROOT`, using the same
 `main/` and `supplement/` subpaths. That root defaults to:
 

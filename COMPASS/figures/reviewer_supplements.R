@@ -1,6 +1,8 @@
 # Notebook-fed figures rendered from aggregate tables only (no fits):
 #   S7  testing/reviewer_v3_testing.ipynb section 04: transfer mean AUC(t) within metastatic cohorts.
 #   Main Figure 6  manuscript/05_IHC_v2: IHC testing / lineage findings (formerly "Figure 6 v2").
+#   Alternate Figure 6 (tested patients)  manuscript/05_IHC_v2, last analysis section: NE-positive IHC,
+#     prostate-lineage loss and AR loss among patients with documented staining (figure_6_testing/tested_subset/).
 # Each notebook (section) writes its tables and figure_manifest.json (md5 per file); S7 to
 # <COMPASS_FIG_ROOT>/reviewer_v3_data/<section folder>/, Figure 6 to
 # <COMPASS_DATA_ROOT>/text_interpretation/post_landmark/figure_6_testing/. Changed or incomplete exports are refused.
@@ -121,33 +123,36 @@ FIGURE6_V2_LANDMARKS <- c(`0`="Day 0",`180`="Day 180")
 FIGURE6_V2_COLORS <- c(`Day 0`="#B58900",`Day 180`="#0072B2")   # as S8 (NEPC tiers)
 FIGURE6_V2_SHAPES <- c(`Day 0`=16,`Day 180`=17)
 
-figure6_v2_tables <- function(tables) {
+# `populations`: the accepted population values; the export must hold exactly one of them.
+figure6_v2_tables <- function(tables, outcomes=names(FIGURE6_V2_OUTCOMES), roc_outcomes=FIGURE6_V2_ROC_OUTCOMES,
+    populations="all_scored", label="Figure 6 v2") {
   d <- tables$figure6_compiled_data; roc <- tables$roc_points
   keys <- c("outcome","landmark_days")
   need <- c(keys,"population","n","events","odds_ratio","or_low","or_high","p_lrt","high_n","high_N","high_pct",
     "low_n","low_N","low_pct","auc","auc_low","auc_high")
   if(!all(need %in% names(d))) stop("Missing Figure 6 v2 columns: ",paste(setdiff(need,names(d)),collapse=", "))
   if(!all(c("landmark_days","population","outcome","fpr","tpr") %in% names(roc))) stop("Missing ROC point columns")
-  d <- d[d$population=="all_scored" & d$outcome %in% names(FIGURE6_V2_OUTCOMES) &
+  d <- d[d$population %in% populations & d$outcome %in% outcomes &
     d$landmark_days %in% as.numeric(names(FIGURE6_V2_LANDMARKS)),,drop=FALSE]
-  if(anyDuplicated(d[keys]) || nrow(d)!=length(FIGURE6_V2_OUTCOMES)*length(FIGURE6_V2_LANDMARKS))
-    stop("Figure 6 v2 needs all four outcomes at days 0 and 180; rerun notebook 05_IHC_v2")
-  if(any(!is.finite(d$n) | d$events<0 | d$events>d$n)) stop("Inconsistent Figure 6 v2 counts")
+  if(anyDuplicated(d[keys]) || nrow(d)!=length(outcomes)*length(FIGURE6_V2_LANDMARKS) || length(unique(d$population))!=1L)
+    stop(label," needs all ",length(outcomes)," outcomes at days 0 and 180 in one population; rerun notebook 05_IHC_v2")
+  population <- d$population[1]
+  if(any(!is.finite(d$n) | d$events<0 | d$events>d$n)) stop("Inconsistent ",label," counts")
   if(any(d$high_n>d$high_N | d$low_n>d$low_N | d$high_N>d$n | d$low_N>d$n,na.rm=TRUE)) stop("Invalid quintile counts")
-  if(any(is.finite(d$auc) & !d$outcome %in% FIGURE6_V2_ROC_OUTCOMES))
-    stop("Figure 6 v2 AUCs outside the ROC outcomes; rerun notebook 05_IHC_v2")
+  if(any(is.finite(d$auc) & !d$outcome %in% roc_outcomes))
+    stop(label," AUCs outside the ROC outcomes; rerun notebook 05_IHC_v2")
   for(v in list(c("odds_ratio","or_low","or_high"),c("auc","auc_low","auc_high"))) {
     x <- d[[v[1]]]; lo <- d[[v[2]]]; hi <- d[[v[3]]]
     if(any(is.finite(lo)!=is.finite(hi)) || any(lo>hi | x<lo | x>hi,na.rm=TRUE)) stop("Invalid interval: ",v[1])
   }
   if(any(c(d$auc,d$auc_low,d$auc_high)<0 | c(d$auc,d$auc_low,d$auc_high)>1,na.rm=TRUE)) stop("AUC outside [0,1]")
-  # Only the plotted all-scored curves; OOF probability thresholds stay in the notebook output.
-  roc <- roc[roc$population=="all_scored" & roc$outcome %in% FIGURE6_V2_ROC_OUTCOMES &
+  # Only the plotted curves of that population; OOF probability thresholds stay in the notebook output.
+  roc <- roc[roc$population==population & roc$outcome %in% roc_outcomes &
     roc$landmark_days %in% d$landmark_days,c("landmark_days","outcome","fpr","tpr"),drop=FALSE]
   if(any(roc$fpr<0 | roc$fpr>1 | roc$tpr<0 | roc$tpr>1)) stop("Invalid ROC points")
   for(i in which(is.finite(d$auc))) if(!any(roc$outcome==d$outcome[i] & roc$landmark_days==d$landmark_days[i]))
     stop("Missing ROC curve for ",d$outcome[i]," at day ",d$landmark_days[i])
-  d <- d[order(match(d$outcome,names(FIGURE6_V2_OUTCOMES)),d$landmark_days),,drop=FALSE]
+  d <- d[order(match(d$outcome,outcomes),d$landmark_days),,drop=FALSE]
   rownames(d) <- rownames(roc) <- NULL
   list(figure6_compiled_data=d,roc_points=roc)
 }
@@ -159,9 +164,10 @@ figure6_v2_count <- function(k,n) ifelse(is.finite(n) & n>0,sprintf("%s/%s (%.1f
   format(n,big.mark=",",trim=TRUE),100*k/n),"Unavailable")
 
 # Rows top to bottom: IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; day 0/180 per outcome.
+# The alternate tested-patients figure has no IHC-testing rows; spacing follows the outcomes present.
 figure6_v2_rows <- function(d) {
   d$landmark <- factor(unname(FIGURE6_V2_LANDMARKS[as.character(d$landmark_days)]),levels=FIGURE6_V2_LANDMARKS)
-  d$y <- -(seq_len(nrow(d))-1) - .45*(match(d$outcome,names(FIGURE6_V2_OUTCOMES))-1)
+  d$y <- -(seq_len(nrow(d))-1) - .45*(match(d$outcome,unique(d$outcome))-1)
   d
 }
 
@@ -287,6 +293,53 @@ figure6_v2_caption <- function(manifest) {
     figure_adjustment_terms_note())
 }
 
+# ---- Alternate Figure 6: tested patients only --------------------------------------------
+# Same estimators and panel styles as Figure 6, restricted by the notebook to patients with documented staining
+# (manifest$population): a ORs for NE-positive IHC, prostate-lineage loss and AR loss; b-d their out-of-fold LR
+# ROC curves. IHC testing is not an outcome here. Not a manuscript figure unless it replaces Figure 6.
+FIGURE6_TESTED_OUTCOMES <- c("ne_ihc_positive","pr_loss","ar_loss")
+FIGURE6_TESTED_POPULATIONS <- c(ihc_tested="patients with lineage-panel IHC",ne_tested="patients with NE IHC",
+  full_panel="patients with a full lineage panel")
+
+figure6_tested_tables <- function(tables) {
+  t <- figure6_v2_tables(tables,outcomes=FIGURE6_TESTED_OUTCOMES,roc_outcomes=FIGURE6_TESTED_OUTCOMES,
+    populations=names(FIGURE6_TESTED_POPULATIONS),label="Alternate Figure 6 (tested patients)")
+  # One tested cohort per landmark feeds every outcome.
+  d <- t$figure6_compiled_data
+  if(any(tapply(d$n,d$landmark_days,function(x) length(unique(x)))!=1L))
+    stop("Alternate Figure 6 outcomes do not share one tested cohort; rerun notebook 05_IHC_v2")
+  t
+}
+
+figure6_tested_panels <- function(tables, tail_percent=20) {
+  d <- tables$figure6_compiled_data
+  roc <- lapply(seq_along(FIGURE6_TESTED_OUTCOMES),function(i)
+    figure6_v2_roc_panel(d,tables$roc_points,FIGURE6_TESTED_OUTCOMES[[i]],letters[[i+1L]]))
+  c(list(association=figure6_v2_association_panel(d,tail_percent)),
+    stats::setNames(roc,paste0("roc_",FIGURE6_TESTED_OUTCOMES)))
+}
+
+# Three ROC panels share the width two have in Figure 6, so this figure keeps the unscaled manuscript fonts.
+FIGURE6_TESTED_HEIGHT <- 8.4
+figure6_tested_scene <- function(tables, manifest=NULL) {
+  tail <- if(is.null(manifest$tail_fraction)) 20 else 100*manifest$tail_fraction
+  p <- figure6_tested_panels(tables,tail)
+  roc <- gridExtra::arrangeGrob(grobs=lapply(p[-1L],figure_plot_grob),ncol=length(p)-1L)
+  gridExtra::arrangeGrob(figure6_v2_row(p$association,FIGURE6_V2_ROW_WIDTHS),roc,
+    ncol=1,heights=grid::unit(c(1,1.05),"null"))
+}
+
+figure6_tested_caption <- function(manifest) {
+  x <- manifest$caption
+  if(is.null(x) || !nzchar(x)) stop("Alternate Figure 6 manifest has no caption; rerun notebook 05_IHC_v2")
+  for(k in c("A","B","C","D")) x <- gsub(paste0("(",k,")"),paste0("(",tolower(k),")"),x,fixed=TRUE)
+  population <- FIGURE6_TESTED_POPULATIONS[[manifest$population]]
+  c(x,paste0("In a, points and bars show odds ratios and 95% CIs at ADT days 0 (circles) and 180 (triangles); events/N are patients with the finding among ",
+      population,"."),
+    "The extraction is rule-based from pathology reports; follow-up varies between patients.",
+    figure_adjustment_terms_note())
+}
+
 # ---- Shared runner -------------------------------------------------------------------
 # section: main or supplement; input(config) overrides the reviewer_v3_data/<notebook> location (for the testing
 # sections, <notebook> is the section's output folder inside notebook_file);
@@ -308,7 +361,15 @@ REVIEWER_SUPPLEMENTS <- list(
     tables=figure6_v2_tables,scene=figure6_v2_scene,
     panels=function(t) {p <- figure6_v2_panels(t); list(p$association$plot,p$association$labels,p$roc_ihc,p$roc_ne)},
     # OOF probability thresholds are per-patient values; they never enter the snapshot or manuscript_data.
-    private_columns="threshold",caption=figure6_v2_caption,height=10.4,width=FIGURE6_V2_WIDTH))
+    private_columns="threshold",caption=figure6_v2_caption,height=10.4,width=FIGURE6_V2_WIDTH),
+  # Alternate Figure 6 restricted to tested patients: the notebook's last analysis section, exported to the
+  # tested_subset/ folder of the Figure 6 exports with its own manifest.
+  ihc_validation_tested=list(notebook="05_IHC_v2",notebook_dir="manuscript",figure="06_ihc_validation_tested",
+    section="main",files=c("figure6_compiled_data.csv","roc_points.csv"),
+    input=function(config) file.path(REVIEWER_SUPPLEMENTS$ihc_validation_v2$input(config),"tested_subset"),
+    tables=figure6_tested_tables,scene=figure6_tested_scene,
+    panels=function(t) {p <- figure6_tested_panels(t); c(list(p$association$plot,p$association$labels),unname(p[-1L]))},
+    private_columns="threshold",caption=figure6_tested_caption,height=FIGURE6_TESTED_HEIGHT,width=FIGURE6_V2_WIDTH))
 
 reviewer_supplement_input <- function(config, key) {
   root <- config$reviewer_v3_data_root

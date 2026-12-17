@@ -4,7 +4,7 @@
 #   run_figure_render.R       stage "render":  draws PDFs and writes figure data tables
 # Both expect `script_dir` (this folder) and `FIGURE_STAGE` to be set before sourcing.
 # Run 06_prep_figure_data.ipynb first for standard groups and notebook 05_IHC_v2 for
-# ihc_validation_v2 (main Figure 6).
+# ihc_validation_v2 (main Figure 6) and ihc_validation_tested (its tested-patients alternate).
 # Flip the toggles below to run a subset of
 # figure groups. Only manuscript figures are rendered.
 #
@@ -40,7 +40,8 @@ FIGURES <- c(
   transfer_checklists     = FALSE, # 06_transfer_checklists: checklist transfer grid, dropped 2026-12-03 (not cited)
   nepc_tier_specificity   = TRUE,  # notebook 04: NEPC tiers excluding higher tiers (S8)
   metastatic_transfer     = TRUE,  # testing/04: transfer within metastatic cohorts, EN / XGBoost / DeepHit (S7)
-  ihc_validation_v2       = TRUE)  # manuscript/05_IHC_v2: main Figure 6, lineage-finding ORs (a) + OOF LR ROCs (b-c)
+  ihc_validation_v2       = TRUE,  # manuscript/05_IHC_v2: main Figure 6, lineage-finding ORs (a) + OOF LR ROCs (b-c)
+  ihc_validation_tested   = TRUE)  # manuscript/05_IHC_v2 (tested_subset/): alternate Figure 6 among tested patients, ORs (a) + ROCs (b-d)
 # Supplement order (2026-12-16): S1 cohort overview, S2 LLM vs metastatic, S3 cohort sensitivity, S4 checklist,
 # S5 models with adjustment terms, S6 transfer model comparison, S7 metastatic transfer, S8 NEPC tier specificity.
 # Retired 2026-12-16: the original IHC Figure 6 (ihc_validation), S6a, the AVPC-criteria S8 (avpc_criteria) and

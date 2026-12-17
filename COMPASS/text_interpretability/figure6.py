@@ -81,6 +81,19 @@ PREDICTION_LABELS = {"ihc_tested": "Lineage-panel IHC testing", "ne_ihc_positive
 PREDICTION_SHORT = {**PREDICTION_LABELS, "ihc_tested": "IHC testing", "ne_ihc_positive": "NE-positive IHC"}
 # Compiled figure: panel A shows ORs for all PREDICTION_OUTCOMES; ROC panels B-C only these.
 ROC_OUTCOMES = ("ihc_tested", "ne_ihc_positive")
+# Alternate Figure 6 (R group ihc_validation_tested): the same estimators restricted to patients with documented
+# staining in the window. Population key -> (figure wording, cohort definition); the key is a patient flag.
+TESTED_POPULATIONS = {
+    "ihc_tested": ("patients with lineage-panel IHC",
+                   "at least one interpretable AR, prostate-lineage or qualifying NE stain result in an eligible tumor part"),
+    "ne_tested": ("patients with NE IHC",
+                  "at least one interpretable synaptophysin, chromogranin, INSM1 or generic NE-marker result in an eligible tumor part"),
+    "full_panel": ("patients with a full lineage panel",
+                   "AR, prostate-lineage and NE stain results in the same eligible tumor part"),
+}
+TESTED_POPULATION = "ihc_tested"
+TESTED_OUTCOMES = ("ne_ihc_positive", "pr_loss", "ar_loss")
+TESTED_FIGURE = "06_ihc_validation_tested"
 
 
 def definition_table():
@@ -407,7 +420,7 @@ def association_table(patients, *, min_events=5):
             if family == "marker":
                 populations["marker_tested"] = p[p[outcome + "_tested"]]
             if outcome == "ne_ihc_positive":
-                populations.update(ihc_tested=p[p.ihc_tested], ne_tested=p[p.ne_tested])
+                populations.update(ihc_tested=p[p.ihc_tested], ne_tested=p[p.ne_tested], full_panel=p[p.full_panel])
             for pop, g in populations.items():
                 row = dict(landmark_days=lm, population=pop, outcome=outcome, label=label, family=family,
                            n=len(g), events=int(g[outcome].sum()),
@@ -449,14 +462,21 @@ def oof_logistic(y, z, *, n_folds=5, seed=0):
 
 
 def prediction_tables(patients, *, outcomes=ROC_OUTCOMES, n_folds=5, min_events=5, n_bootstrap=500, seed=0,
-                      return_predictions=False):
+                      return_predictions=False, population=None):
     """Out-of-fold LR AUC/ROC of ``finding ~ risk_z``; stratified patient bootstrap within each landmark.
 
     Each landmark x population x outcome gets its own stratified K-fold split (by event
     status). The bootstrap resamples patients within event status and keeps their OOF
     predictions fixed (no refitting). Each patient occurs once per landmark; landmarks
     are never pooled. With ``return_predictions``, also returns per-patient OOF rows (PHI).
+
+    By default every outcome is evaluated in all scored patients (NE-positive IHC also among
+    NE-tested patients). ``population`` (a TESTED_POPULATIONS key) instead evaluates every
+    outcome in that tested subset alone: the model is cross-validated within the subset, on
+    the unchanged ``risk_z`` of all scored patients.
     """
+    if population is not None and population not in TESTED_POPULATIONS:
+        raise ValueError(f"Unknown tested population: {population}")
     if n_bootstrap < 0:
         raise ValueError("n_bootstrap cannot be negative")
     if n_folds < 2:
@@ -467,6 +487,8 @@ def prediction_tables(patients, *, outcomes=ROC_OUTCOMES, n_folds=5, min_events=
             populations = {"all_scored": p}
             if outcome == "ne_ihc_positive":
                 populations["ne_tested"] = p[p.ne_tested]
+            if population is not None:
+                populations = {population: p[p[population]]}
             for pop, g in populations.items():
                 y = g[outcome].to_numpy(int)
                 tags = dict(landmark_days=lm, population=pop, outcome=outcome)
@@ -562,22 +584,24 @@ def plot_predictions(summary, curves, landmark):
     return fig
 
 
-def compiled_figure_data(associations, summary, *, landmarks=(0, 180)):
-    """All-scored ORs for the four outcomes, with OOF LR AUCs for the ROC outcomes.
+def compiled_figure_data(associations, summary, *, landmarks=(0, 180), population="all_scored",
+                         outcomes=PREDICTION_OUTCOMES, roc_outcomes=ROC_OUTCOMES):
+    """ORs for the figure's outcomes in one population, with OOF LR AUCs for the ROC outcomes.
 
-    Rows: PREDICTION_OUTCOMES x landmarks. AUC columns are empty for outcomes without
-    a ROC panel. Missing or inconsistent exports are rejected.
+    Rows: outcomes x landmarks (default: the four all-scored outcomes of Figure 6; the
+    alternate figure passes a tested population and TESTED_OUTCOMES). AUC columns are empty
+    for outcomes without a ROC panel. Missing or inconsistent exports are rejected.
     """
     keys = ["outcome", "landmark_days"]
     def select(table, outcomes, name):
         wanted = pd.MultiIndex.from_product([outcomes, landmarks], names=keys)
-        d = table[table.population.eq("all_scored") & table.outcome.isin(outcomes)
+        d = table[table.population.eq(population) & table.outcome.isin(outcomes)
                   & table.landmark_days.isin(landmarks)].copy()
         if d.duplicated(keys).any() or set(map(tuple, d[keys].to_numpy())) != set(wanted):
             raise ValueError(f"Missing or duplicate compiled-figure rows in {name}")
         return d.set_index(keys).reindex(wanted)
-    association = select(associations, PREDICTION_OUTCOMES, "associations")
-    prediction = select(summary, ROC_OUTCOMES, "prediction")
+    association = select(associations, outcomes, "associations")
+    prediction = select(summary, roc_outcomes, "prediction")
     paired = association.reindex(prediction.index)
     if not np.array_equal(paired[["n", "events"]].to_numpy(), prediction[["n", "events"]].to_numpy()):
         raise ValueError("Association and prediction populations/events disagree")
@@ -618,15 +642,53 @@ def compiled_figure_caption(*, max_days=3650, n_folds=5, tail_fraction=.20):
     )
 
 
-def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), tail_fraction=.20):
-    """A: continuous-score ORs with OR/P and top/bottom-quintile table; B-C: OOF LR ROC curves (all scored patients).
+def tested_figure_caption(*, population=TESTED_POPULATION, max_days=3650, n_folds=5, tail_fraction=.20):
+    """Caption of the alternate Figure 6: NE-positive IHC, prostate-lineage loss and AR loss among tested patients."""
+    label, definition = TESTED_POPULATIONS[population]
+    tail = f"{100 * tail_fraction:g}%"
+    return (
+        "Figure 6 (alternate, tested patients). Risk-score associations with documented NE-positive IHC, "
+        f"prostate-lineage loss and AR loss among {label}. "
+        "The analysis is restricted to patients with finite frozen platinum-trained XGBoost scores and "
+        f"{definition}, on a report dated strictly after the landmark and no later than ADT + {max_days} days. "
+        "Patients without such staining are excluded, so an untested patient no longer counts as lacking a finding. "
+        "(A) Unpenalized logistic odds ratios per score SD, with 95% Wald confidence intervals and two-sided "
+        "likelihood-ratio p-values. The score keeps the scale of Figure 6 (SD of all scored patients at that "
+        "landmark). P-values are nominal; the exported tables retain the family-specific BH q-values. The rightmost "
+        f"n/N (%) columns describe tested patients in the top and bottom {tail} of all scored patients' scores; "
+        "cutoffs are not recomputed among tested patients and tied scores stay together. "
+        "(B) NE-positive IHC, (C) prostate-lineage loss and (D) AR loss: ROC curves and AUCs of out-of-fold "
+        f"predicted probabilities from a score-only logistic model (outcome ~ score), fit by {n_folds}-fold "
+        "cross-validation stratified by event status among the tested patients at each landmark. 95% confidence "
+        "intervals come from a patient bootstrap stratified by event status, resampling the fixed out-of-fold "
+        "predictions. "
+        "NE-positive IHC requires positive or focal/weak synaptophysin, chromogranin, INSM1 or a generic "
+        "NE-marker statement; CD56/NSE and morphology-only diagnoses do not qualify. "
+        "Prostate-lineage loss requires all called prostate markers in the same part to be negative or "
+        "weak/focal, with none fully positive. AR loss requires negative or weak/focal AR with no fully "
+        "positive AR in that part. Loss calls retain prostate-origin/full-panel and stain-reliability safeguards. "
+        "All three outcomes use the same tested cohort, so a patient stained for only some marker classes counts "
+        "as not having the other classes' findings. Prior findings do not exclude patients; these are "
+        "future/repeat documented outcomes, not incident biological transformation. Tested patients are selected "
+        "by clinicians on features that may relate to the score, so these estimates condition on testing: they "
+        "can be biased in either direction and do not adjust for censoring."
+    )
 
-    Landmark colors match manuscript Figure 6.
+
+def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), tail_fraction=.20,
+                         population="all_scored", outcomes=PREDICTION_OUTCOMES, roc_outcomes=ROC_OUTCOMES):
+    """A: continuous-score ORs with OR/P and top/bottom-quintile table; then one OOF LR ROC panel per ROC outcome.
+
+    Defaults draw Figure 6 (all scored patients, ROC panels B-C). A tested ``population`` with
+    TESTED_OUTCOMES draws the alternate figure (ROC panels B-D). Landmark colors match manuscript Figure 6.
     """
     import matplotlib.pyplot as plt
     from matplotlib.ticker import FixedLocator, FuncFormatter
 
-    data = compiled_figure_data(associations, summary, landmarks=landmarks)
+    data = compiled_figure_data(associations, summary, landmarks=landmarks, population=population,
+                                outcomes=outcomes, roc_outcomes=roc_outcomes)
+    tested = population != "all_scored"
+    denominator = TESTED_POPULATIONS[population][0] if tested else "all scored patients"
     colors = {lm: ["#B58900", "#0072B2", "#009E73"][i % 3] for i, lm in enumerate(landmarks)}
     markers = {lm: ["o", "^", "s"][i % 3] for i, lm in enumerate(landmarks)}
     with plt.rc_context({"font.size": 10, "axes.titlesize": 12, "axes.labelsize": 10,
@@ -635,13 +697,13 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
         outer = fig.add_gridspec(2, 1, height_ratios=[1, 1.05], left=.045, right=.985, bottom=.10, top=.87, hspace=.38)
         top = outer[0].subgridspec(1, 3, width_ratios=[2.05, 2.3, 2.85], wspace=.06)
         label_ax, forest, table_ax = [fig.add_subplot(top[0, i]) for i in range(3)]
-        y = np.arange(len(data), dtype=float) + np.repeat(np.arange(len(PREDICTION_OUTCOMES)) * .45, len(landmarks))
+        y = np.arange(len(data), dtype=float) + np.repeat(np.arange(len(outcomes)) * .45, len(landmarks))
         for ax in (label_ax, forest, table_ax):
             ax.set_ylim(y[-1] + .55, -.65)
         for ax in (label_ax, table_ax):
             ax.set_xlim(0, 1)
             ax.axis("off")
-        label_ax.text(0, 1.04, "Outcome / landmark\nEvents / all scored patients", transform=label_ax.transAxes,
+        label_ax.text(0, 1.04, f"Outcome / landmark\nEvents / {denominator}", transform=label_ax.transAxes,
                       weight="bold", fontsize=10)
         # OR and P first; descriptive top/bottom-quintile n/N (%) are the rightmost columns.
         positions = (.02, .30, .44, .74)
@@ -677,14 +739,15 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
         forest.set(yticks=[], xlabel="OR per score SD")
         for side in ("left", "right", "top"):
             forest.spines[side].set_visible(False)
-        fig.text(.045, .965, "Subsequent IHC testing and documented lineage findings", fontsize=16, weight="bold")
-        fig.text(.045, .925, "A  Continuous-score associations in all scored patients", fontsize=12, weight="bold")
-        bottom = outer[1].subgridspec(1, len(ROC_OUTCOMES), wspace=.30)
-        for j, outcome in enumerate(ROC_OUTCOMES):
+        fig.text(.045, .965, f"Documented lineage findings among {denominator}" if tested else
+                 "Subsequent IHC testing and documented lineage findings", fontsize=16, weight="bold")
+        fig.text(.045, .925, f"A  Continuous-score associations in {denominator}", fontsize=12, weight="bold")
+        bottom = outer[1].subgridspec(1, len(roc_outcomes), wspace=.30)
+        for j, outcome in enumerate(roc_outcomes):
             ax = fig.add_subplot(bottom[0, j])
             for lm in landmarks:
                 row = data[data.outcome.eq(outcome) & data.landmark_days.eq(lm)].iloc[0]
-                c = curves[curves.population.eq("all_scored") & curves.outcome.eq(outcome) & curves.landmark_days.eq(lm)]
+                c = curves[curves.population.eq(population) & curves.outcome.eq(outcome) & curves.landmark_days.eq(lm)]
                 if np.isfinite(row.auc) and c.empty:
                     raise ValueError(f"Missing ROC curve for {outcome}, landmark {lm}")
                 value = f"{row.auc:.2f} ({row.auc_low:.2f}–{row.auc_high:.2f})" if np.isfinite(row.auc_low) else (
@@ -694,11 +757,15 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
             ax.plot([0, 1], [0, 1], linestyle=":", color=".65", linewidth=1)
             ax.set(xlim=(0, 1), ylim=(0, 1), xlabel="False-positive rate", ylabel="True-positive rate")
             ax.set_aspect("equal")
-            ax.set_title(f"{'BC'[j]}  {PREDICTION_LABELS[outcome]}", loc="left", weight="bold", pad=12)
-            ax.legend(loc="lower right", title="Out-of-fold LR AUC (95% CI)", frameon=False, fontsize=9, title_fontsize=9)
+            ax.set_title(f"{'BCDEFGH'[j]}  {PREDICTION_LABELS[outcome]}", loc="left", weight="bold", pad=12)
+            small = len(roc_outcomes) > 2   # three ROC panels across: smaller legends
+            ax.legend(loc="lower right", title="Out-of-fold LR AUC (95% CI)", frameon=False,
+                      fontsize=8 if small else 9, title_fontsize=8 if small else 9)
             ax.spines[["top", "right"]].set_visible(False)
         fig.text(.045, .045, "NE-positive IHC includes focal/weak staining; morphology-only diagnoses do not qualify.", fontsize=9, color=".3")
-        fig.text(.045, .025, "Outcomes reflect documented testing and findings after each landmark; testing opportunities and follow-up vary.", fontsize=9, color=".3")
+        fig.text(.045, .025, f"Restricted to {denominator} after each landmark; estimates condition on being tested, and follow-up varies."
+                 if tested else
+                 "Outcomes reflect documented testing and findings after each landmark; testing opportunities and follow-up vary.", fontsize=9, color=".3")
     return fig
 
 
@@ -706,10 +773,12 @@ def plot_compiled_figure(associations, summary, curves, *, landmarks=(0, 180), t
 FIGURE_V2_FILES = ("figure6_compiled_data.csv", "roc_points.csv")
 
 
-def write_figure_manifest(directory, *, landmarks, caption, **metadata):
+def write_figure_manifest(directory, *, landmarks, caption, figure="06_ihc_validation", **metadata):
     """figure_manifest.json for the R Figure 6 renderer: md5 of each aggregate file, written last.
 
     Only aggregate tables are listed; the private/ audits are never read by the figure pipeline.
+    ``figure`` names the R figure the directory feeds (TESTED_FIGURE for the alternate tested-subset figure,
+    which uses the same two file names in its own directory).
     """
     directory = Path(directory)
     missing = [f for f in FIGURE_V2_FILES if not (directory / f).is_file()]
@@ -721,7 +790,7 @@ def write_figure_manifest(directory, *, landmarks, caption, **metadata):
             for block in iter(lambda: fh.read(1024 * 1024), b""):
                 digest.update(block)
         return digest.hexdigest()
-    manifest = {"schema_version": 1, "status": "complete", "figure": "06_ihc_validation",
+    manifest = {"schema_version": 1, "status": "complete", "figure": figure,
                 "landmarks": [int(x) for x in landmarks], "caption": caption, **metadata,
                 "files": [{"name": f, "md5": md5(directory / f)} for f in FIGURE_V2_FILES]}
     temporary = directory / "figure_manifest.json.tmp"

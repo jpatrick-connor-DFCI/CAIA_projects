@@ -230,6 +230,63 @@ def test_associations_and_prediction_share_population_flags_and_cutoffs():
         f.compiled_figure_data(a, pred.iloc[1:], landmarks=(0,))
 
 
+def test_tested_subset_restricts_cohort_keeps_score_scale_and_cutoffs():
+    raw = raw_scores(300, (0,))
+    scores, _ = f.prepare_scores(raw, landmarks=(0,))
+    anchors = pd.Series(pd.Timestamp("2020-01-01"), index=scores.DFCI_MRN)
+    rng = np.random.default_rng(5)
+    notes = []
+    for r in scores.itertuples():
+        if rng.random() < expit(r.risk_z):          # higher scores are tested more often
+            ne = "positive" if rng.random() < expit(.8 * r.risk_z - 1) else "negative"
+            pr = "negative" if rng.random() < expit(.8 * r.risk_z - 1) else "positive"
+            ar = "weakly positive" if rng.random() < expit(.8 * r.risk_z - 1) else "positive"
+            # Every third tested patient has an NE stain only: tested, but not full panel.
+            text = (f"Prostatic carcinoma. Synaptophysin is {ne}." if r.DFCI_MRN % 3 == 0 else
+                    f"Prostatic carcinoma. Synaptophysin is {ne}. NKX3.1 is {pr}. AR is {ar}.")
+            notes.append(note(r.DFCI_MRN, 200, text, str(r.DFCI_MRN)))
+    reports, _ = f.classify_reports(pd.DataFrame(notes), anchors)
+    p = f.build_patient_frame(scores, reports)
+    a = f.association_table(p)
+    assert 0 < p.full_panel.sum() < p.ihc_tested.sum() < len(p)
+    for population in f.TESTED_POPULATIONS:
+        g = p[p[population]]
+        pred, curves, oof = f.prediction_tables(p, outcomes=f.TESTED_OUTCOMES, population=population,
+                                                n_bootstrap=20, return_predictions=True)
+        assert set(pred.population) == set(curves.population) == set(oof.population) == {population}
+        assert pred.outcome.tolist() == list(f.TESTED_OUTCOMES)
+        assert set(oof.DFCI_MRN) == set(g.DFCI_MRN)          # untested patients never enter the model
+        compiled = f.compiled_figure_data(a, pred, landmarks=(0,), population=population,
+                                          outcomes=f.TESTED_OUTCOMES, roc_outcomes=f.TESTED_OUTCOMES)
+        assert compiled.outcome.tolist() == list(f.TESTED_OUTCOMES) and compiled.population.eq(population).all()
+        assert compiled.auc.notna().all()
+        for r in compiled.itertuples():
+            assert r.n == len(g) and r.events == g[r.outcome].sum()
+            # OR per SD of ALL scored patients; quintile cutoffs are the all-scored ones.
+            assert r.odds_ratio == pytest.approx(f.fit_continuous(g[r.outcome], g.risk_z)["odds_ratio"])
+            assert r.high_N == (g.risk_group.eq("top")).sum() and r.low_N == (g.risk_group.eq("bottom")).sum()
+            assert r.high_n == (g.risk_group.eq("top") & g[r.outcome]).sum()
+            lp, _, cv_note = f.oof_logistic(g[r.outcome].to_numpy(int), g.risk_z.to_numpy(float))
+            assert not cv_note and r.auc == pytest.approx(roc_auc_score(g[r.outcome], lp))
+    assert p.risk_z.std(ddof=0) == pytest.approx(1) and p[p.ihc_tested].risk_z.std(ddof=0) != pytest.approx(1)
+    # The default call is unchanged, and a tested table cannot stand in for the all-scored figure.
+    default, _ = f.prediction_tables(p, n_bootstrap=5)
+    assert set(default.population) == {"all_scored", "ne_tested"} and set(default.outcome) == set(f.ROC_OUTCOMES)
+    with pytest.raises(ValueError, match="Missing or duplicate"):
+        f.compiled_figure_data(a, pred, landmarks=(0,))
+    with pytest.raises(ValueError, match="Unknown tested population"):
+        f.prediction_tables(p, population="all_scored")
+    caption = f.tested_figure_caption(population="full_panel")
+    assert "among patients with a full lineage panel" in caption and "condition on testing" in caption
+    assert "(B) NE-positive IHC, (C) prostate-lineage loss and (D) AR loss" in caption
+    fig = f.plot_compiled_figure(a, pred, curves, landmarks=(0,), population="full_panel",
+                                 outcomes=f.TESTED_OUTCOMES, roc_outcomes=f.TESTED_OUTCOMES)
+    titles = [ax.get_title(loc="left") for ax in fig.axes]
+    assert {"B  Documented NE-positive IHC", "C  Prostate-lineage loss", "D  AR loss"} <= set(titles)
+    assert not any("IHC testing" in t for t in titles)
+    matplotlib.pyplot.close(fig)
+
+
 def test_oof_logistic_folds_are_stratified_and_held_out():
     rng = np.random.default_rng(3)
     z = rng.normal(size=200)
@@ -324,6 +381,30 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
     assert [x["name"] for x in manifest["files"]] == list(f.FIGURE_V2_FILES)
     for x in manifest["files"]:
         assert x["md5"] == hashlib.md5((out / x["name"]).read_bytes()).hexdigest()
+    # Alternate figure (R group ihc_validation_tested): tested patients only, in its own directory.
+    tested_dir = out / "tested_subset"
+    tested = pd.read_csv(tested_dir / "figure6_compiled_data.csv")
+    assert len(tested) == 6 and tested.population.eq("ihc_tested").all() and tested.n.eq(30).all()
+    assert tested.outcome.tolist() == ["ne_ihc_positive"] * 2 + ["pr_loss"] * 2 + ["ar_loss"] * 2
+    assert tested.events.tolist() == [10, 10, 8, 8, 6, 6]
+    assert tested.events.tolist() == compiled.set_index("outcome").loc[list(f.TESTED_OUTCOMES), "events"].tolist()
+    tested_roc = pd.read_csv(tested_dir / "roc_points.csv")
+    assert set(tested_roc.population) == {"ihc_tested"} and set(tested_roc.outcome) <= set(f.TESTED_OUTCOMES)
+    assert [x.name for x in tested_dir.glob("*.pdf")] == ["figure6_tested.pdf"]
+    assert not list(tested_dir.glob("*.png")) and not list(tested_dir.glob("*.svg"))
+    tested_manifest = json.loads((tested_dir / "figure_manifest.json").read_text())
+    assert tested_manifest["figure"] == f.TESTED_FIGURE == "06_ihc_validation_tested"
+    assert tested_manifest["population"] == "ihc_tested" and tested_manifest["outcomes"] == list(f.TESTED_OUTCOMES)
+    assert tested_manifest["landmarks"] == [0, 180] and tested_manifest["config"] == "both"
+    assert "condition on testing" in tested_manifest["caption"]
+    for x in tested_manifest["files"]:
+        assert x["md5"] == hashlib.md5((tested_dir / x["name"]).read_bytes()).hexdigest()
+    for path in tested_dir.glob("*.csv"):
+        assert not {"DFCI_MRN", "person_id", "RPT_TEXT", "part_text", "marker_evidence"} & set(pd.read_csv(path))
+    tested_oof = pd.read_parquet(tested_dir / "private/oof_predictions.parquet")
+    assert set(tested_oof.population) == {"ihc_tested"} and tested_oof.DFCI_MRN.nunique() == 30
+    # The main figure's exports are untouched by the alternate section.
+    assert set(pd.read_csv(out / "roc_points.csv").population) <= {"all_scored", "ne_tested"}
     if os.environ.get("COMPASS_KEEP_FIGURE6_FIXTURE"):
         import shutil
         shutil.copytree(out, os.environ["COMPASS_KEEP_FIGURE6_FIXTURE"], ignore=shutil.ignore_patterns("private"), dirs_exist_ok=True)
