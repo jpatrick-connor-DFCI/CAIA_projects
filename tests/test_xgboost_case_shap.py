@@ -117,13 +117,18 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
             block.risk_score[block.event.eq(1)].mean() - block.risk_score[block.event.eq(0)].mean(), abs=1e-4)
         assert (total.n_cases, total.n_event_free) == (block.event.sum(), block.event.eq(0).sum())
     s10_capture = pd.read_csv(env["DATA"] / "s10_capture.csv")
-    overall = s10_capture.iloc[0]
-    assert (overall.cases, overall.caught) == (cases.sum(), len(flagged[0]))
-    assert overall.ci_lo < overall.capture_pct < overall.ci_hi
-    assert s10_capture.groupby("factor").cases.sum().eq(cases.sum()).all()
+    assert s10_capture.endpoint.unique().tolist() == ["nepc_t1_t2_t3", "avpc"]
+    for block, flagged_cases in zip(blocks[:2], flagged[:2]):   # NEPC and AVPC have capture panels
+        part = s10_capture[s10_capture.endpoint == block.endpoint.iat[0]]
+        overall = part.iloc[0]
+        assert (overall.factor, overall.cases, overall.caught) == ("All cases", block.event.sum(), len(flagged_cases))
+        assert overall.ci_lo < overall.capture_pct < overall.ci_hi
+        assert part.groupby("factor").cases.sum().eq(block.event.sum()).all()
+    s10_capture = s10_capture[s10_capture.endpoint == "nepc_t1_t2_t3"]
     assert s10_capture[s10_capture.factor == "Pathology tier"].cases.tolist() == [39, 80]
+    assert "Pathology tier" not in set(pd.read_csv(env["DATA"] / "s10_capture.csv").query("endpoint == 'avpc'").factor)
     assert s10_capture.factor.unique().tolist() == [
-        "All NEPC (t1–t3) cases", "Last PSA before landmark", "Landmark to diagnosis", "Pathology tier"]
+        "All cases", "Last PSA before landmark", "Landmark to diagnosis", "Pathology tier"]
     for name in ("s10_dependence", "s10_group_values"):
         table = pd.read_csv(env["DATA"] / f"{name}.csv")
         assert "person_id" not in table and set(table.family) == {"PSA"}
