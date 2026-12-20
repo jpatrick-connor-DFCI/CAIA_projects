@@ -29,8 +29,12 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
         "LAB_NAME": "Hemoglobin", "LAB_VALUE": 9 + i / 40,
         "NEPC_T1_T2_T3": nepc.astype(int), "NEPC_T1_T2_T3_DATE": "2019-01-01",
         "AVPC": avpc.astype(int), "AVPC_DATE": "2020-01-01",
+        "PLATINUM": (i % 4 == 1).astype(int), "PLATINUM_DATE": "2019-06-01",
+        "NEPC_T1": (i % 6 == 0).astype(int), "NEPC_T1_DATE": "2019-01-01",
+        "NEPC_T1_T2": (i % 4 == 0).astype(int), "NEPC_T1_T2_DATE": "2019-01-01",
     })
-    local.loc[0, "NEPC_T1_T2_T3_DATE"] = "2018-01-05"  # ineligible only for NEPC
+    nepc_dates = ["NEPC_T1_T2_T3_DATE", "NEPC_T1_T2_DATE", "NEPC_T1_DATE"]
+    local.loc[0, nepc_dates] = "2018-01-05"  # ineligible only for NEPC
     local.loc[1, "LAB_DATE"] = "2018-10-01"  # after the landmark, so both lab inputs are imputed
     local.to_csv(tmp_path / "local.csv", index=False)
     features = ["Hemoglobin__Mass_volume__in_Blood__mean", "Hemoglobin__Mass_volume__in_Blood__last", "age"]
@@ -47,7 +51,7 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
            "bundles": {"demo": {"paths": [str(tmp_path / "bundle.json")]}}}
     (tmp_path / "transfer_run.json").write_text(json.dumps(run))
     blocks = []
-    for ep in ("nepc_t1_t2_t3", "avpc"):
+    for ep in ("nepc_t1_t2_t3", "avpc", "platinum", "nepc_t1_t2", "nepc_t1"):
         long, _ = fet.to_federated_long(local, ep, fet.load_lab_mapping())
         wide, _ = fs.build_landmark_frame(long, 180)
         blocks.append(pd.DataFrame({
@@ -63,16 +67,44 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
         if cell["cell_type"] == "code":
             exec(compile("".join(cell["source"]), str(NOTEBOOK), "exec"), env)
     counts = pd.read_csv(env["DATA"] / "case_counts.csv").set_index("endpoint")
-    assert counts.eligible.to_dict() == {"nepc_t1_t2_t3": 239, "avpc": 240, "both": 239}
+    assert counts.eligible.to_dict() == {"nepc_t1_t2_t3": 239, "avpc": 240, "platinum": 240, "both": 239}
     flagged = [set(d.loc[d.event.eq(1) & d.risk_score.ge(d.risk_score.quantile(.8)), "person_id"].astype(str))
                for d in blocks]
     assert set(env["groups"]["both"]["Flagged cases"]) == flagged[0] & flagged[1]
     drivers = pd.read_csv(env["DATA"] / "shap_drivers.csv")
     assert "person_id" not in drivers and set(drivers.level) == {"feature", "lab"}
-    assert (env["FIG"] / "shap_drivers.pdf").stat().st_size > 1000
+    assert {"nepc_t1_t2_t3", "avpc", "platinum"} <= set(drivers.endpoint)
+    for name in ("shap_drivers", "shap_endpoint_comparison", "shap_beeswarm", "shap_dependence"):
+        assert (env["FIG"] / f"{name}.pdf").stat().st_size > 1000
+    bins = pd.read_csv(env["DATA"] / "shap_dependence.csv")
+    assert "person_id" not in bins and bins.n.min() >= env["MIN_N"]
+    assert set(bins.endpoint) == {"nepc_t1_t2_t3", "avpc", "platinum"} and bins.measured.all()
+    # One platinum-eligible patient has no pre-landmark lab: a single imputed input is suppressed, not binned.
+    assert bins[(bins.endpoint == "platinum") & (bins.feature == features[0])].n.sum() == 239
     measured = drivers[(drivers.endpoint == "avpc") & (drivers.group == "All cases") &
                        (drivers.feature == features[0])].iloc[0]
     assert measured.pct_observed == pytest.approx(100 * (1 - 1 / avpc.sum()))
+    # Score gap: per-lab differences add up to the gap in mean saved score, with intervals around each.
+    gap = pd.read_csv(env["DATA"] / "miss_score_gap.csv")
+    assert "person_id" not in gap and (env["FIG"] / "miss_score_gap.pdf").stat().st_size > 1000
+    nepc_scores = blocks[0].assign(person_id=blocks[0].person_id.astype(str)).set_index("person_id")
+    cases = nepc_scores.event.eq(1)
+    for contrast, block in gap.groupby("contrast"):
+        total = block[block.row_type == "total"].iloc[0]
+        assert block[block.row_type != "total"].difference.sum() == pytest.approx(total.difference, abs=1e-4)
+        assert (block.ci_lo <= block.difference + 1e-9).all() and (block.difference <= block.ci_hi + 1e-9).all()
+    total = gap[(gap.group_a == "All cases") & (gap.row_type == "total")].iloc[0]
+    assert total.difference == pytest.approx(
+        nepc_scores.risk_score[cases].mean() - nepc_scores.risk_score[~cases].mean(), abs=1e-4)
+    assert (total.n_a, total.n_b) == (cases.sum(), (~cases).sum())
+    assert set(gap.group_a) == {"All cases", "Missed cases", "Caught cases"}
+    profile = pd.read_csv(env["DATA"] / "miss_group_profile.csv").set_index("group")
+    assert profile.n["Caught cases"] == len(flagged[0]) and profile.n.sum() == 239
+    capture = pd.read_csv(env["DATA"] / "miss_capture.csv")
+    assert "person_id" not in capture and capture.groupby("factor").cases.sum().eq(cases.sum()).all()
+    tier = capture[capture.factor == "Pathology tier"].set_index("level").cases
+    assert tier.to_dict() == {"reaches tier 1": 39, "tier 2 at most": 40, "tier 3 only": 40}
+    assert capture.groupby("factor").caught.sum().eq(len(flagged[0])).all()
     if not overlap:
         assert counts.loc["both", "cases"] == 0
         assert drivers[(drivers.endpoint == "both") & (drivers.group == "Flagged cases")].empty
