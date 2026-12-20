@@ -26,7 +26,7 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
         "DFCI_MRN": 1000 + i, "AGE_AT_TREATMENTSTART": 50 + i % 30,
         "DIAGNOSIS_DATE": "2017-01-01", "TREATMENT_ANCHOR_DATE": "2018-01-01",
         "LAST_CONTACT_DATE": "2022-01-01", "LAB_DATE": "2018-02-01",
-        "LAB_NAME": "Hemoglobin", "LAB_VALUE": 9 + i / 40,
+        "LAB_NAME": "PSA", "LAB_VALUE": 9 + i / 40,
         "NEPC_T1_T2_T3": nepc.astype(int), "NEPC_T1_T2_T3_DATE": "2019-01-01",
         "AVPC": avpc.astype(int), "AVPC_DATE": "2020-01-01",
         "PLATINUM": (i % 4 == 1).astype(int), "PLATINUM_DATE": "2019-06-01",
@@ -37,7 +37,7 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
     local.loc[0, nepc_dates] = "2018-01-05"  # ineligible only for NEPC
     local.loc[1, "LAB_DATE"] = "2018-10-01"  # after the landmark, so both lab inputs are imputed
     local.to_csv(tmp_path / "local.csv", index=False)
-    features = ["Hemoglobin__Mass_volume__in_Blood__mean", "Hemoglobin__Mass_volume__in_Blood__last", "age"]
+    features = ["Prostate_specific_Ag__Mass_volume__in_Serum_or_Plasma__mean", "Prostate_specific_Ag__Mass_volume__in_Serum_or_Plasma__last", "age"]
     train = xgb.DMatrix(local[["LAB_VALUE", "LAB_VALUE", "AGE_AT_TREATMENTSTART"]].to_numpy(),
                         label=300 - i, feature_names=features)
     booster = xgb.train({"objective": "survival:cox", "max_depth": 3, "nthread": 1}, train, 10)
@@ -105,6 +105,28 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
     tier = capture[capture.factor == "Pathology tier"].set_index("level").cases
     assert tier.to_dict() == {"reaches tier 1": 39, "tier 2 at most": 40, "tier 3 only": 40}
     assert capture.groupby("factor").caught.sum().eq(len(flagged[0])).all()
+    # Draft S10: family differences add up to each endpoint's gap in mean saved score.
+    assert (env["FIG"] / "S10_draft_score_drivers.pdf").stat().st_size > 1000
+    s10 = pd.read_csv(env["DATA"] / "s10_score_gap.csv")
+    assert set(s10.endpoint) == {"nepc_t1_t2_t3", "avpc", "platinum"} and "person_id" not in s10
+    for block, (ep, part) in zip(blocks, s10.groupby("endpoint", sort=False)):
+        assert block.endpoint.iat[0] == ep
+        total = part[part.family == "Score gap (total)"].iloc[0]
+        assert part[part.family != "Score gap (total)"].difference.sum() == pytest.approx(total.difference, abs=1e-4)
+        assert total.difference == pytest.approx(
+            block.risk_score[block.event.eq(1)].mean() - block.risk_score[block.event.eq(0)].mean(), abs=1e-4)
+        assert (total.n_cases, total.n_event_free) == (block.event.sum(), block.event.eq(0).sum())
+    s10_capture = pd.read_csv(env["DATA"] / "s10_capture.csv")
+    overall = s10_capture.iloc[0]
+    assert (overall.cases, overall.caught) == (cases.sum(), len(flagged[0]))
+    assert overall.ci_lo < overall.capture_pct < overall.ci_hi
+    assert s10_capture.groupby("factor").cases.sum().eq(cases.sum()).all()
+    assert s10_capture[s10_capture.factor == "Pathology tier"].cases.tolist() == [39, 80]
+    assert s10_capture.factor.unique().tolist() == [
+        "All NEPC (t1–t3) cases", "Last PSA before landmark", "Landmark to diagnosis", "Pathology tier"]
+    for name in ("s10_dependence", "s10_group_values"):
+        table = pd.read_csv(env["DATA"] / f"{name}.csv")
+        assert "person_id" not in table and set(table.family) == {"PSA"}
     if not overlap:
         assert counts.loc["both", "cases"] == 0
         assert drivers[(drivers.endpoint == "both") & (drivers.group == "Flagged cases")].empty
