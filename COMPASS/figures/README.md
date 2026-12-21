@@ -124,7 +124,7 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | `main/06_ihc_validation.pdf` | `reviewer_supplements.R` (group `ihc_validation_v2`, notebook `manuscript/05_IHC_v2`; formerly "Figure 6 v2", relabelled 2026-12-16 when the original IHC Figure 6 was retired): (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss, one y label per outcome, a Day 0 / Day 180 key in the header row, and an Events/N, OR (95% CI), P (LRT), top/bottom-quintile n/N (%) table; (b–c) ROC curves of out-of-fold LR predictions (stratified 5-fold by event status) for IHC testing and NE-positive IHC; no footer text |
 | `supplement/S5_models_with_adjustment_terms.pdf` | `manuscript_renders_plan()` (`federated_04_multivariable__full_features`): the four-site elastic-net Cox and XGBoost models WITH adjustment terms at inference (regular `w_DFCI/elastic_net/`, `w_DFCI/xgboost/`); (a) held-out platinum mean AUC(t) with age baselines and dynamic DeepHit, (b) up to 20 elastic-net coefficients, (c) up to 20 XGBoost gains, both excluding age and including n_observations / missing-indicator terms. Replaced `S5_multivariable_full_features.pdf` and S10 on 2026-12-16 |
 | `supplement/S6_transfer_model_comparison.pdf` | `manuscript_renders_plan()` (`federated_05_transfer_no_dfci__model_comparison`): Figure 5a's mean AUC(t) bars for all three transferred models (XGBoost, dynamic DeepHit, elastic-net Cox); Figure 5a itself shows XGBoost only |
-| `supplement/S7_metastatic_transfer.pdf` | `reviewer_supplements.R` (testing/reviewer_v3_testing.ipynb section 04): elastic-net Cox, XGBoost and dynamic DeepHit mean AUC(t) for platinum, NEPC (t1–t3) and strict AVPC in all patients and three metastatic cohorts; one shared x-axis title, endpoint strips and cohort legend on panel a only |
+| `supplement/S7_metastatic_transfer.pdf` | `reviewer_supplements.R` (group `metastatic_transfer`, notebook 04 via `federated_models/metastatic_transfer.py`): elastic-net Cox, XGBoost and dynamic DeepHit mean AUC(t) for platinum, NEPC (t1–t3) and strict AVPC in all patients and three metastatic cohorts; one shared x-axis title, endpoint strips and cohort legend on panel a only |
 | `supplement/S8_nepc_tier_specificity.pdf` | `nepc_tier_specificity.R` (notebook 04) |
 | `supplement/S9_clinical_increment_alternate.pdf` | `reviewer_supplements.R` (group `clinical_baselines`, notebook 04 via `federated_models/clinical_baselines.py`): mean AUC(t) of the transferred XGBoost score, the endpoint-trained Age + Gleason (ADT clock; a) or Age + TSG count (sequencing clock; b) Cox model and each model plus the score, with events/patients under each landmark; (c) paired combined − baseline change. No subpanel titles; one row of Platinum / NEPC / AVPC column titles on a, with columns aligned down the page. The four-panel `S9_clinical_baselines.pdf`, alternate Figure 5 and its companion S9 were removed 2026-12-17 |
 | `supplement/federated_checklist_transfer/*.pdf` | Landmark × horizon checklists; AUC for platinum, NEPC tiers 1 / 1–2 / 1–3 and AVPC, KM for platinum, NEPC tiers 1–3 and AVPC (as Figure 5) |
@@ -226,7 +226,7 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `ihc_validation_tested` (disabled by default) | `main/06_ihc_validation_tested.pdf` (data in `ADT_figure_data/main/ihc_validation_tested/`) | Alternate Fig 6 among tested patients, notebook 05_IHC_v2 (last analysis section): (a) continuous-score ORs for NE-positive IHC, prostate-lineage loss and AR loss among patients with documented staining; (b–d) ROC curves of out-of-fold LR predictions for the same three outcomes. Not a numbered manuscript figure |
 | `clinical_baselines` (enabled by default) | `supplement/S9_clinical_increment_alternate.pdf` (data in `ADT_figure_data/supplement/clinical_baselines/`) | Supplementary Fig 9, notebook 04: XGBoost score vs Age + Gleason (ADT clock) and Age + TSG count (sequencing clock), with the combined models; a/b mean AUC(t), c paired combined − baseline change |
 | `score_drivers` (enabled by default) | `supplement/S10_score_drivers.pdf` (data in `ADT_figure_data/supplement/score_drivers/`) | Supplementary Fig 10, notebook 04: TreeSHAP of the transferred XGBoost score at day 180 for NEPC (t1–t3), AVPC and platinum; a mean \|SHAP\| in flagged cases (top 20% of scores), b score gap by lab for caught cases, missed cases and flagged patients without an event, each against all event-free patients |
-| `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, testing section 04: one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
+| `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, notebook 04 (`metastatic_transfer.py`): one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
 score export. It reuses frozen no-DFCI XGBoost scores for the union-NEPC endpoint.
@@ -307,22 +307,24 @@ enabled it stops with a message to rerun the notebook if `tested_subset/` has no
 Validate with `pytest tests/test_figure6_testing.py`, `Rscript tests/test_figure6_v2.R` and
 `Rscript tests/test_figure6_tested.R`.
 
-### S7 (testing notebook section 04)
+### S7 (notebook 04: metastatic transfer)
 
-The group reads the aggregate tables and `figure_manifest.json` (md5 per file) that the last
-cell of the testing section writes to `<COMPASS_FIG_ROOT>/reviewer_v3_data/<notebook>/`
-(`COMPASS_REVIEWER_V3_DATA_ROOT` overrides the root). Like S8 it has its own
-checksum-validated snapshot and do not need notebook 06:
+The S7 cell of notebook 04 calls `federated_models/metastatic_transfer.py` and writes `metastatic_mean_auc.csv`, then
+`figure_manifest.json` (md5 per file), to `<transfer no-DFCI>/metastatic_transfer/`
+(`COMPASS_METASTATIC_TRANSFER_ROOT` overrides the folder). No manuscript figure reads the testing notebooks:
+every group in `reviewer_supplements.R` reads a manuscript notebook's export, and a spec without its own input is an
+error. Like S8 the group has its own checksum-validated snapshot and does not need notebook 06:
 
 ```bash
 COMPASS_FIGURE_GROUPS=metastatic_transfer Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
 COMPASS_FIGURE_GROUPS=metastatic_transfer Rscript COMPASS/notebooks/figures/run_figure_render.R
 ```
 
-S7 needs every model x endpoint x cohort x landmark cell; testing section 04 (reviewer_v3_testing.ipynb) re-scores the
-dynamic DeepHit arm (not in `transfer_scores.csv`) with notebook 04's frame build, so it needs
-`torch`, and checks the full-cohort DeepHit estimates against `transfer_metrics.csv`. Cells below
-the notebook's 10-event floor are drawn as n/e. Validate with `pytest tests/test_reviewer_v3.py`
+S7 needs every model x endpoint x cohort x landmark cell, and the export refuses a table without them. The cell
+re-scores the dynamic DeepHit arm once per endpoint x landmark frame (its per-week CIF is not in the saved scores),
+so it needs `torch`, and compares the full-cohort rows with the Figure 5a transfer metrics. Cells below the 10-event
+floor are drawn as n/e. Section 04 of `testing/reviewer_v3_testing.ipynb` is the exploratory version of the same
+analysis and feeds no figure. Validate with `pytest tests/test_metastatic_transfer.py tests/test_reviewer_v3.py`
 and `Rscript tests/test_reviewer_supplements.R`.
 
 ### S9 (notebook 04: clinical baselines)

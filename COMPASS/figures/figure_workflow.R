@@ -4829,7 +4829,7 @@ FIGURE_GROUPS <- list(
   transfer_survival = list(jobs = "federated", prefix = "05_transfer_survival/"),
   transfer_checklists = list(jobs = "federated", prefix = "06_transfer_checklists/"),
   nepc_tier_specificity = list(jobs = "nepc_tier_specificity", prefix = "supplement/nepc_tier_specificity/"),
-  # Supplementary Figure S7: aggregate export of testing notebook section 04 (reviewer_supplements.R).
+  # Supplementary Figure S7: aggregate export of manuscript notebook 04 (metastatic_transfer.py; reviewer_supplements.R).
   metastatic_transfer = list(jobs = "metastatic_transfer", prefix = "supplement/metastatic_transfer/"),
   # Supplementary Figure S9: notebook 04's XGBoost score vs Gleason / TP53-RB1-PTEN baselines (reviewer_supplements.R).
   clinical_baselines = list(jobs = "clinical_baselines", prefix = "supplement/clinical_baselines/"),

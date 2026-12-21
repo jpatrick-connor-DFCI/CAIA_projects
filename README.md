@@ -119,7 +119,7 @@ COMPASS/
 │   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
 │   ├── testing/                          # v3 TODO co-author requests (helpers: federated_models/reviewer_v3.py)
 │   │   └── reviewer_v3_testing.ipynb     # one notebook, collapsed sections 04-08 (outputs in reviewer_v3{,_data}/<section>/):
-│   │                                     #   04 metastatic transfer (S7) · 05 lead time + SHAP · 06 PSA direction
+│   │                                     #   04 metastatic transfer (exploratory; S7 is exported by manuscript/04) · 05 lead time + SHAP · 06 PSA direction
 │   │                                     #   07 AVPC C1-C7 (S8 retired) · 08 Fig 5 f-h all quintiles
 │   ├── text_interpretability/            # what the clinical text says about the risk score
 │   │   ├── 13_pathology_topics_vs_risk.ipynb # TF-IDF on notes AFTER each landmark (ADT + lm < date <= ADT + 10 y): top vs bottom decile

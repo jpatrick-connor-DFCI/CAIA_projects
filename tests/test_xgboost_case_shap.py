@@ -190,6 +190,17 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
     assert row.pct_inputs_measured == pytest.approx(100 * 238 / 239)      # one patient has no pre-landmark PSA
     assert 0 <= row.lower <= row.mean_auc <= row.upper <= 1
     assert row.delta == pytest.approx(full.mean_auc - row.mean_auc) and row.delta_lower <= row.delta <= row.delta_upper
+    # The full-score rows must reproduce Supplementary Figure S7's export; a stale export is reported, not hidden.
+    assert env["s7_check"] is None
+    s7 = table[table.model == "COMPASS XGBoost"].dropna(subset=["mean_auc"]).assign(model_family="xgboost_cox")
+    (tmp_path / "metastatic_transfer").mkdir()          # notebook 04 exports S7 next to the transfer outputs
+    s7.to_csv(tmp_path / "metastatic_transfer/metastatic_mean_auc.csv", index=False)
+    check = env["compare_with_s7"](env["baselines"])
+    assert len(check) == len(s7) and check.same_auc.all() and check.same_patients.all()
+    s7.assign(mean_auc=s7.mean_auc - .05).to_csv(
+        tmp_path / "metastatic_transfer/metastatic_mean_auc.csv", index=False)
+    check = env["compare_with_s7"](env["baselines"])
+    assert check.same_patients.all() and not check.same_auc.any()
     # Section 12: the 15 untiered broad-NEPC patients separate this risk set from Supplementary Figure S8's.
     recon = pd.read_csv(env["DATA"] / "nepc_risk_set_reconciliation.csv")
     assert recon.n.tolist()[:4] == [239, 15, 0, 224] and recon.events.tolist()[:4] == [119, 0, 0, 119]

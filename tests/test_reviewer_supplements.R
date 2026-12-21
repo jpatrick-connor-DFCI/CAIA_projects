@@ -5,8 +5,9 @@ local({
   dir.create(root)
   if(Sys.getenv("COMPASS_TEST_KEEP_OUTPUT")=="1") message("Synthetic S7 figure: ",root)
   else on.exit(unlink(root,recursive=TRUE))
-  inputs <- file.path(root,"reviewer_v3_data")
-  s7_dir <- file.path(inputs,"04_metastatic_transfer")
+  # Notebook 04 (manuscript) exports S7 next to the transfer outputs; no figure reads the testing notebooks.
+  inputs <- file.path(root,"transfer")
+  s7_dir <- file.path(inputs,"metastatic_transfer")
   dir.create(s7_dir,recursive=TRUE)
   cohorts <- c("Full","Metastatic (LLM)","Metastatic (ADT intent)","Metastatic at landmark")
   s7 <- expand.grid(model_family=c("elastic_net_cox","xgboost_cox","dynamic_deephit"),landmark_days=c(0,180),
@@ -29,7 +30,7 @@ local({
   publish()
   Sys.setenv(COMPASS_DATA_ROOT=file.path(root,"data"),COMPASS_FIGURE_DATA_ROOT=file.path(root,"cache"),
     COMPASS_FIG_ROOT=file.path(root,"exports"),COMPASS_MANUSCRIPT_FIG_ROOT=file.path(root,"figures"),
-    COMPASS_REVIEWER_V3_DATA_ROOT=inputs,COMPASS_FIGURE_GROUPS="metastatic_transfer")
+    COMPASS_METASTATIC_TRANSFER_ROOT=s7_dir,COMPASS_FIGURE_GROUPS="metastatic_transfer")
   entry <- function(name,success=TRUE) {
     log <- file.path(root,paste0(name,".log"))
     status <- suppressWarnings(system2(file.path(R.home("bin"),"Rscript"),

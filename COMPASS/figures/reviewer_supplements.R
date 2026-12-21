@@ -1,5 +1,6 @@
 # Notebook-fed figures rendered from aggregate tables only (no fits):
-#   S7  testing/reviewer_v3_testing.ipynb section 04: transfer mean AUC(t) within metastatic cohorts.
+#   S7  manuscript/04_federated_transfer: transfer mean AUC(t) within metastatic cohorts
+#     (federated_models/metastatic_transfer.py; <transfer no-DFCI>/metastatic_transfer/).
 #   S9  manuscript/04_federated_transfer: incremental discrimination of the transferred XGBoost score over local
 #     Gleason and TP53/RB1/PTEN baselines (federated_models/clinical_baselines.py; <transfer no-DFCI>/clinical_baselines/).
 #     Written as S9_clinical_increment_alternate.pdf; the four-panel S9_clinical_baselines.pdf and the Figure 5
@@ -9,9 +10,10 @@
 #   Main Figure 6  manuscript/05_IHC_v2: IHC testing / lineage findings (formerly "Figure 6 v2").
 #   Alternate Figure 6 (tested patients)  manuscript/05_IHC_v2, last analysis section: NE-positive IHC,
 #     prostate-lineage loss and AR loss among patients with documented staining (figure_6_testing/tested_subset/).
-# Each notebook (section) writes its tables and figure_manifest.json (md5 per file); S7 to
-# <COMPASS_FIG_ROOT>/reviewer_v3_data/<section folder>/, Figure 6 to
-# <COMPASS_DATA_ROOT>/text_interpretation/post_landmark/figure_6_testing/. Changed or incomplete exports are refused.
+# Each notebook writes its tables and figure_manifest.json (md5 per file): S7, S9 and S10 next to the transfer
+# outputs, Figure 6 to <COMPASS_DATA_ROOT>/text_interpretation/post_landmark/figure_6_testing/. Changed or
+# incomplete exports are refused. Every figure here is fed by a manuscript notebook; none reads the testing
+# notebooks' outputs, and a spec without its own input() is an error.
 # Retired 2026-12-16: S8 (AVPC criteria, testing section 07) and S10 (models with adjustment terms, notebook 04's
 # last section; those models are now Supplementary Figure S5). Their notebooks still export; nothing renders them.
 
@@ -38,7 +40,7 @@ metastatic_transfer_tables <- function(tables) {
   expected <- length(METASTATIC_TRANSFER_FAMILIES)*length(METASTATIC_TRANSFER_ENDPOINTS)*
     length(METASTATIC_TRANSFER_COHORTS)*length(METASTATIC_TRANSFER_LANDMARKS)
   if(nrow(d)!=expected) stop("Incomplete S7 export (",nrow(d)," of ",expected,
-    " model x endpoint x cohort x landmark cells); rerun section 04 of testing/reviewer_v3_testing.ipynb")
+    " model x endpoint x cohort x landmark cells); rerun the S7 cell of manuscript/04_federated_transfer.ipynb")
   if(any(!is.finite(d$n) | d$n<0 | !is.finite(d$events) | d$events<0 | d$events>d$n))
     stop("Invalid S7 patient or event counts")
   if(any(is.finite(d$lower)!=is.finite(d$upper)) || any(d$lower>d$upper,na.rm=TRUE) ||
@@ -625,41 +627,36 @@ figure6_tested_caption <- function(manifest) {
 }
 
 # ---- Shared runner -------------------------------------------------------------------
-# section: main or supplement; input(config) overrides the reviewer_v3_data/<notebook> location (for the testing
-# sections, <notebook> is the section's output folder inside notebook_file);
+# section: main or supplement; input(config) is the folder the manuscript notebook exported to (required);
 # scene(tables, manifest) may use the manifest (e.g. Figure 6 v2's quintile fraction).
+# An export of notebook 04 sits in <transfer no-DFCI>/<folder>, unless config[[option]] names another place.
+transfer_export_input <- function(option, folder) function(config) {
+  root <- config[[option]]
+  if(is.null(root)) {
+    transfer <- config$federated_transfer_no_dfci_path
+    if(is.null(transfer)) transfer <- file.path(config$data_root,"rhino_data_v3","federated_transfer_adt_no_DFCI")
+    root <- file.path(transfer,folder)
+  }
+  root
+}
 REVIEWER_SUPPLEMENTS <- list(
-  metastatic_transfer=list(notebook="04_metastatic_transfer",notebook_file="reviewer_v3_testing.ipynb",figure="S7_metastatic_transfer",
-    files="metastatic_mean_auc.csv",tables=metastatic_transfer_tables,scene=metastatic_transfer_scene,
+  # S7: notebook 04's metastatic-transfer cell (metastatic_transfer.py), exported next to the transfer outputs.
+  metastatic_transfer=list(notebook="04_federated_transfer",notebook_dir="manuscript",figure="S7_metastatic_transfer",
+    files="metastatic_mean_auc.csv",input=transfer_export_input("metastatic_transfer_path","metastatic_transfer"),
+    tables=metastatic_transfer_tables,scene=metastatic_transfer_scene,
     panels=function(t) metastatic_transfer_panels(t),caption=metastatic_transfer_caption,height=7.2),
   # S9: notebook 04's clinical-baseline cell (clinical_baselines.py), exported next to the transfer outputs. The
   # notebook's manifest still names S9_clinical_baselines, the four-panel figure removed 2026-12-17 (retired below).
   clinical_baselines=list(notebook="04_federated_transfer",notebook_dir="manuscript",figure="S9_clinical_increment_alternate",
     manifest_figures="S9_clinical_baselines",retired="S9_clinical_baselines",retired_data="clinical_increment",
     files="clinical_baselines.csv",
-    input=function(config) {
-      root <- config$clinical_baselines_path
-      if(is.null(root)) {
-        transfer <- config$federated_transfer_no_dfci_path
-        if(is.null(transfer)) transfer <- file.path(config$data_root,"rhino_data_v3","federated_transfer_adt_no_DFCI")
-        root <- file.path(transfer,"clinical_baselines")
-      }
-      root
-    },
+    input=transfer_export_input("clinical_baselines_path","clinical_baselines"),
     tables=clinical_baseline_tables,scene=clinical_gain_scene,
     panels=function(t) clinical_gain_panels(t),caption=clinical_gain_caption,height=7.4),
   # S10: notebook 04's score-driver cell (score_drivers.py), exported next to the transfer outputs; day 180 only.
   score_drivers=list(notebook="04_federated_transfer",notebook_dir="manuscript",figure="S10_score_drivers",
     files=c("score_driver_magnitude.csv","score_driver_gap.csv"),landmarks=180,
-    input=function(config) {
-      root <- config$score_drivers_path
-      if(is.null(root)) {
-        transfer <- config$federated_transfer_no_dfci_path
-        if(is.null(transfer)) transfer <- file.path(config$data_root,"rhino_data_v3","federated_transfer_adt_no_DFCI")
-        root <- file.path(transfer,"score_drivers")
-      }
-      root
-    },
+    input=transfer_export_input("score_drivers_path","score_drivers"),
     tables=score_driver_tables,scene=score_driver_scene,panels=score_driver_panels,caption=score_driver_caption,
     height=function(t) sum(score_driver_heights(t))+.3),
   # Main Figure 6 (relabelled from "Figure 6 v2" 2026-12-16; it replaced the original IHC Figure 6, which is retired
@@ -685,20 +682,14 @@ REVIEWER_SUPPLEMENTS <- list(
     panels=function(t) {p <- figure6_tested_panels(t); c(list(p$association$plot,p$association$labels),unname(p[-1L]))},
     private_columns="threshold",caption=figure6_tested_caption,height=FIGURE6_TESTED_HEIGHT,width=FIGURE6_V2_WIDTH))
 
-reviewer_supplement_input <- function(config, key) {
-  root <- config$reviewer_v3_data_root
-  if(is.null(root)) root <- file.path(config$fig_root,"reviewer_v3_data")
-  file.path(root,REVIEWER_SUPPLEMENTS[[key]]$notebook)
-}
-
 run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare_overwrite=FALSE,render_overwrite=FALSE,dpi=200) {
   stage <- match.arg(stage,c("all","prepare","render"))
   spec <- REVIEWER_SUPPLEMENTS[[key]]
   if(is.null(spec)) stop("Unknown reviewer supplement: ",key)
-  input <- if(is.null(spec$input)) reviewer_supplement_input(config,key) else spec$input(config)
+  if(is.null(spec$input)) stop(spec$figure," has no input(): every figure reads a manuscript notebook's export")
+  input <- spec$input(config)
   section <- if(is.null(spec$section)) "supplement" else spec$section
-  notebook <- if(!is.null(spec$notebook_file)) paste0(file.path("testing",spec$notebook_file)," (section ",substr(spec$notebook,1,2),")") else
-    file.path(if(is.null(spec$notebook_dir)) "testing" else spec$notebook_dir,paste0(spec$notebook,".ipynb"))
+  notebook <- file.path(spec$notebook_dir,paste0(spec$notebook,".ipynb"))
   cache <- file.path(config$cache_root,key)
   output_root <- config$manuscript_fig_root
   if(is.null(output_root)) output_root <- file.path(config$fig_root,"ADT_figures")

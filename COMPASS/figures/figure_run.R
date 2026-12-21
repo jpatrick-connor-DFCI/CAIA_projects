@@ -39,7 +39,7 @@ FIGURES <- c(
   transfer_survival       = TRUE,  # 05_transfer_survival: federated Fig 5 (no-DFCI transfer)
   transfer_checklists     = FALSE, # 06_transfer_checklists: checklist transfer grid, dropped 2026-12-03 (not cited)
   nepc_tier_specificity   = TRUE,  # notebook 04: NEPC tiers excluding higher tiers (S8)
-  metastatic_transfer     = TRUE,  # testing/04: transfer within metastatic cohorts, EN / XGBoost / DeepHit (S7)
+  metastatic_transfer     = TRUE,  # notebook 04: transfer within metastatic cohorts, EN / XGBoost / DeepHit (S7)
   clinical_baselines      = TRUE,  # notebook 04: XGBoost score vs Age + Gleason (ADT clock) / Age + TSG count (sequencing clock) (S9)
   score_drivers           = TRUE,  # notebook 04: TreeSHAP drivers of the transferred XGBoost score, day 180 (S10)
   ihc_validation_v2       = TRUE,  # manuscript/05_IHC_v2: main Figure 6, lineage-finding ORs (a) + OOF LR ROCs (b-c)
@@ -171,8 +171,9 @@ for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
     # Figure 6: notebook 05_IHC_v2 exports (figure_manifest.json written last).
     figure6_testing_root = Sys.getenv("COMPASS_FIGURE6_TESTING_ROOT",
       file.path(NEPC_PROJ_PATH, "text_interpretation", "post_landmark", "figure_6_testing")),
-    # S7: testing notebooks write <COMPASS_FIG_ROOT>/reviewer_v3_data/<notebook>/ (v3.output_dirs).
-    reviewer_v3_data_root = Sys.getenv("COMPASS_REVIEWER_V3_DATA_ROOT", file.path(FIG_ROOT, "reviewer_v3_data")),
+    # S7: notebook 04's metastatic-transfer export (metastatic_mean_auc.csv, figure_manifest.json written last).
+    metastatic_transfer_path = Sys.getenv("COMPASS_METASTATIC_TRANSFER_ROOT",
+      file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"metastatic_transfer")),
     # An explicit COMPASS_MANUSCRIPT_FIG_ROOT is the original ADT_figures root; variants nest under it.
     manuscript_fig_root = if (!nzchar(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT"))) figure_arm_root(FIG_ROOT,"ADT") else
       variant_path(Sys.getenv("COMPASS_MANUSCRIPT_FIG_ROOT")),
