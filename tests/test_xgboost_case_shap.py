@@ -126,33 +126,28 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
     tier = capture[capture.factor == "Pathology tier"].set_index("level").cases
     assert tier.to_dict() == {"reaches tier 1": 39, "tier 2 at most": 40, "tier 3 only": 40}
     assert capture.groupby("factor").caught.sum().eq(len(flagged[0])).all()
-    # Draft S10: family differences add up to each endpoint's gap in mean saved score.
+    # Draft S10 a: per-lab differences add up to each group's gap in mean saved score against event-free patients.
     assert (env["FIG"] / "S10_draft_score_drivers.pdf").stat().st_size > 1000
     s10 = pd.read_csv(env["DATA"] / "s10_score_gap.csv")
     assert set(s10.endpoint) == {"nepc_t1_t2_t3", "avpc", "platinum"} and "person_id" not in s10
-    for block, (ep, part) in zip(blocks, s10.groupby("endpoint", sort=False)):
+    for block, flagged_ids, (ep, part) in zip(blocks, flagged, s10.groupby("endpoint", sort=False)):
         assert block.endpoint.iat[0] == ep
-        total = part[part.family == "Score gap (total)"].iloc[0]
-        assert part[part.family != "Score gap (total)"].difference.sum() == pytest.approx(total.difference, abs=1e-4)
-        assert total.difference == pytest.approx(
-            block.risk_score[block.event.eq(1)].mean() - block.risk_score[block.event.eq(0)].mean(), abs=1e-4)
-        assert (total.n_cases, total.n_event_free) == (block.event.sum(), block.event.eq(0).sum())
-    s10_capture = pd.read_csv(env["DATA"] / "s10_capture.csv")
-    assert s10_capture.endpoint.unique().tolist() == ["nepc_t1_t2_t3", "avpc"]
-    for block, flagged_cases in zip(blocks[:2], flagged[:2]):   # NEPC and AVPC have capture panels
-        part = s10_capture[s10_capture.endpoint == block.endpoint.iat[0]]
-        overall = part.iloc[0]
-        assert (overall.factor, overall.cases, overall.caught) == ("All cases", block.event.sum(), len(flagged_cases))
-        assert overall.ci_lo < overall.capture_pct < overall.ci_hi
-        assert part.groupby("factor").cases.sum().eq(block.event.sum()).all()
-    s10_capture = s10_capture[s10_capture.endpoint == "nepc_t1_t2_t3"]
-    assert s10_capture[s10_capture.factor == "Pathology tier"].cases.tolist() == [39, 80]
-    assert "Pathology tier" not in set(pd.read_csv(env["DATA"] / "s10_capture.csv").query("endpoint == 'avpc'").factor)
-    assert s10_capture.factor.unique().tolist() == [
-        "All cases", "Last PSA before landmark", "Landmark to diagnosis", "Pathology tier"]
-    for name in ("s10_dependence", "s10_group_values"):
-        table = pd.read_csv(env["DATA"] / f"{name}.csv")
-        assert "person_id" not in table and set(table.family) == {"PSA"}
+        score = block.set_index(block.person_id.astype(str)).risk_score
+        case = block.set_index(block.person_id.astype(str)).event.eq(1)
+        top = score.index.isin(list(score.index[score.ge(score.quantile(.8))]))
+        members = {"All cases": case, "Caught cases": case & top, "Missed cases": case & ~top,
+                   "Flagged without event": ~case & top}
+        assert (case & top).sum() == len(flagged_ids)
+        for group, rows in part.groupby("group"):
+            total = rows[rows.row_type == "total"].iloc[0]
+            assert rows[rows.row_type != "total"].difference.sum() == pytest.approx(total.difference, abs=1e-4)
+            assert total.difference == pytest.approx(score[members[group]].mean() - score[~case].mean(), abs=1e-4)
+            assert (total.n_group, total.n_event_free) == (members[group].sum(), (~case).sum())
+            assert (rows.ci_lo <= rows.difference + 1e-9).all() and (rows.difference <= rows.ci_hi + 1e-9).all()
+        assert set(part.group) >= {"All cases", "Caught cases", "Missed cases"}
+        assert part.groupby("group").lab.apply(list).map(tuple).nunique() == 1    # same rows in every group
+    for name in ("s10_capture", "s10_dependence", "s10_group_values"):   # panels b–e were dropped
+        assert not (env["DATA"] / f"{name}.csv").exists()
     # Draft S11: lab trajectories by case group and controls, aggregate bins only.
     assert (env["FIG"] / "S11_draft_lab_trajectories.pdf").stat().st_size > 1000
     curves = pd.read_csv(env["DATA"] / "s11_lab_trajectories.csv")
