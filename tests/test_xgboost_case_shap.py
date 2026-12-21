@@ -132,6 +132,21 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
     for name in ("s10_dependence", "s10_group_values"):
         table = pd.read_csv(env["DATA"] / f"{name}.csv")
         assert "person_id" not in table and set(table.family) == {"PSA"}
+    # Draft S11: lab trajectories by case group and controls, aggregate bins only.
+    assert (env["FIG"] / "S11_draft_lab_trajectories.pdf").stat().st_size > 1000
+    curves = pd.read_csv(env["DATA"] / "s11_lab_trajectories.csv")
+    assert "person_id" not in curves and set(curves.lab) == {"PSA"} and curves.n_patients.min() >= env["MIN_N"]
+    people = [set(b.person_id.astype(str)) for b in blocks[:3]]
+    events = [set(b.person_id[b.event.eq(1)].astype(str)) for b in blocks[:3]]
+    sizes = curves.drop_duplicates("group").set_index("group").n_group
+    controls = len(set.intersection(*people) - set.union(*events))   # none when every patient has NEPC or AVPC
+    assert controls == (20 if overlap else 0) and sizes.get("Controls", 0) == controls
+    assert sizes["NEPC (t1–t3) cases"] == cases.sum() and sizes["Platinum cases"] == len(events[2])
+    first = curves[curves.group == "NEPC (t1–t3) cases"]
+    assert first.bin_start_days.tolist() == [0] and first.n_patients.tolist() == [cases.sum()]
+    psa = local[(local.DFCI_MRN - 1000) % 2 == 0].iloc[1:].LAB_VALUE          # NEPC cases; row 0 is ineligible
+    assert first.mean_log10p.iat[0] == pytest.approx(np.log10(1 + psa).mean())    # federated log10(1 + x) scale
+    assert first.ci_lo.iat[0] < first.mean_log10p.iat[0] < first.ci_hi.iat[0]
     if not overlap:
         assert counts.loc["both", "cases"] == 0
         assert drivers[(drivers.endpoint == "both") & (drivers.group == "Flagged cases")].empty
