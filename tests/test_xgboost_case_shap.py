@@ -19,19 +19,23 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
     monkeypatch.setenv("COMPASS_FEDERATED_TRANSFER_NO_DFCI", str(tmp_path))
     monkeypatch.setenv("COMPASS_FIG_ROOT", str(tmp_path))
     monkeypatch.setenv("MPLBACKEND", "Agg")
+    monkeypatch.setenv("COMPASS_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("LLM_ANNOTATIONS_DATA_PATH", str(tmp_path / "llm"))
     i = np.arange(240)
     nepc = i % 2 == 0
     avpc = (i % 3 != 0) if overlap else ~nepc
+    onset = (pd.Timestamp("2018-09-01") + pd.to_timedelta(3 * i, unit="D")).strftime("%Y-%m-%d")   # spread for AUC(t)
     local = pd.DataFrame({
         "DFCI_MRN": 1000 + i, "AGE_AT_TREATMENTSTART": 50 + i % 30,
         "DIAGNOSIS_DATE": "2017-01-01", "TREATMENT_ANCHOR_DATE": "2018-01-01",
         "LAST_CONTACT_DATE": "2022-01-01", "LAB_DATE": "2018-02-01",
         "LAB_NAME": "PSA", "LAB_VALUE": 9 + i / 40,
-        "NEPC_T1_T2_T3": nepc.astype(int), "NEPC_T1_T2_T3_DATE": "2019-01-01",
+        "NEPC_T1_T2_T3": nepc.astype(int), "NEPC_T1_T2_T3_DATE": onset,
+        "NEPC": (nepc | (i % 16 == 1)).astype(int),          # 15 broad NEPC labels without a pathology tier
         "AVPC": avpc.astype(int), "AVPC_DATE": "2020-01-01",
         "PLATINUM": (i % 4 == 1).astype(int), "PLATINUM_DATE": "2019-06-01",
-        "NEPC_T1": (i % 6 == 0).astype(int), "NEPC_T1_DATE": "2019-01-01",
-        "NEPC_T1_T2": (i % 4 == 0).astype(int), "NEPC_T1_T2_DATE": "2019-01-01",
+        "NEPC_T1": (i % 6 == 0).astype(int), "NEPC_T1_DATE": onset,
+        "NEPC_T1_T2": (i % 4 == 0).astype(int), "NEPC_T1_T2_DATE": onset,
     })
     nepc_dates = ["NEPC_T1_T2_T3_DATE", "NEPC_T1_T2_DATE", "NEPC_T1_DATE"]
     local.loc[0, nepc_dates] = "2018-01-05"  # ineligible only for NEPC
@@ -59,6 +63,23 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
             "risk_score": predict_risk(wide, bundle, model, age_col=fs.AGE_COL), "endpoint": ep,
             "model_family": "xgboost_cox", "bundle": "demo", "landmark_days": 180, "config": "both",
         }))
+    # Supplementary Figure S7's metastatic cohorts; the second parametrization lacks the ADT-intent list.
+    (tmp_path / "mrn_lists").mkdir()
+    pd.DataFrame({"DFCI_MRN": 1000 + i[i % 3 != 2]}).to_csv(tmp_path / "mrn_lists/adt_metastatic_llm_mrns.csv", index=False)
+    if overlap:
+        pd.DataFrame({"DFCI_MRN": 1000 + i[:120]}).to_csv(tmp_path / "mrn_lists/adt_metastatic_adt_mrns.csv", index=False)
+    met = i % 5 == 0
+    for folder in ("LLM_disease_course", "LLM_avpc"):
+        (tmp_path / "llm" / folder).mkdir(parents=True)
+    pd.DataFrame({"DFCI_MRN": 1000 + i, "is_mcrpc": False, "mcrpc_date": pd.NaT,
+                  "met_date": pd.to_datetime(np.where(met, "2018-03-01", None))}).to_parquet(
+        tmp_path / "llm/LLM_disease_course/mcrpc_labels.parquet")
+    pd.DataFrame({"DFCI_MRN": 1000 + i, "is_metastatic": met}).to_parquet(tmp_path / "llm/LLM_avpc/avpc_labels.parquet")
+    if overlap:   # notebook 04's S8 counts for the same risk set
+        (tmp_path / "nepc_tier_specificity").mkdir()
+        pd.DataFrame([{"landmark_days": 180, "outcome": "t1_t2_t3", "n_scored": 239, "n": 224, "events": 119,
+                       "excluded_untiered_nepc": 15, "excluded_missing_labels": 0}]).to_csv(
+            tmp_path / "nepc_tier_specificity/counts.csv", index=False)
     (tmp_path / "all_models").mkdir()
     pd.concat(blocks).sample(frac=1, random_state=0).to_csv(tmp_path / "all_models/transfer_scores.csv", index=False)
 
@@ -147,6 +168,29 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
     psa = local[(local.DFCI_MRN - 1000) % 2 == 0].iloc[1:].LAB_VALUE          # NEPC cases; row 0 is ineligible
     assert first.mean_log10p.iat[0] == pytest.approx(np.log10(1 + psa).mean())    # federated log10(1 + x) scale
     assert first.ci_lo.iat[0] < first.mean_log10p.iat[0] < first.ci_hi.iat[0]
+    # Section 11: the synthetic model has no alkaline phosphatase input, so both named baselines are reported as
+    # unavailable; the same code is exercised with a PSA baseline.
+    table = pd.read_csv(env["DATA"] / "alp_baseline_auc.csv")
+    assert "person_id" not in table and (env["FIG"] / "alp_baseline_auc.pdf").stat().st_size > 500
+    assert set(table.note[table.model != "COMPASS XGBoost"].dropna()) == {"input not in the model"}
+    full = table[(table.cohort == "Full") & (table.model == "COMPASS XGBoost")].iloc[0]
+    assert (full.n, full.events) == (239, cases.sum()) and 0 <= full.lower <= full.mean_auc <= full.upper <= 1
+    sizes = table.drop_duplicates("cohort").set_index("cohort").n
+    assert sizes["Metastatic (LLM)"] == 159 and sizes["Metastatic at landmark"] == 47   # patient 0 is ineligible
+    if overlap:
+        assert sizes["Metastatic (ADT intent)"] == 119
+    else:
+        assert "cohort not loaded" in table.set_index("cohort").note["Metastatic (ADT intent)"]
+    psa_only = env["baseline_table"]({"PSA": ("PSA",)})
+    row = psa_only[(psa_only.cohort == "Full") & (psa_only.model == "PSA")].iloc[0]
+    assert row.pct_inputs_measured == pytest.approx(100 * 238 / 239)      # one patient has no pre-landmark PSA
+    assert 0 <= row.lower <= row.mean_auc <= row.upper <= 1
+    assert row.delta == pytest.approx(full.mean_auc - row.mean_auc) and row.delta_lower <= row.delta <= row.delta_upper
+    # Section 12: the 15 untiered broad-NEPC patients separate this risk set from Supplementary Figure S8's.
+    recon = pd.read_csv(env["DATA"] / "nepc_risk_set_reconciliation.csv")
+    assert recon.n.tolist()[:4] == [239, 15, 0, 224] and recon.events.tolist()[:4] == [119, 0, 0, 119]
+    if overlap:
+        assert recon.n[4] == 20 and recon.n[5] <= 15 and recon.n.iat[-1] == 224   # controls, then the S8 export
     if not overlap:
         assert counts.loc["both", "cases"] == 0
         assert drivers[(drivers.endpoint == "both") & (drivers.group == "Flagged cases")].empty
