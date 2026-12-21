@@ -61,6 +61,8 @@ models with adjustment terms). Existing retired
 PDFs are archived by the figure workflow. Underlying comparison analyses remain available.
 S9 (added 2026-12-17) compares the transferred XGBoost score with endpoint-trained Age + Gleason and
 Age + TSG count models, and each model plus the score (notebook 04, `federated_models/clinical_baselines.py`).
+S10 (added 2026-12-21) shows what drives the transferred XGBoost score: mean |SHAP| in flagged cases and the
+score gap by lab for caught, missed and flagged event-free patients (notebook 04, `federated_models/score_drivers.py`).
 
 ## Repository structure
 

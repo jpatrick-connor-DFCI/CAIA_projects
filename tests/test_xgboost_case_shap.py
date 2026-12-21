@@ -146,6 +146,15 @@ def test_case_shap_notebook(tmp_path, monkeypatch, overlap):
             assert (rows.ci_lo <= rows.difference + 1e-9).all() and (rows.difference <= rows.ci_hi + 1e-9).all()
         assert set(part.group) >= {"All cases", "Caught cases", "Missed cases"}
         assert part.groupby("group").lab.apply(list).map(tuple).nunique() == 1    # same rows in every group
+    # Draft S10 a: mean |SHAP| among flagged cases, the same inputs ranked once for every endpoint.
+    magnitude = pd.read_csv(env["DATA"] / "s10_magnitude.csv")
+    assert "person_id" not in magnitude and set(magnitude.endpoint) <= {"nepc_t1_t2_t3", "avpc", "platinum"}
+    assert magnitude.groupby("endpoint").feature.apply(tuple).nunique() == 1
+    for block, flagged_ids in zip(blocks, flagged):
+        part = magnitude[magnitude.endpoint == block.endpoint.iat[0]]
+        if len(flagged_ids) >= 5:
+            assert part.n_flagged_cases.eq(len(flagged_ids)).all() and part.n_cases.eq(block.event.sum()).all()
+            assert (part.mean_abs_shap >= part.mean_shap.abs() - 1e-12).all()
     for name in ("s10_capture", "s10_dependence", "s10_group_values"):   # panels b–e were dropped
         assert not (env["DATA"] / f"{name}.csv").exists()
     # Draft S11: lab trajectories by case group and controls, aggregate bins only.

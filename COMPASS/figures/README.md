@@ -225,6 +225,7 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 (formerly "v2"), notebook 05_IHC_v2: the notebook's compiled A–C panels restyled for the manuscript |
 | `ihc_validation_tested` (disabled by default) | `main/06_ihc_validation_tested.pdf` (data in `ADT_figure_data/main/ihc_validation_tested/`) | Alternate Fig 6 among tested patients, notebook 05_IHC_v2 (last analysis section): (a) continuous-score ORs for NE-positive IHC, prostate-lineage loss and AR loss among patients with documented staining; (b–d) ROC curves of out-of-fold LR predictions for the same three outcomes. Not a numbered manuscript figure |
 | `clinical_baselines` (enabled by default) | `supplement/S9_clinical_increment_alternate.pdf` (data in `ADT_figure_data/supplement/clinical_baselines/`) | Supplementary Fig 9, notebook 04: XGBoost score vs Age + Gleason (ADT clock) and Age + TSG count (sequencing clock), with the combined models; a/b mean AUC(t), c paired combined − baseline change |
+| `score_drivers` (enabled by default) | `supplement/S10_score_drivers.pdf` (data in `ADT_figure_data/supplement/score_drivers/`) | Supplementary Fig 10, notebook 04: TreeSHAP of the transferred XGBoost score at day 180 for NEPC (t1–t3), AVPC and platinum; a mean \|SHAP\| in flagged cases (top 20% of scores), b score gap by lab for caught cases, missed cases and flagged patients without an event, each against all event-free patients |
 | `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, testing section 04: one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
 
 The NEPC tier supplement is prepared in notebook 04 immediately after its protected
@@ -348,6 +349,34 @@ COMPASS_FIGURE_GROUPS=clinical_baselines Rscript COMPASS/notebooks/figures/run_f
 R refuses an export with a missing cell, models of one cell scored in different patients, or a difference that does
 not equal the difference of its mean AUC(t) rows. Validate with `pytest tests/test_clinical_baselines.py` and
 `Rscript tests/test_clinical_baselines_figure.R`.
+
+### Supplementary Figure S10: what drives the transferred XGBoost score
+
+Notebook 04's S10 cell calls `federated_models/score_drivers.py` with `local`, the lab mapping, the merged no-DFCI
+XGBoost bundle and `res["scores"]`. For NEPC (t1–t3), strict AVPC and platinum it rebuilds each day-180 transfer risk
+set, runs XGBoost's TreeSHAP with the frozen preprocessing, and stops unless bias + contributions reproduce every
+saved score. Flagged = score at or above the endpoint's 80th percentile. Two aggregate tables:
+
+- `score_driver_magnitude.csv` (a): mean |SHAP| among flagged cases, for the 12 inputs with the largest value in any
+  endpoint (one ranking, so the columns share rows).
+- `score_driver_gap.csv` (b): for caught cases, missed cases and flagged patients without an event, the difference in
+  mean contribution from all event-free patients, by lab (all inputs of a lab summed): the 8 labs with the largest
+  difference in any group, plus the strongest alkaline phosphatase and PSA labs, the other inputs summed, and the total.
+  Rows add up to the gap in mean score. 95% intervals from 1,000 bootstrap draws within caught, missed, flagged
+  event-free and unflagged event-free patients.
+
+The cell writes both tables and then `figure_manifest.json` (landmarks `[180]`) to
+`<COMPASS_FEDERATED_TRANSFER_NO_DFCI>/score_drivers/` (`COMPASS_SCORE_DRIVERS_ROOT` overrides it in both the notebook and R):
+
+```bash
+COMPASS_FIGURE_GROUPS=score_drivers Rscript COMPASS/notebooks/figures/final_figure_data_prep.R
+COMPASS_FIGURE_GROUPS=score_drivers Rscript COMPASS/notebooks/figures/run_figure_render.R
+```
+
+R refuses a table whose lab rows do not add up to the total, a manifest for other landmarks, or a changed export.
+`notebooks/testing/xgboost_case_shap.ipynb` (Section 9) previews the same figure from the same module, alongside the
+exploratory analyses (beeswarms, dependence, missed-case strata). Validate with `pytest tests/test_score_drivers.py`
+and `Rscript tests/test_score_drivers_figure.R`.
 
 ### Primary models without adjustment terms, and S5 (models with adjustment terms)
 

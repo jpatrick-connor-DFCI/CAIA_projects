@@ -41,12 +41,15 @@ FIGURES <- c(
   nepc_tier_specificity   = TRUE,  # notebook 04: NEPC tiers excluding higher tiers (S8)
   metastatic_transfer     = TRUE,  # testing/04: transfer within metastatic cohorts, EN / XGBoost / DeepHit (S7)
   clinical_baselines      = TRUE,  # notebook 04: XGBoost score vs Age + Gleason (ADT clock) / Age + TSG count (sequencing clock) (S9)
+  score_drivers           = TRUE,  # notebook 04: TreeSHAP drivers of the transferred XGBoost score, day 180 (S10)
   ihc_validation_v2       = TRUE,  # manuscript/05_IHC_v2: main Figure 6, lineage-finding ORs (a) + OOF LR ROCs (b-c)
   ihc_validation_tested   = FALSE) # manuscript/05_IHC_v2 (tested_subset/): alternate Figure 6 among tested patients, ORs (a) + ROCs (b-d); disabled 2026-12-17
 # Supplement order (2026-12-16): S1 cohort overview, S2 LLM vs metastatic, S3 cohort sensitivity, S4 checklist,
 # S5 models with adjustment terms, S6 transfer model comparison, S7 metastatic transfer, S8 NEPC tier specificity.
 # clinical_baselines writes S9 (S9_clinical_increment_alternate.pdf). The four-panel S9_clinical_baselines.pdf,
 # alternate Figure 5 and its companion S9 were removed 2026-12-17; the next render archives any old copies.
+# score_drivers writes S10 (S10_score_drivers.pdf, added 2026-12-21): mean |SHAP| in flagged cases (a) and the
+# score gap by lab for caught / missed / flagged event-free patients (b), NEPC t1–t3, AVPC and platinum.
 # Retired 2026-12-16: the original IHC Figure 6 (ihc_validation), S6a, the AVPC-criteria S8 (avpc_criteria) and
 # S10 (adjustment_terms; the models with adjustment terms are now S5 in federated_multivariable).
 
@@ -162,6 +165,9 @@ for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
     # S9: notebook 04's clinical-baseline export (clinical_baselines.csv, figure_manifest.json written last).
     clinical_baselines_path = Sys.getenv("COMPASS_CLINICAL_BASELINES_ROOT",
       file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"clinical_baselines")),
+    # S10: notebook 04's score-driver export (score_driver_*.csv, figure_manifest.json written last).
+    score_drivers_path = Sys.getenv("COMPASS_SCORE_DRIVERS_ROOT",
+      file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"score_drivers")),
     # Figure 6: notebook 05_IHC_v2 exports (figure_manifest.json written last).
     figure6_testing_root = Sys.getenv("COMPASS_FIGURE6_TESTING_ROOT",
       file.path(NEPC_PROJ_PATH, "text_interpretation", "post_landmark", "figure_6_testing")),

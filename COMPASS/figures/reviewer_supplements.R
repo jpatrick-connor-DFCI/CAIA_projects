@@ -4,6 +4,8 @@
 #     Gleason and TP53/RB1/PTEN baselines (federated_models/clinical_baselines.py; <transfer no-DFCI>/clinical_baselines/).
 #     Written as S9_clinical_increment_alternate.pdf; the four-panel S9_clinical_baselines.pdf and the Figure 5
 #     alternate / S9 companion pair were removed 2026-12-17.
+#   S10 manuscript/04_federated_transfer: TreeSHAP drivers of the transferred XGBoost score at day 180
+#     (federated_models/score_drivers.py; <transfer no-DFCI>/score_drivers/), S10_score_drivers.pdf.
 #   Main Figure 6  manuscript/05_IHC_v2: IHC testing / lineage findings (formerly "Figure 6 v2").
 #   Alternate Figure 6 (tested patients)  manuscript/05_IHC_v2, last analysis section: NE-positive IHC,
 #     prostate-lineage loss and AR loss among patients with documented staining (figure_6_testing/tested_subset/).
@@ -275,6 +277,124 @@ clinical_gain_caption <- function(manifest) c(
     " patient bootstrap draws stratified by event status and shared across models. Fewer than ",manifest$min_events," events are marked n/e."),
   figure_adjustment_terms_note(),figure_mean_auc_note())
 
+# ---- S10: what drives the transferred XGBoost score ---------------------------
+# Notebook 04 (federated_models/score_drivers.py): TreeSHAP of the frozen no-DFCI XGBoost model at ADT day 180 on
+# the Figure 5b transfer risk sets. (a) mean |SHAP| among flagged cases (top 20% of scores) per endpoint, the same
+# inputs ranked once; (b) score gap by lab for caught cases, missed cases and flagged patients without an event,
+# each against all event-free patients (rows add up to the gap in mean score).
+SCORE_DRIVER_ENDPOINTS <- c(nepc_t1_t2_t3="NEPC (t1–t3)",avpc="AVPC",platinum="Platinum")
+# Figure 5 endpoint colours (FEDERATED_TRANSFER_ENDPOINT_COLORS in figure_workflow.R).
+SCORE_DRIVER_ENDPOINT_COLORS <- c(nepc_t1_t2_t3="#CC79A7",avpc="#009E73",platinum="#0072B2")
+SCORE_DRIVER_GROUPS <- c(`Caught cases`="#B2182B",`Missed cases`="#2166AC",`Flagged without event`="#7F7F7F")
+SCORE_DRIVER_TOTAL <- "Score gap (total)"
+
+score_driver_tables <- function(tables) {
+  m <- tables$score_driver_magnitude; g <- tables$score_driver_gap
+  need <- list(magnitude=c("endpoint","n_cases","n_flagged_cases","rank","feature","label","mean_abs_shap","mean_shap"),
+    gap=c("endpoint","group","n_group","n_event_free","row_type","lab","label","difference","ci_lo","ci_hi"))
+  for(k in names(need)) {
+    d <- if(k=="magnitude") m else g
+    if(!all(need[[k]] %in% names(d))) stop("Missing columns in score_driver_",k,".csv: ",
+      paste(setdiff(need[[k]],names(d)),collapse=", "))
+  }
+  m <- m[m$endpoint %in% names(SCORE_DRIVER_ENDPOINTS),,drop=FALSE]
+  g <- g[g$endpoint %in% names(SCORE_DRIVER_ENDPOINTS) & g$group %in% c("All cases",names(SCORE_DRIVER_GROUPS)),,drop=FALSE]
+  if(!nrow(m) || !nrow(g)) stop("Supplementary Figure S10 tables are empty")
+  if(any(m$mean_abs_shap < abs(m$mean_shap)-1e-9,na.rm=TRUE)) stop("Mean |SHAP| below |mean SHAP| in score_driver_magnitude.csv")
+  # Within each endpoint and group the lab rows add up to the total row.
+  cell <- interaction(g$endpoint,g$group,drop=TRUE)
+  parts <- tapply(ifelse(g$row_type=="total",0,g$difference),cell,sum)
+  totals <- tapply(ifelse(g$row_type=="total",g$difference,0),cell,sum)
+  if(any(tapply(g$row_type=="total",cell,sum)!=1L) || any(abs(parts-totals)>1e-4))
+    stop("score_driver_gap.csv rows do not add up to the score gap")
+  m <- m[order(match(m$endpoint,names(SCORE_DRIVER_ENDPOINTS)),m$rank),,drop=FALSE]
+  g <- g[order(match(g$endpoint,names(SCORE_DRIVER_ENDPOINTS)),match(g$group,c("All cases",names(SCORE_DRIVER_GROUPS)))),,drop=FALSE]
+  rownames(m) <- rownames(g) <- NULL
+  list(score_driver_magnitude=m,score_driver_gap=g)
+}
+
+score_driver_signed <- function(x) sub("-","−",sprintf("%+.2f",x),fixed=TRUE)
+# Two-line plotmath strip: bold endpoint over a plain detail line (both centred).
+score_driver_strip <- function(endpoint, detail)
+  sprintf('atop(bold("%s"),"%s")',SCORE_DRIVER_ENDPOINTS[endpoint],detail)
+score_driver_theme <- function() clinical_baseline_theme() +
+  ggplot2::theme(strip.text=ggplot2::element_text(size=FIGURE_FONT_SIZES[["body"]],lineheight=.9),
+    axis.ticks.y=ggplot2::element_blank(),panel.spacing=grid::unit(1.1,"lines"))
+
+score_driver_magnitude_panel <- function(m, tag="a") {
+  features <- unique(m$feature[order(m$rank)])
+  counts <- m[!duplicated(m$endpoint),c("endpoint","n_flagged_cases","n_cases")]
+  strips <- stats::setNames(score_driver_strip(counts$endpoint,
+    sprintf("%s flagged of %s cases",format(counts$n_flagged_cases,big.mark=",",trim=TRUE),format(counts$n_cases,big.mark=",",trim=TRUE))),
+    counts$endpoint)
+  m$strip <- factor(strips[m$endpoint],levels=strips[intersect(names(SCORE_DRIVER_ENDPOINTS),counts$endpoint)])
+  m$row <- factor(m$feature,levels=rev(features))
+  labels <- stats::setNames(m$label[!duplicated(m$feature)],m$feature[!duplicated(m$feature)])
+  ggplot2::ggplot(m,ggplot2::aes(mean_abs_shap,row,fill=endpoint)) +
+    ggplot2::geom_col(width=.7) +
+    ggplot2::scale_fill_manual(values=SCORE_DRIVER_ENDPOINT_COLORS,guide="none") +
+    ggplot2::scale_y_discrete(labels=labels) +
+    ggplot2::scale_x_continuous(expand=ggplot2::expansion(mult=c(0,.05)),breaks=scales::breaks_pretty(4)) +
+    ggplot2::facet_grid(.~strip,labeller=ggplot2::label_parsed) +
+    ggplot2::labs(x="Mean |SHAP| in flagged cases (log hazard)",y=NULL,tag=tag) +
+    score_driver_theme() + ggplot2::theme(plot.margin=ggplot2::margin(6,8,10,8))
+}
+
+score_driver_gap_panel <- function(g, tag="b") {
+  labs <- unique(g$lab[g$row_type!="total"]); rows <- c(labs,unique(g$lab[g$row_type=="total"]))
+  totals <- g[g$group=="All cases" & g$row_type=="total",,drop=FALSE]
+  strips <- stats::setNames(score_driver_strip(totals$endpoint,sprintf("All cases %s (%s to %s)",
+    score_driver_signed(totals$difference),score_driver_signed(totals$ci_lo),score_driver_signed(totals$ci_hi))),
+    totals$endpoint)
+  d <- g[g$group %in% names(SCORE_DRIVER_GROUPS),,drop=FALSE]
+  d$strip <- factor(strips[d$endpoint],levels=strips[intersect(names(SCORE_DRIVER_ENDPOINTS),totals$endpoint)])
+  d$group <- factor(d$group,levels=names(SCORE_DRIVER_GROUPS))
+  d$y <- match(d$lab,rows) + c(-.24,0,.24)[as.integer(d$group)]
+  labels <- g$label[match(rows,g$lab)]
+  ggplot2::ggplot(d,ggplot2::aes(difference,y,colour=group)) +
+    ggplot2::geom_vline(xintercept=0,colour="grey55",linewidth=.4) +
+    ggplot2::geom_hline(yintercept=length(rows)-.5,colour="grey80",linewidth=.4) +
+    ggplot2::geom_segment(ggplot2::aes(x=ci_lo,xend=ci_hi,yend=y),linewidth=.55,na.rm=TRUE) +
+    ggplot2::geom_point(size=1.6,na.rm=TRUE) +
+    ggplot2::scale_colour_manual(values=SCORE_DRIVER_GROUPS,name=NULL,drop=FALSE) +
+    ggplot2::scale_y_reverse(breaks=seq_along(rows),labels=labels,expand=ggplot2::expansion(add=.6)) +
+    ggplot2::scale_x_continuous(breaks=scales::breaks_pretty(4),labels=scales::label_number(accuracy=.1,style_negative="minus")) +
+    ggplot2::facet_grid(.~strip,scales="free_x",labeller=ggplot2::label_parsed) +
+    ggplot2::labs(x="Difference in mean contribution from event-free patients (log hazard, 95% CI)",y=NULL,tag=tag) +
+    score_driver_theme() + ggplot2::theme(legend.position="bottom",legend.justification="center",
+      plot.margin=ggplot2::margin(6,8,4,8))
+}
+
+score_driver_panels <- function(tables) list(score_driver_magnitude_panel(tables$score_driver_magnitude),
+  score_driver_gap_panel(tables$score_driver_gap))
+score_driver_heights <- function(tables) c(.27*length(unique(tables$score_driver_magnitude$feature))+1,
+  .36*length(unique(tables$score_driver_gap$lab))+1.5)
+score_driver_scene <- function(tables) figure_stack_grobs(score_driver_panels(tables),score_driver_heights(tables))
+
+score_driver_caption <- function(manifest) {
+  sets <- manifest$risk_sets
+  sizes <- paste(vapply(names(SCORE_DRIVER_ENDPOINTS)[names(SCORE_DRIVER_ENDPOINTS) %in% names(sets)],function(ep)
+    sprintf("%s %s events/%s patients",SCORE_DRIVER_ENDPOINTS[[ep]],format(sets[[ep]]$events,big.mark=","),
+      format(sets[[ep]]$n,big.mark=",")),character(1)),collapse="; ")
+  c("Supplementary Figure S10. Inputs that drive the transferred XGBoost score at Dana-Farber.",
+    paste0("TreeSHAP contributions (log hazard) of the platinum-trained XGBoost model, fitted at the other three institutions and applied unchanged,",
+      " at ADT day ",paste(manifest$landmarks,collapse=", ")," for NEPC (pathology tiers 1–3), strict AVPC and platinum (",sizes,
+      "; the Figure 5b risk sets). Flagged patients have a score in the top ",round(100*(1-manifest$flag_quantile)),
+      "% of each endpoint's patients."),
+    paste0("(a) Mean absolute contribution of each model input among flagged patients with the event, for the ",manifest$n_features,
+      " inputs with the largest value in any endpoint."),
+    paste0("(b) Difference in mean contribution from all event-free patients, by laboratory test (all inputs of a test summed), for caught cases",
+      " (flagged), missed cases (not flagged) and flagged patients without an observed event; the ",manifest$n_labs,
+      " tests with the largest difference in any group are shown, with alkaline phosphatase and PSA always included, and the remaining inputs summed.",
+      " Within each group the rows add up to the difference in mean score (last row); column headers give the difference for all cases.",
+      " Intervals are 95% percentile intervals from ",format(manifest$n_bootstrap,big.mark=","),
+      " bootstrap resamples drawn within caught, missed, flagged event-free and unflagged event-free patients.",
+      " Caught and missed cases are defined by the score, so their differences are descriptive. Groups with fewer than ",
+      manifest$min_n," patients are not shown."),
+    figure_adjustment_terms_note(),
+    "ADT, androgen-deprivation therapy; AVPC, aggressive-variant prostate cancer; NEPC, neuroendocrine prostate cancer; PSA, prostate-specific antigen; SHAP, Shapley additive explanations.")
+}
+
 # ---- Main Figure 6 (formerly "v2"): subsequent IHC testing and lineage findings ----
 # The notebook 05_IHC_v2 compiled figure, restyled for the manuscript: a continuous-score ORs for four outcomes
 # (table: OR, LRT P, then top/bottom-quintile n/N (%)); b-c out-of-fold LR ROC curves for IHC testing and NE-positive IHC.
@@ -528,6 +648,20 @@ REVIEWER_SUPPLEMENTS <- list(
     },
     tables=clinical_baseline_tables,scene=clinical_gain_scene,
     panels=function(t) clinical_gain_panels(t),caption=clinical_gain_caption,height=7.4),
+  # S10: notebook 04's score-driver cell (score_drivers.py), exported next to the transfer outputs; day 180 only.
+  score_drivers=list(notebook="04_federated_transfer",notebook_dir="manuscript",figure="S10_score_drivers",
+    files=c("score_driver_magnitude.csv","score_driver_gap.csv"),landmarks=180,
+    input=function(config) {
+      root <- config$score_drivers_path
+      if(is.null(root)) {
+        transfer <- config$federated_transfer_no_dfci_path
+        if(is.null(transfer)) transfer <- file.path(config$data_root,"rhino_data_v3","federated_transfer_adt_no_DFCI")
+        root <- file.path(transfer,"score_drivers")
+      }
+      root
+    },
+    tables=score_driver_tables,scene=score_driver_scene,panels=score_driver_panels,caption=score_driver_caption,
+    height=function(t) sum(score_driver_heights(t))+.3),
   # Main Figure 6 (relabelled from "Figure 6 v2" 2026-12-16; it replaced the original IHC Figure 6, which is retired
   # and wrote the same filename). Manifests written before the relabel name the old figure, so both are accepted.
   ihc_validation_v2=list(notebook="05_IHC_v2",notebook_dir="manuscript",figure="06_ihc_validation",
@@ -581,7 +715,8 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
     if(!file.exists(path)) stop("Run the export cell of ",notebook," first: ",path)
     manifest <- jsonlite::fromJSON(path)
     if(!identical(as.integer(manifest$schema_version),1L) || !identical(manifest$status,"complete") ||
-       !manifest$figure %in% (if(is.null(spec$manifest_figures)) spec$figure else spec$manifest_figures) || !setequal(manifest$landmarks,METASTATIC_TRANSFER_LANDMARKS) ||
+       !manifest$figure %in% (if(is.null(spec$manifest_figures)) spec$figure else spec$manifest_figures) ||
+       !setequal(manifest$landmarks,if(is.null(spec$landmarks)) METASTATIC_TRANSFER_LANDMARKS else spec$landmarks) ||
        !identical(manifest$config,"both"))
       stop("Invalid ",spec$figure," manifest: ",path)
     if(!setequal(manifest$files$name,spec$files) || anyDuplicated(manifest$files$name)) stop("Invalid ",spec$figure," file list")
@@ -616,7 +751,8 @@ run_reviewer_supplement_workflow <- function(config,key,stage,script_dir,prepare
     unchanged <- file.exists(path) && identical(previous$pdf,unname(tools::md5sum(path)))
     if(render_overwrite || !identical(previous$signature,signature) || !unchanged) {
       temporary <- tempfile(paste0(".",key,"-"),tmpdir=dirname(path),fileext=".pdf")
-      ggplot2::ggsave(temporary,plot,width=if(is.null(spec$width)) FIGURE_MANUSCRIPT_WIDTH else spec$width,height=spec$height,dpi=dpi,
+      height <- if(is.function(spec$height)) spec$height(prepared$tables) else spec$height
+      ggplot2::ggsave(temporary,plot,width=if(is.null(spec$width)) FIGURE_MANUSCRIPT_WIDTH else spec$width,height=height,dpi=dpi,
         device=figure_pdf_device,bg="white")
       if(!file.rename(temporary,path)) stop("Cannot publish ",spec$figure)
     }
