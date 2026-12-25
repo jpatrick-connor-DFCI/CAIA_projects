@@ -73,6 +73,8 @@ def test_strict_calls_need_both_copies_except_a_tp53_mutation():
         d.loc[["mutation", "mutation + one copy"], f"{x}_SNV"] = 1
         d.loc["unspecified", f"{x}_DEL_UNSPECIFIED"] = 1
     d.loc["one copy", "AR_LOW_AMP"] = d.loc["none", "AR_HIGH_AMP"] = 1
+    d.loc["one copy", ["RB1_DEL_UNSPECIFIED", "AR_AMP_UNSPECIFIED"]] = 1       # the report's other row names the level
+    np.testing.assert_array_equal(g.copy_state(d, "RB1"), [1, 2, 0, 1, np.nan, 0])
     s = g.strict_calls(d)
     np.testing.assert_array_equal(s.RB1_two_hit, [0, 1, 0, 1, np.nan, 0])
     np.testing.assert_array_equal(s.TP53_strict, [0, 1, 1, 1, np.nan, 0])

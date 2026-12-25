@@ -93,7 +93,8 @@ def strict_calls(d):
 
     ``<GENE>_two_hit``: two-copy deletion, or a mutation or structural variant plus a one-copy deletion. ``TP53_strict``
     also counts a mutation alone. ``tp53_rb1_strict``: TP53_strict and RB1_two_hit. ``AR_high``: high-level amplification.
-    A deletion or amplification with no copy level makes an otherwise unmet call missing. Phase and variant
+    A deletion or amplification with no copy level makes an otherwise unmet call missing, unless another row of the
+    same report gives the level. Phase and variant
     pathogenicity are unknown, so a "hit" may be a variant of uncertain significance.
     """
     d = d.copy()
@@ -102,19 +103,19 @@ def strict_calls(d):
         event = pd.concat([col(f"{g}_SNV"), col(f"{g}_SV")], axis=1)
         hit = event.max(axis=1).eq(1)
         met = d[f"{g}_DEL2"].eq(1) | (hit & d[f"{g}_DEL1"].eq(1))
-        unclear = d[f"{g}_DEL_UNSPECIFIED"].eq(1) | event.isna().any(axis=1)
+        unclear = (d[f"{g}_DEL_UNSPECIFIED"].eq(1) & d[f"{g}_DEL1"].ne(1)) | event.isna().any(axis=1)
         d[f"{g}_two_hit"] = np.select([met, unclear], [1., np.nan], 0.)
     mutated = col("TP53_SNV")
     d["TP53_strict"] = d.TP53_two_hit.mask(mutated.eq(1), 1.)
     d["tp53_rb1_strict"] = at_least(d, ["TP53_strict", "RB1_two_hit"], 2)
-    d["AR_high"] = np.select([d.AR_HIGH_AMP.eq(1), d.AR_AMP_UNSPECIFIED.eq(1)], [1., np.nan], 0.)
+    d["AR_high"] = np.select([d.AR_HIGH_AMP.eq(1), d.AR_AMP_UNSPECIFIED.eq(1) & d.AR_LOW_AMP.ne(1)], [1., np.nan], 0.)
     return d
 
 
 def copy_state(d, gene):
     """0 no deletion, 1 one-copy, 2 two-copy; missing if the call gives no copy level."""
-    return pd.Series(np.select([d[f"{gene}_DEL2"].eq(1), d[f"{gene}_DEL_UNSPECIFIED"].eq(1), d[f"{gene}_DEL1"].eq(1)],
-                               [2., np.nan, 1.], 0.), index=d.index)
+    return pd.Series(np.select([d[f"{gene}_DEL2"].eq(1), d[f"{gene}_DEL1"].eq(1), d[f"{gene}_DEL_UNSPECIFIED"].eq(1)],
+                               [2., 1., np.nan], 0.), index=d.index)
 
 
 def panel_dummies(version, *, min_patients=50):
