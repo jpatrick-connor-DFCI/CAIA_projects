@@ -139,16 +139,26 @@ def given_number_of_tests(p, outcome):
     """OR per SD among the assessable, conditioned on the number of reports in the window with an assessable result.
 
     Adjusted for the count as categories (1, 2, 3 or more) and as log(count), then fitted within 1 and within 2 or more.
-    Patients with no test cannot be positive, so a zero-test category would leave the estimate unchanged.
+    Patients with no test cannot be positive, so a zero-test category would leave the estimate unchanged. For the same
+    reason a count category whose patients are all positive or all negative is dropped from the categorical fit: its
+    intercept diverges and it carries no information on the slope. The note says so and n is the number fitted.
     """
     test = OUTCOMES[outcome]
     d = p[p[test]].copy()
     count = d["n_" + test]
     d["two_tests"], d["three_tests"], d["log_tests"] = count.eq(2), count.ge(3), np.log(count)
-    fits = [("Not conditioned", d, ()), ("Adjusted for number of tests (1, 2, 3+)", d, ("two_tests", "three_tests")),
+    level = count.clip(upper=3)
+    varies = d.groupby(level)[outcome].transform("nunique").gt(1)
+    categorical = "Adjusted for number of tests (1, 2, 3+)"
+    fits = [("Not conditioned", d, ()), (categorical, d[varies], ("two_tests", "three_tests")),
             ("Adjusted for log number of tests", d, ("log_tests",)),
             ("Exactly 1 test", d[count.eq(1)], ()), ("2 or more tests", d[count.ge(2)], ())]
-    return pd.DataFrame([dict(estimate=name, **score_or(g, outcome, adjusters)) for name, g, adjusters in fits])
+    out = pd.DataFrame([dict(estimate=name, **score_or(g, outcome, adjusters)) for name, g, adjusters in fits])
+    dropped = [f"{'3+' if k == 3 else k} tests: {int(g[outcome].sum())}/{len(g)} positive, no information"
+               for k, g in d[~varies].groupby(level[~varies])]
+    row = out.estimate.eq(categorical)
+    out.loc[row, "note"] = "; ".join(filter(None, [*out.loc[row, "note"], *dropped]))
+    return out
 
 
 def detectable_or(d, outcome, *, power=.8):
@@ -317,6 +327,93 @@ def cause_specific(p, followup, outcome, *, max_days=3650, min_events=5):
             "p_ratio": 2 * stats.norm.sf(abs(b / se))}
 
 
+# ---------------------------------------------------------------- 5. emergence after the landmark
+NE_FINDINGS = ["ne_morph", "ne_stain_pos", "ne_stain_focal"]
+
+
+def emergence_populations(p, reports, parts, *, clinical_ne=None, lags=(0, 180, 365), max_days=3650):
+    """One landmark: NE-stained patients with no NE finding up to landmark + lag, and whether a later stain is positive.
+
+    An NE finding is a positive or focal stain or an NE carcinoma diagnosis in any pathology report. ``clinical_ne``
+    (date indexed by DFCI_MRN, one row per patient labeled NEPC, NaT if undated) removes disease known only from other
+    records. Undated findings cannot be placed after the landmark, so those patients are removed at every lag. The score
+    is unchanged: a longer lag asks whether it still tracks results that far ahead.
+
+    Returns {lag: frame} with ``emergent`` (a positive stain after the lag) and ``prior_adenocarcinoma`` (a dated report
+    up to the landmark with a prostate carcinoma part and no NE finding), and a table of exclusions.
+    """
+    lm = p.landmark_days.iloc[0]
+    if p.landmark_days.nunique() != 1 or not p.DFCI_MRN.is_unique:
+        raise ValueError("Expected one landmark and one row per patient")
+    q = part_flags(parts)
+    q = q[q.ne_tested]
+    found = reports[reports[NE_FINDINGS].any(axis=1)]
+    first = found.groupby("DFCI_MRN").days_from_adt.min()
+    undated = p.DFCI_MRN.isin(found[found.days_from_adt.isna()].DFCI_MRN)
+    clinical = pd.Series(np.nan, index=p.index)
+    if clinical_ne is not None:
+        labeled = p.DFCI_MRN.isin(clinical_ne.index)
+        date = pd.to_datetime(p.DFCI_MRN.map(clinical_ne))
+        clinical = (date - p.anchor_date).dt.days
+        undated |= labeled & clinical.isna()
+    ne_day = pd.concat([p.DFCI_MRN.map(first), clinical], axis=1).min(axis=1)
+    adeno = parts[parts.prostate_dx.astype(bool) & parts.days_from_adt.le(lm) & ~parts.report_key.isin(found.report_key)]
+    frames, counts = {}, []
+    for lag in lags:
+        cut = lm + lag
+        t = q[q.days_from_adt.gt(cut) & q.days_from_adt.le(max_days)]
+        stained, earlier = p.DFCI_MRN.isin(t.DFCI_MRN), ne_day.le(cut)
+        d = p[stained & ~earlier & ~undated].copy()
+        d["emergent"] = d.DFCI_MRN.isin(t[t.ne_ihc_positive].DFCI_MRN)
+        d["prior_adenocarcinoma"] = d.DFCI_MRN.isin(adeno.DFCI_MRN)
+        frames[lag] = d.reset_index(drop=True)
+        counts.append(dict(landmark_days=lm, lag_days=lag, ne_stained_after=int(stained.sum()),
+                           excluded_earlier_ne=int((stained & earlier).sum()),
+                           excluded_undated_ne=int((stained & ~earlier & undated).sum()), kept=len(d),
+                           positive=int(d.emergent.sum()), with_prior_adenocarcinoma=int(d.prior_adenocarcinoma.sum())))
+    return frames, pd.DataFrame(counts)
+
+
+# ---------------------------------------------------------------- 6. genomics as the outcome
+GENOMIC_OUTCOMES = {"tp53_rb1": "TP53 + RB1", "two_of_three": "2+ of TP53/RB1/PTEN", "TP53_ANY": "TP53", "RB1_ANY": "RB1",
+                    "PTEN_ANY": "PTEN", "AR_AMP": "AR amplification (control)", "SPOP_SNV": "SPOP mutation (control)"}
+
+
+def genomic_outcomes(calls):
+    """Combined calls from per-gene 0/1/missing columns; missing wherever the unread genes could change the answer."""
+    d = calls.copy()
+    def at_least(columns, k):
+        x = d[list(columns)]
+        altered, possible = x.eq(1).sum(axis=1), (x.eq(1) | x.isna()).sum(axis=1)
+        return pd.Series(np.select([altered.ge(k), possible.lt(k)], [1., 0.], np.nan), index=d.index)
+    d["tp53_rb1"] = at_least(["TP53_ANY", "RB1_ANY"], 2)
+    d["two_of_three"] = at_least(["TP53_ANY", "RB1_ANY", "PTEN_ANY"], 2)
+    return d
+
+
+def compare_slopes(d, first, second, adjusters=(), *, min_events=5):
+    """Ratio of the ORs per SD for two outcomes in the same patients (those with both read).
+
+    The two fits share patients, so the variance of the log-ratio is the robust one from their joint influence functions.
+    """
+    d = d[d[first].notna() & d[second].notna()]
+    out = dict(n=len(d), or_ratio=np.nan, ratio_low=np.nan, ratio_high=np.nan, p=np.nan, note="")
+    fits = [score_or(d, y, adjusters, min_events=min_events) for y in (first, second)]
+    if not all(np.isfinite(f["odds_ratio"]) for f in fits):
+        return {**out, "note": "; ".join(f"{y}: {f['note']}" for y, f in zip((first, second), fits) if f["note"])}
+    x = np.column_stack([d.risk_z.to_numpy(float), _design(d, adjusters)])
+    a = np.column_stack([np.ones(len(d)), x])
+    influence = []
+    for y in (first, second):
+        b, cov, _ = logistic(d[y], x)
+        influence.append((a * (d[y].to_numpy(float) - expit(a @ b))[:, None] @ cov)[:, 1])
+    log_ratio = np.log(fits[0]["odds_ratio"] / fits[1]["odds_ratio"])
+    se = np.sqrt(((influence[0] - influence[1]) ** 2).sum())
+    return {**out, "or_ratio": np.exp(log_ratio), "ratio_low": np.exp(log_ratio - Z95 * se),
+            "ratio_high": np.exp(log_ratio + Z95 * se), "p": 2 * stats.norm.sf(abs(log_ratio / se))}
+
+
+# ---------------------------------------------------------------- fixed reading rules
 def reading(all_scored, conditional):
     """Fixed reading rule, from the all-scored OR and the OR among assessable patients."""
     if not np.isfinite(conditional["odds_ratio"]):
@@ -326,3 +423,25 @@ def reading(all_scored, conditional):
     if conditional["or_high"] < all_scored["odds_ratio"]:
         return "weaker than Figure 6: testing explains part or all"
     return "inconclusive: cannot separate from testing"
+
+
+def reading_emergence(all_stained, lagged):
+    """Same rule as ``reading``: all NE-stained patients against those NE-free through the lag."""
+    if not np.isfinite(lagged["odds_ratio"]):
+        return "not estimable"
+    if lagged["or_low"] > 1:
+        return "tracks NE findings that appear later"
+    if lagged["or_high"] < all_stained["odds_ratio"]:
+        return "weaker once early NE disease is removed"
+    return "inconclusive: too few later positives to tell"
+
+
+def reading_genomics(target, ratio):
+    """``target``: OR for TP53 + RB1. ``ratio``: that OR over the one for AR amplification."""
+    if not np.isfinite(target["odds_ratio"]):
+        return "not estimable"
+    if target["or_low"] <= 1:
+        return "no clear association with TP53 + RB1"
+    if ratio["ratio_low"] > 1:
+        return "associated with TP53 + RB1, more than with AR amplification"
+    return "associated with TP53 + RB1, but not shown to be specific"

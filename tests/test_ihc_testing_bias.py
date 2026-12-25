@@ -159,3 +159,69 @@ def test_conditioning_on_number_of_tests_removes_only_the_repeat_testing_effect(
         assert adjusted.or_low > 1.4 and one.or_low > 1.4
     else:
         assert adjusted.odds_ratio == pytest.approx(1, abs=.1) and one.or_low < 1 < one.or_high
+
+
+def test_a_test_count_with_only_positives_is_dropped_not_fatal():
+    p = world(testing=.5, signal=.6, n=1500)
+    p = p[p.ne_tested].reset_index(drop=True)
+    p["n_ne_tested"] = 1 + (np.arange(len(p)) % 2)
+    p.loc[p.index[p.ne_ihc_positive][:6], "n_ne_tested"] = 3         # all six are positive
+    r = b.given_number_of_tests(p, "ne_ihc_positive").set_index("estimate").loc["Adjusted for number of tests (1, 2, 3+)"]
+    assert r.n == len(p) - 6 and "3+ tests: 6/6 positive" in r.note
+    d = p.assign(two=p.n_ne_tested.eq(2))[p.n_ne_tested.lt(3)]
+    fit = b.logistic(d.ne_ihc_positive, d[["risk_z", "two"]].to_numpy(float))
+    assert np.log(r.odds_ratio) == pytest.approx(fit[0][1], abs=1e-6)
+
+
+def test_emergence_removes_earlier_undated_and_clinically_known_ne_disease():
+    ids = 100001 + np.arange(8)
+    start = pd.Timestamp("2020-01-01")
+    p = pd.DataFrame(dict(DFCI_MRN=ids, landmark_days=0, anchor_date=start, risk_z=0.))
+    note = lambda i, day, text: dict(DFCI_MRN=ids[i], RPT_ID=f"{i}-{day}", PROC_DESC="Surgical pathology", RPT_TEXT=text,  # noqa: E731
+                                     EVENT_DATE=pd.NaT if day is None else start + pd.Timedelta(days=day))
+    notes = pd.DataFrame([
+        note(0, -50, "Prostatic carcinoma."), note(0, 500, NE_POS),   # adenocarcinoma, then late positive
+        note(1, -50, NE_POS), note(1, 500, NE_POS),                    # NE before the landmark
+        note(2, 100, NE_POS), note(2, 500, NE_POS),                    # early positive
+        note(3, None, NE_POS), note(3, 500, NE_POS),                   # undated NE
+        note(4, 500, NE_POS), note(5, 500, NE_POS),                    # clinical NEPC: dated before, undated
+        note(6, 100, "Prostatic small cell carcinoma."), note(6, 500, NE_NEG),   # morphology counts as NE
+        note(7, 500, NE_NEG)])
+    reports, parts = f6.classify_reports(notes, pd.Series(start, index=ids))
+    clinical = pd.Series([start - pd.Timedelta(days=5), pd.NaT], index=ids[4:6])
+    frames, counts = b.emergence_populations(p, reports, parts, clinical_ne=clinical, lags=(0, 180))
+    assert frames[0].DFCI_MRN.tolist() == [ids[0], ids[2], ids[6], ids[7]]
+    assert frames[0].emergent.tolist() == [True, True, False, False]
+    assert frames[0].prior_adenocarcinoma.tolist() == [True, False, False, False]
+    assert frames[180].DFCI_MRN.tolist() == [ids[0], ids[7]] and frames[180].emergent.tolist() == [True, False]
+    c = counts.set_index("lag_days")
+    assert c.ne_stained_after.tolist() == [8, 8] and c.excluded_undated_ne.tolist() == [2, 2]
+    assert (c.excluded_earlier_ne + c.excluded_undated_ne + c.kept).eq(c.ne_stained_after).all()
+    without, _ = b.emergence_populations(p, reports, parts, lags=(0,))
+    assert {ids[4], ids[5]} <= set(without[0].DFCI_MRN)
+
+
+def test_genomic_calls_stay_missing_unless_unread_genes_cannot_matter():
+    nan = np.nan
+    d = b.genomic_outcomes(pd.DataFrame(dict(TP53_ANY=[1, 1, 0, nan, 1], RB1_ANY=[1, nan, nan, nan, 0], PTEN_ANY=[nan, 1, 0, 1, nan])))
+    np.testing.assert_array_equal(d.tp53_rb1, [1, nan, 0, nan, 0])
+    np.testing.assert_array_equal(d.two_of_three, [1, 1, 0, nan, nan])
+
+
+def test_slope_comparison_matches_a_patient_bootstrap_and_finds_a_specific_signal():
+    rng = np.random.default_rng(2)
+    z, x, shared = rng.standard_normal((3, 3000))
+    d = pd.DataFrame(dict(risk_z=z, x=x, target=1. * (rng.random(3000) < expit(-2 + .6 * z + shared)),
+                          same=1. * (rng.random(3000) < expit(-2 + .6 * z + shared)),
+                          control=1. * (rng.random(3000) < expit(-2 + shared))))
+    r = b.compare_slopes(d, "target", "control", ["x"])
+    assert r["ratio_low"] > 1
+    equal = b.compare_slopes(d, "target", "same", ["x"])
+    assert equal["ratio_low"] < 1 < equal["ratio_high"]
+    draws = []
+    for _ in range(300):
+        s = d.iloc[rng.integers(0, len(d), len(d))]
+        draws.append(np.log(b.score_or(s, "target", ["x"])["odds_ratio"] / b.score_or(s, "control", ["x"])["odds_ratio"]))
+    assert np.log(r["ratio_high"] / r["ratio_low"]) / (2 * b.Z95) == pytest.approx(np.std(draws), rel=.15)
+    d.loc[:9, "control"] = np.nan
+    assert b.compare_slopes(d, "target", "control")["n"] == 2990
