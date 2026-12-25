@@ -199,29 +199,3 @@ def test_emergence_removes_earlier_undated_and_clinically_known_ne_disease():
     assert (c.excluded_earlier_ne + c.excluded_undated_ne + c.kept).eq(c.ne_stained_after).all()
     without, _ = b.emergence_populations(p, reports, parts, lags=(0,))
     assert {ids[4], ids[5]} <= set(without[0].DFCI_MRN)
-
-
-def test_genomic_calls_stay_missing_unless_unread_genes_cannot_matter():
-    nan = np.nan
-    d = b.genomic_outcomes(pd.DataFrame(dict(TP53_ANY=[1, 1, 0, nan, 1], RB1_ANY=[1, nan, nan, nan, 0], PTEN_ANY=[nan, 1, 0, 1, nan])))
-    np.testing.assert_array_equal(d.tp53_rb1, [1, nan, 0, nan, 0])
-    np.testing.assert_array_equal(d.two_of_three, [1, 1, 0, nan, nan])
-
-
-def test_slope_comparison_matches_a_patient_bootstrap_and_finds_a_specific_signal():
-    rng = np.random.default_rng(2)
-    z, x, shared = rng.standard_normal((3, 3000))
-    d = pd.DataFrame(dict(risk_z=z, x=x, target=1. * (rng.random(3000) < expit(-2 + .6 * z + shared)),
-                          same=1. * (rng.random(3000) < expit(-2 + .6 * z + shared)),
-                          control=1. * (rng.random(3000) < expit(-2 + shared))))
-    r = b.compare_slopes(d, "target", "control", ["x"])
-    assert r["ratio_low"] > 1
-    equal = b.compare_slopes(d, "target", "same", ["x"])
-    assert equal["ratio_low"] < 1 < equal["ratio_high"]
-    draws = []
-    for _ in range(300):
-        s = d.iloc[rng.integers(0, len(d), len(d))]
-        draws.append(np.log(b.score_or(s, "target", ["x"])["odds_ratio"] / b.score_or(s, "control", ["x"])["odds_ratio"]))
-    assert np.log(r["ratio_high"] / r["ratio_low"]) / (2 * b.Z95) == pytest.approx(np.std(draws), rel=.15)
-    d.loc[:9, "control"] = np.nan
-    assert b.compare_slopes(d, "target", "control")["n"] == 2990

@@ -374,45 +374,6 @@ def emergence_populations(p, reports, parts, *, clinical_ne=None, lags=(0, 180, 
     return frames, pd.DataFrame(counts)
 
 
-# ---------------------------------------------------------------- 6. genomics as the outcome
-GENOMIC_OUTCOMES = {"tp53_rb1": "TP53 + RB1", "two_of_three": "2+ of TP53/RB1/PTEN", "TP53_ANY": "TP53", "RB1_ANY": "RB1",
-                    "PTEN_ANY": "PTEN", "AR_AMP": "AR amplification (control)", "SPOP_SNV": "SPOP mutation (control)"}
-
-
-def genomic_outcomes(calls):
-    """Combined calls from per-gene 0/1/missing columns; missing wherever the unread genes could change the answer."""
-    d = calls.copy()
-    def at_least(columns, k):
-        x = d[list(columns)]
-        altered, possible = x.eq(1).sum(axis=1), (x.eq(1) | x.isna()).sum(axis=1)
-        return pd.Series(np.select([altered.ge(k), possible.lt(k)], [1., 0.], np.nan), index=d.index)
-    d["tp53_rb1"] = at_least(["TP53_ANY", "RB1_ANY"], 2)
-    d["two_of_three"] = at_least(["TP53_ANY", "RB1_ANY", "PTEN_ANY"], 2)
-    return d
-
-
-def compare_slopes(d, first, second, adjusters=(), *, min_events=5):
-    """Ratio of the ORs per SD for two outcomes in the same patients (those with both read).
-
-    The two fits share patients, so the variance of the log-ratio is the robust one from their joint influence functions.
-    """
-    d = d[d[first].notna() & d[second].notna()]
-    out = dict(n=len(d), or_ratio=np.nan, ratio_low=np.nan, ratio_high=np.nan, p=np.nan, note="")
-    fits = [score_or(d, y, adjusters, min_events=min_events) for y in (first, second)]
-    if not all(np.isfinite(f["odds_ratio"]) for f in fits):
-        return {**out, "note": "; ".join(f"{y}: {f['note']}" for y, f in zip((first, second), fits) if f["note"])}
-    x = np.column_stack([d.risk_z.to_numpy(float), _design(d, adjusters)])
-    a = np.column_stack([np.ones(len(d)), x])
-    influence = []
-    for y in (first, second):
-        b, cov, _ = logistic(d[y], x)
-        influence.append((a * (d[y].to_numpy(float) - expit(a @ b))[:, None] @ cov)[:, 1])
-    log_ratio = np.log(fits[0]["odds_ratio"] / fits[1]["odds_ratio"])
-    se = np.sqrt(((influence[0] - influence[1]) ** 2).sum())
-    return {**out, "or_ratio": np.exp(log_ratio), "ratio_low": np.exp(log_ratio - Z95 * se),
-            "ratio_high": np.exp(log_ratio + Z95 * se), "p": 2 * stats.norm.sf(abs(log_ratio / se))}
-
-
 # ---------------------------------------------------------------- fixed reading rules
 def reading(all_scored, conditional):
     """Fixed reading rule, from the all-scored OR and the OR among assessable patients."""
@@ -434,14 +395,3 @@ def reading_emergence(all_stained, lagged):
     if lagged["or_high"] < all_stained["odds_ratio"]:
         return "weaker once early NE disease is removed"
     return "inconclusive: too few later positives to tell"
-
-
-def reading_genomics(target, ratio):
-    """``target``: OR for TP53 + RB1. ``ratio``: that OR over the one for AR amplification."""
-    if not np.isfinite(target["odds_ratio"]):
-        return "not estimable"
-    if target["or_low"] <= 1:
-        return "no clear association with TP53 + RB1"
-    if ratio["ratio_low"] > 1:
-        return "associated with TP53 + RB1, more than with AR amplification"
-    return "associated with TP53 + RB1, but not shown to be specific"
