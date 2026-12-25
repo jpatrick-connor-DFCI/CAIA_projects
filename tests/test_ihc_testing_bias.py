@@ -139,3 +139,23 @@ def test_small_counts_are_not_estimated():
         assert r["events"] == 3 and "too few" in r["note"]
     r = b.score_or(p[p.ne_tested], "ne_ihc_positive")
     assert b.reading(r, r) == "not estimable"
+
+
+@pytest.mark.parametrize("signal", [0., .6])
+def test_conditioning_on_number_of_tests_removes_only_the_repeat_testing_effect(signal):
+    # Higher scores bring more tests; each test is positive with probability expit(-1.5 + signal*z).
+    rng = np.random.default_rng(1)
+    z = rng.standard_normal(8000)
+    n = 1 + rng.poisson(np.exp(-1 + .7 * z)).clip(max=4)
+    p = pd.DataFrame(dict(risk_z=z, ne_tested=True, n_ne_tested=n,
+                          ne_ihc_positive=rng.random(len(z)) < 1 - (1 - expit(-1.5 + signal * z)) ** n))
+    r = b.given_number_of_tests(p, "ne_ihc_positive").set_index("estimate")
+    one, two = r.loc["Exactly 1 test"], r.loc["2 or more tests"]
+    assert one.n + two.n == r.loc["Not conditioned"].n == len(p)
+    assert r.loc["Not conditioned"].or_low > 1.1
+    adjusted = r.loc["Adjusted for number of tests (1, 2, 3+)"]
+    assert adjusted.odds_ratio < r.loc["Not conditioned"].odds_ratio
+    if signal:
+        assert adjusted.or_low > 1.4 and one.or_low > 1.4
+    else:
+        assert adjusted.odds_ratio == pytest.approx(1, abs=.1) and one.or_low < 1 < one.or_high

@@ -135,6 +135,22 @@ def score_or(d, outcome, adjusters=(), *, min_events=5):
             "p": stats.chi2.sf(max(0, 2 * (full[2] - reduced[2])), 1)}
 
 
+def given_number_of_tests(p, outcome):
+    """OR per SD among the assessable, conditioned on the number of reports in the window with an assessable result.
+
+    Adjusted for the count as categories (1, 2, 3 or more) and as log(count), then fitted within 1 and within 2 or more.
+    Patients with no test cannot be positive, so a zero-test category would leave the estimate unchanged.
+    """
+    test = OUTCOMES[outcome]
+    d = p[p[test]].copy()
+    count = d["n_" + test]
+    d["two_tests"], d["three_tests"], d["log_tests"] = count.eq(2), count.ge(3), np.log(count)
+    fits = [("Not conditioned", d, ()), ("Adjusted for number of tests (1, 2, 3+)", d, ("two_tests", "three_tests")),
+            ("Adjusted for log number of tests", d, ("log_tests",)),
+            ("Exactly 1 test", d[count.eq(1)], ()), ("2 or more tests", d[count.ge(2)], ())]
+    return pd.DataFrame([dict(estimate=name, **score_or(g, outcome, adjusters)) for name, g, adjusters in fits])
+
+
 def detectable_or(d, outcome, *, power=.8):
     """Smallest OR per SD of the score found with ``power`` at two-sided 0.05, given this n, event rate and score spread."""
     rate, spread = d[outcome].mean(), d.risk_z.std(ddof=0)
