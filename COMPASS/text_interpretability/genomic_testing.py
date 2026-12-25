@@ -4,8 +4,7 @@ Backs ``notebooks/testing/genomic_testing.ipynb``. Everything is on the sequenci
 all sequenced, scored patients at the landmark. Frames hold PHI.
 
 The somatic matrix pools one- and two-copy deletions (``_DEL``) and low- and high-level amplifications (``_AMP``), and
-stores 0 for "no call reported" whether or not the panel covered the gene. The strict calls here go back to the original
-codes in ``CNV.parquet``.
+stores 0 for "no call reported" whether or not the panel covered the gene. Calls are used as stored.
 """
 from __future__ import annotations
 
@@ -21,12 +20,6 @@ from .ihc_testing_bias import Z95, _design, logistic, score_or
 GENOMIC_OUTCOMES = {"tp53_rb1": "TP53 + RB1", "two_of_three": "2+ of TP53/RB1/PTEN", "TP53_ANY": "TP53", "RB1_ANY": "RB1",
                     "PTEN_ANY": "PTEN", "AR_AMP": "AR amplification (control)", "SPOP_SNV": "SPOP mutation (control)"}
 KEY = ["person_id", "SAMPLE_ACCESSION_NBR", "TEST_TYPE"]
-# Codes as mapped in PROFILE_data_processing/build_somatic_wide_by_sample.ipynb. The unspecified ones do not say how many
-# copies, so they cannot settle a strict call.
-CNV_CODES = {"DEL1": {"1DEL"}, "DEL2": {"2DEL", "HOMDEL", "HOMOZYGOUS DELETION"},
-             "DEL_UNSPECIFIED": {"DEL", "DELETION", "DELETED", "LOSS", "COPY NUMBER LOSS"},
-             "LOW_AMP": {"LA"}, "HIGH_AMP": {"HA", "HIGH-LEVEL AMPLIFICATION"},
-             "AMP_UNSPECIFIED": {"AMP", "AMPLIFICATION", "AMPLIFIED", "GAIN", "COPY NUMBER GAIN"}}
 
 
 # ---------------------------------------------------------------- calls
@@ -45,10 +38,6 @@ def at_least(d, columns, k):
     return pd.Series(np.select([altered.ge(k), possible.lt(k)], [1., 0.], np.nan), index=d.index)
 
 
-def _normalized(s):
-    return s.astype("string").str.strip().str.upper()
-
-
 def specimen_rows(matrix, sequencing_date):
     """Matrix rows behind each patient's selected report: same patient, reported on the selected date.
 
@@ -64,72 +53,10 @@ def specimen_rows(matrix, sequencing_date):
     return rows.reset_index(drop=True)
 
 
-def copy_number_calls(cnv, rows, genes):
-    """Per patient, ``<GENE>_<class>`` (0/1) for each class in CNV_CODES, from the selected report's original codes.
-
-    Raises if the codes disagree with the matrix's pooled ``_DEL`` / ``_AMP``, which would mean different data versions.
-    """
-    c = cnv.assign(person_id=pd.to_numeric(cnv.DFCI_MRN, errors="coerce"), GENE=_normalized(cnv.GENE),
-                   code=_normalized(cnv.CNV_TYPE_CD))
-    c = c[c.GENE.isin(genes) & c.person_id.notna() & c.code.notna() & c.code.ne("")].astype({"person_id": "int64"})
-    c = c.merge(rows[KEY].drop_duplicates(), on=KEY)
-    unknown = sorted(set(c.code) - set().union(*CNV_CODES.values()))
-    if unknown:
-        raise ValueError(f"Unmapped CNV_TYPE_CD values: {unknown}")
-    out = pd.DataFrame(index=pd.Index(sorted(rows.person_id.unique()), name="person_id"))
-    for g in genes:
-        for name, codes in CNV_CODES.items():
-            out[f"{g}_{name}"] = out.index.isin(c[c.GENE.eq(g) & c.code.isin(codes)].person_id).astype(float)
-        for pooled, classes in (("DEL", ("DEL1", "DEL2", "DEL_UNSPECIFIED")), ("AMP", ("LOW_AMP", "HIGH_AMP", "AMP_UNSPECIFIED"))):
-            matrix = rows.groupby("person_id")[f"{g}_{pooled}"].max().fillna(0) if f"{g}_{pooled}" in rows else 0
-            differ = int(out[[f"{g}_{k}" for k in classes]].max(axis=1).ne(matrix).sum())
-            if differ:
-                raise ValueError(f"{g}_{pooled}: CNV file and somatic matrix disagree in {differ} patients")
-    return out
-
-
-def strict_calls(d):
-    """Add calls that need evidence of losing both copies, or of high-level amplification.
-
-    ``<GENE>_two_hit``: two-copy deletion, or a mutation or structural variant plus a one-copy deletion. ``TP53_strict``
-    also counts a mutation alone. ``tp53_rb1_strict``: TP53_strict and RB1_two_hit. ``AR_high``: high-level amplification.
-    A deletion or amplification with no copy level makes an otherwise unmet call missing, unless another row of the
-    same report gives the level. Phase and variant
-    pathogenicity are unknown, so a "hit" may be a variant of uncertain significance.
-    """
-    d = d.copy()
-    col = lambda name: d[name] if name in d else pd.Series(0., index=d.index)  # noqa: E731
-    for g in ("TP53", "RB1", "PTEN"):
-        event = pd.concat([col(f"{g}_SNV"), col(f"{g}_SV")], axis=1)
-        hit = event.max(axis=1).eq(1)
-        met = d[f"{g}_DEL2"].eq(1) | (hit & d[f"{g}_DEL1"].eq(1))
-        unclear = (d[f"{g}_DEL_UNSPECIFIED"].eq(1) & d[f"{g}_DEL1"].ne(1)) | event.isna().any(axis=1)
-        d[f"{g}_two_hit"] = np.select([met, unclear], [1., np.nan], 0.)
-    mutated = col("TP53_SNV")
-    d["TP53_strict"] = d.TP53_two_hit.mask(mutated.eq(1), 1.)
-    d["tp53_rb1_strict"] = at_least(d, ["TP53_strict", "RB1_two_hit"], 2)
-    d["AR_high"] = np.select([d.AR_HIGH_AMP.eq(1), d.AR_AMP_UNSPECIFIED.eq(1) & d.AR_LOW_AMP.ne(1)], [1., np.nan], 0.)
-    return d
-
-
-def copy_state(d, gene):
-    """0 no deletion, 1 one-copy, 2 two-copy; missing if the call gives no copy level."""
-    return pd.Series(np.select([d[f"{gene}_DEL2"].eq(1), d[f"{gene}_DEL1"].eq(1), d[f"{gene}_DEL_UNSPECIFIED"].eq(1)],
-                               [2., 1., np.nan], 0.), index=d.index)
-
-
-def panel_dummies(version, *, min_patients=50):
-    """0/1 columns for panel versions with enough patients; the most common, pooled with rare ones, is the reference."""
-    v = version.astype("string").str.strip().fillna("unknown")
-    counts = v.value_counts()
-    return pd.DataFrame({f"panel_{k}": v.eq(k).astype(float) for k in counts.index[1:] if counts[k] >= min_patients},
-                        index=version.index)
-
-
 # ---------------------------------------------------------------- models
 def informative(d, outcomes, adjusters):
-    """Leave out patients in any level of a 0/1 adjuster where an outcome never varies, e.g. a panel version that never
-    called the gene. They carry no information about the score given that adjuster (its coefficient would be infinite).
+    """Leave out patients in any level of a 0/1 adjuster where an outcome never varies, e.g. no altered patient sampled
+    before ADT. They carry no information about the score given that adjuster (its coefficient would be infinite).
     """
     n = len(d)
     binary = [a for a in adjusters if set(d[a].unique()) <= {0, 1}]
@@ -295,13 +222,3 @@ def reading_beyond_genotype(r):
     if not np.isfinite(r["odds_ratio"]):
         return "not estimable"
     return "score adds to TP53/RB1 status" if r["or_low"] > 1 else "not shown to add to TP53/RB1 status"
-
-
-def reading_dosage(one_vs_intact, two_vs_one):
-    if not np.isfinite(two_vs_one["odds_ratio"]):
-        return "not estimable"
-    if two_vs_one["or_low"] > 1:
-        return "score higher with two-copy than one-copy loss: fits RB1 loss itself"
-    if one_vs_intact["or_low"] > 1:
-        return "score already higher with one-copy loss, no clear further rise: fits general instability or purity"
-    return "inconclusive"

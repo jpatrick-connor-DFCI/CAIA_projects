@@ -34,52 +34,13 @@ def test_slope_comparison_matches_a_patient_bootstrap_and_finds_a_specific_signa
     assert g.compare_slopes(d, "target", "control")["n"] == 2990
 
 
-def matrix():
-    rows = pd.DataFrame(dict(DFCI_MRN=[1, 1, 1, 2, 3, 4], SAMPLE_ACCESSION_NBR=list("abcdef"), TEST_TYPE="PANEL",
-                             REPORT_DT=["2020-01-01", "2020-01-01", "2021-01-01", "2020-05-01", "2020-06-01", "2020-07-01"]))
-    for gene in ("TP53", "RB1", "PTEN", "AR"):
-        for k in ("SNV", "DEL", "AMP"):
-            rows[f"{gene}_{k}"] = 0
-    return rows
-
-
-def test_copy_number_uses_only_the_selected_report_and_must_match_the_matrix():
-    m = matrix()
-    m.loc[[1, 2, 3], "RB1_DEL"] = 1
-    m.loc[4, "AR_AMP"] = 1
-    date = pd.Series(pd.to_datetime(["2020-01-01", "2020-05-01", "2020-06-01", "2020-07-01"]), index=[1, 2, 3, 4])
-    rows = g.specimen_rows(m, date)
-    assert rows.SAMPLE_ACCESSION_NBR.tolist() == ["a", "b", "d", "e", "f"]           # both same-day rows, not the later one
-    cnv = pd.DataFrame([(1, "b", "RB1", "1DEL"), (1, "c", "RB1", "2DEL"), (2, "d", " rb1", "2del "), (3, "e", "AR", "HA")],
-                       columns=["DFCI_MRN", "SAMPLE_ACCESSION_NBR", "GENE", "CNV_TYPE_CD"]).assign(TEST_TYPE="PANEL")
-    genes = ["TP53", "RB1", "PTEN", "AR"]
-    c = g.copy_number_calls(cnv, rows, genes)
-    assert c.RB1_DEL1.tolist() == [1, 0, 0, 0] and c.RB1_DEL2.tolist() == [0, 1, 0, 0] and c.AR_HIGH_AMP.tolist() == [0, 0, 1, 0]
-    assert g.copy_state(c, "RB1").tolist() == [1, 2, 0, 0]
-    with pytest.raises(ValueError, match="disagree"):
-        g.copy_number_calls(cnv[cnv.CNV_TYPE_CD.ne("1DEL")], rows, genes)
-    with pytest.raises(ValueError, match="Unmapped"):
-        g.copy_number_calls(cnv.replace("1DEL", "WEIRD"), rows, genes)
+def test_specimen_rows_keep_every_row_of_the_selected_report_only():
+    m = pd.DataFrame(dict(DFCI_MRN=[1, 1, 1, 2, 3], SAMPLE_ACCESSION_NBR=list("abcde"),
+                          REPORT_DT=["2020-01-01", "2020-01-01", "2021-01-01", "2020-05-01", "2020-06-01"]))
+    date = pd.Series(pd.to_datetime(["2020-01-01", "2020-05-01", "2020-06-01"]), index=[1, 2, 3])
+    assert g.specimen_rows(m, date).SAMPLE_ACCESSION_NBR.tolist() == ["a", "b", "d", "e"]   # both same-day rows, not the later one
     with pytest.raises(ValueError, match="not found"):
         g.specimen_rows(m, pd.Series(pd.to_datetime(["2020-01-02"]), index=[1]))
-
-
-def test_strict_calls_need_both_copies_except_a_tp53_mutation():
-    names = ["one copy", "two copies", "mutation", "mutation + one copy", "unspecified", "none"]
-    d = pd.DataFrame(0., index=names, columns=[f"{x}_{k}" for x in ("TP53", "RB1", "PTEN", "AR") for k in ("SNV", "SV", *g.CNV_CODES)])
-    for x in ("TP53", "RB1"):
-        d.loc[["one copy", "mutation + one copy"], f"{x}_DEL1"] = 1
-        d.loc["two copies", f"{x}_DEL2"] = 1
-        d.loc[["mutation", "mutation + one copy"], f"{x}_SNV"] = 1
-        d.loc["unspecified", f"{x}_DEL_UNSPECIFIED"] = 1
-    d.loc["one copy", "AR_LOW_AMP"] = d.loc["none", "AR_HIGH_AMP"] = 1
-    d.loc["one copy", ["RB1_DEL_UNSPECIFIED", "AR_AMP_UNSPECIFIED"]] = 1       # the report's other row names the level
-    np.testing.assert_array_equal(g.copy_state(d, "RB1"), [1, 2, 0, 1, np.nan, 0])
-    s = g.strict_calls(d)
-    np.testing.assert_array_equal(s.RB1_two_hit, [0, 1, 0, 1, np.nan, 0])
-    np.testing.assert_array_equal(s.TP53_strict, [0, 1, 1, 1, np.nan, 0])
-    np.testing.assert_array_equal(s.tp53_rb1_strict, [0, 1, 0, 1, np.nan, 0])
-    np.testing.assert_array_equal(s.AR_high, [0, 0, 0, 0, 0, 1])
 
 
 def test_head_to_head_drops_overlap_and_finds_which_group_scores_higher():
@@ -109,13 +70,11 @@ def test_score_beyond_genotype_separates_a_direct_effect_from_one_through_the_ge
 
 def test_patients_in_an_adjuster_level_without_events_are_left_out_and_reported():
     rng = np.random.default_rng(5)
-    d = pd.DataFrame(dict(risk_z=rng.standard_normal(400), panel_x=np.r_[np.ones(40), np.zeros(360)]))
-    d["y"] = 1. * ((rng.random(400) < .3) & d.panel_x.eq(0))
-    r = g.adjusted_or(d, "y", ["panel_x"])
+    d = pd.DataFrame(dict(risk_z=rng.standard_normal(400), level_x=np.r_[np.ones(40), np.zeros(360)]))
+    d["y"] = 1. * ((rng.random(400) < .3) & d.level_x.eq(0))
+    r = g.adjusted_or(d, "y", ["level_x"])
     assert r["n"] == 360 and "40 patients left out" in r["note"]
-    assert r["odds_ratio"] == pytest.approx(b.score_or(d[d.panel_x.eq(0)], "y")["odds_ratio"])
-    v = pd.Series(["3"] * 100 + ["2"] * 60 + ["1"] * 5 + [None] * 3)
-    assert g.panel_dummies(v).sum().to_dict() == {"panel_2": 60}
+    assert r["odds_ratio"] == pytest.approx(b.score_or(d[d.level_x.eq(0)], "y")["odds_ratio"])
 
 
 def test_scan_and_pairs_recover_the_specific_gene_pair():
