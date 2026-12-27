@@ -1,4 +1,4 @@
-"""Does the score track TP53 + RB1 alteration specifically, or advanced disease in general?
+"""Does the score track TP53, RB1 and PTEN alteration, or general genome instability?
 
 Backs ``notebooks/testing/genomic_testing.ipynb``. Everything is on the sequencing-report clock. ``risk_z`` is per SD of
 all sequenced, scored patients at the landmark. Frames hold PHI.
@@ -18,7 +18,7 @@ from scipy.special import expit
 from .ihc_testing_bias import Z95, _design, logistic, score_or
 
 GENOMIC_OUTCOMES = {"tp53_rb1": "TP53 + RB1", "two_of_three": "2+ of TP53/RB1/PTEN", "TP53_ANY": "TP53", "RB1_ANY": "RB1",
-                    "PTEN_ANY": "PTEN", "AR_AMP": "AR amplification (control)", "SPOP_SNV": "SPOP mutation (control)"}
+                    "PTEN_ANY": "PTEN"}
 KEY = ["person_id", "SAMPLE_ACCESSION_NBR", "TEST_TYPE"]
 
 
@@ -197,15 +197,15 @@ def similar_pairs(d, features, target, adjusters, *, total=None, tolerance=.25, 
 
 
 # ---------------------------------------------------------------- fixed reading rules
-def reading_genomics(target, ratio):
-    """``target``: OR for TP53 + RB1. ``ratio``: that OR over the one for AR amplification."""
-    if not np.isfinite(target["odds_ratio"]):
+def reading_beyond_burden(adjusted, given_burden):
+    """ORs for one alteration without and with the number of other altered genes in the model."""
+    if not np.isfinite(given_burden["odds_ratio"]):
         return "not estimable"
-    if target["or_low"] <= 1:
-        return "no clear association with TP53 + RB1"
-    if ratio["ratio_low"] > 1:
-        return "associated with TP53 + RB1, more than with AR amplification"
-    return "associated with TP53 + RB1, but not shown to be specific"
+    if given_burden["or_low"] > 1:
+        return "associated beyond the number of altered genes"
+    if adjusted["or_low"] > 1:
+        return "associated, but not shown beyond the number of altered genes"
+    return "no clear association"
 
 
 def reading_head_to_head(r):

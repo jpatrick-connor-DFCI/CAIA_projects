@@ -97,3 +97,15 @@ def test_ratio_of_independent_ors():
     r = dict(odds_ratio=2., or_low=1., or_high=4.)
     c = g.compare_groups(r, r)
     assert c["or_ratio"] == 1 and np.log(c["ratio_high"]) == pytest.approx(np.log(2) * np.sqrt(2))
+
+
+@pytest.mark.parametrize("specific", [0., .7])
+def test_burden_adjustment_separates_a_specific_signal_from_instability(specific):
+    rng = np.random.default_rng(9)
+    burden = rng.standard_normal(5000)
+    z = .6 * burden + .8 * rng.standard_normal(5000)
+    d = pd.DataFrame(dict(risk_z=z, burden=burden, gene=1. * (rng.random(5000) < expit(-1 + burden + specific * z))))
+    adjusted, given = g.adjusted_or(d, "gene"), g.adjusted_or(d, "gene", ["burden"])
+    assert adjusted["or_low"] > 1
+    assert g.reading_beyond_burden(adjusted, given) == (
+        "associated beyond the number of altered genes" if specific else "associated, but not shown beyond the number of altered genes")
