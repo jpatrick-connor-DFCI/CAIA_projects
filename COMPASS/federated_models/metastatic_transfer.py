@@ -19,7 +19,7 @@ than ``MIN_EVENTS`` events keeps its counts only.
 Notebook 04 (manuscript) calls ``cohort_members``, ``run`` and ``export``; ``export`` writes
 metastatic_mean_auc.csv, then figure_manifest.json, to ``<transfer no-DFCI>/metastatic_transfer/``, which
 figures/reviewer_supplements.R (group ``metastatic_transfer``) reads. No manuscript figure reads the
-testing notebooks; section 04 of notebooks/testing/reviewer_v3_testing.ipynb is the exploratory version.
+testing notebooks.
 """
 from __future__ import annotations
 

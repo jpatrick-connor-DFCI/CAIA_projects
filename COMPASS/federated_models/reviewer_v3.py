@@ -1,6 +1,8 @@
-"""Helpers for the v3 TODO testing notebook (COMPASS/notebooks/testing/reviewer_v3_testing.ipynb, sections 04-08).
+"""Scoring, SHAP and manifest helpers used by manuscript notebook 04 (metastatic_transfer, clinical_baselines,
+adjustment_terms, score_drivers) and testing/xgboost_case_shap.ipynb. Some functions served only the reviewer v3 testing
+notebook, removed 2026-12-28.
 
-Only functions that do not already exist live here; the notebook imports the rest from
+Only functions that do not already exist live here; the rest are in
 reviewer_questions / reviewer_extended / reviewer_sources / subgroup_transfer and survival_common. Patient-level frames stay in memory; callers
 write aggregate tables only.
 """

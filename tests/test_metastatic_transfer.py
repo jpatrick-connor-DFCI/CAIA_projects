@@ -131,6 +131,3 @@ def test_no_manuscript_figure_reads_the_testing_notebooks():
         text = path.read_text()
         assert "reviewer_v3" not in text and "REVIEWER_V3" not in text, path.name
     assert "reviewer_supplement_input" not in supplements and 'stop(spec$figure," has no input()' in supplements
-    # The testing notebook no longer exports S7.
-    testing = (ROOT / "COMPASS/notebooks/testing/reviewer_v3_testing.ipynb").read_text()
-    assert "S7_metastatic_transfer" not in testing

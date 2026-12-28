@@ -1,25 +1,19 @@
 """Does the score track TP53, RB1 and PTEN alteration, or general genome instability?
 
-Backs ``notebooks/testing/genomic_testing.ipynb``. Everything is on the sequencing-report clock. ``risk_z`` is per SD of
-all sequenced, scored patients at the landmark. Frames hold PHI.
+Backs ``notebooks/testing/genomic_testing.ipynb``. Everything is on the sequencing-report clock. ``risk_z`` is per SD of all sequenced, scored patients at the landmark. Frames hold PHI.
 
 The somatic matrix pools one- and two-copy deletions (``_DEL``) and low- and high-level amplifications (``_AMP``), and
 stores 0 for "no call reported" whether or not the panel covered the gene. Calls are used as stored.
 """
 from __future__ import annotations
 
-from itertools import combinations
-
 import numpy as np
 import pandas as pd
-from scipy import stats
-from scipy.special import expit
 
-from .ihc_testing_bias import Z95, _design, logistic, score_or
+from .ihc_testing_bias import score_or
 
 GENOMIC_OUTCOMES = {"tp53_rb1": "TP53 + RB1", "two_of_three": "2+ of TP53/RB1/PTEN", "TP53_ANY": "TP53", "RB1_ANY": "RB1",
                     "PTEN_ANY": "PTEN"}
-KEY = ["person_id", "SAMPLE_ACCESSION_NBR", "TEST_TYPE"]
 
 
 # ---------------------------------------------------------------- calls
@@ -36,21 +30,6 @@ def at_least(d, columns, k):
     x = d[list(columns)]
     altered, possible = x.eq(1).sum(axis=1), (x.eq(1) | x.isna()).sum(axis=1)
     return pd.Series(np.select([altered.ge(k), possible.lt(k)], [1., 0.], np.nan), index=d.index)
-
-
-def specimen_rows(matrix, sequencing_date):
-    """Matrix rows behind each patient's selected report: same patient, reported on the selected date.
-
-    ``sequencing_date`` is indexed by patient. Several rows can share the date; the calls take their maximum.
-    """
-    rows = matrix.assign(person_id=pd.to_numeric(matrix.DFCI_MRN, errors="coerce"))
-    rows = rows[rows.person_id.notna()].astype({"person_id": "int64"})
-    report = pd.to_datetime(rows.REPORT_DT, errors="coerce")
-    report = report.dt.tz_localize(None) if report.dt.tz is not None else report
-    rows = rows[report.notna() & report.eq(rows.person_id.map(sequencing_date))]
-    if set(rows.person_id) != set(sequencing_date.index):
-        raise ValueError("Some selected reports were not found in the somatic matrix")
-    return rows.reset_index(drop=True)
 
 
 # ---------------------------------------------------------------- models
@@ -76,149 +55,3 @@ def adjusted_or(d, outcome, adjusters=()):
     r = score_or(d, outcome, adjusters)
     return {**r, "note": "; ".join(filter(None, [r["note"], left_out]))}
 
-
-def compare_slopes(d, first, second, adjusters=(), *, min_events=5):
-    """Ratio of the ORs per SD for two outcomes in the same patients (those with both known).
-
-    The two fits share patients, so the variance of the log-ratio is the robust one from their joint influence functions.
-    """
-    d = d[d[first].notna() & d[second].notna()]
-    d, left_out = informative(d, [first, second], adjusters)
-    out = dict(n=len(d), or_ratio=np.nan, ratio_low=np.nan, ratio_high=np.nan, p=np.nan, note="")
-    fits = [score_or(d, y, adjusters, min_events=min_events) for y in (first, second)]
-    if not all(np.isfinite(f["odds_ratio"]) for f in fits):
-        return {**out, "note": "; ".join(f"{y}: {f['note']}" for y, f in zip((first, second), fits) if f["note"])}
-    x = np.column_stack([d.risk_z.to_numpy(float), _design(d, adjusters)])
-    a = np.column_stack([np.ones(len(d)), x])
-    influence = []
-    for y in (first, second):
-        b, cov, _ = logistic(d[y], x)
-        influence.append((a * (d[y].to_numpy(float) - expit(a @ b))[:, None] @ cov)[:, 1])
-    log_ratio = np.log(fits[0]["odds_ratio"] / fits[1]["odds_ratio"])
-    se = np.sqrt(((influence[0] - influence[1]) ** 2).sum())
-    return {**out, "or_ratio": np.exp(log_ratio), "ratio_low": np.exp(log_ratio - Z95 * se),
-            "ratio_high": np.exp(log_ratio + Z95 * se), "p": 2 * stats.norm.sf(abs(log_ratio / se)), "note": left_out}
-
-
-def compare_groups(first, second):
-    """Ratio of two ORs estimated in separate patients (two ``score_or`` results)."""
-    if not (np.isfinite(first["odds_ratio"]) and np.isfinite(second["odds_ratio"])):
-        return dict(or_ratio=np.nan, ratio_low=np.nan, ratio_high=np.nan, p=np.nan)
-    b = np.log(first["odds_ratio"] / second["odds_ratio"])
-    se = np.sqrt(sum((np.log(r["or_high"] / r["or_low"]) / (2 * Z95)) ** 2 for r in (first, second)))
-    return dict(or_ratio=np.exp(b), ratio_low=np.exp(b - Z95 * se), ratio_high=np.exp(b + Z95 * se),
-                p=2 * stats.norm.sf(abs(b / se)))
-
-
-def head_to_head(d, first, second):
-    """Patients with exactly one of the two alterations; ``first_only`` is 1 for the first. Also counts dropped overlap."""
-    known = d[d[first].notna() & d[second].notna()]
-    only = known[known[first].ne(known[second])].copy()
-    only["first_only"] = only[first].astype(float)
-    return only, int((known[first].eq(1) & known[second].eq(1)).sum())
-
-
-def score_beyond_genotype(d, outcome, genotype, *, min_events=5):
-    """``outcome`` on the score alone, the genotype alone and both: OR for each term, with Wald CIs.
-
-    The likelihood-ratio p is for adding the score to the genotype, or the genotype to the score.
-    """
-    d = d[d[list(genotype)].notna().all(axis=1)]
-    y, z = d[outcome].to_numpy(float), d[["risk_z"]].to_numpy(float)
-    genotype = [g for g in genotype if d[g].nunique() > 1]
-    x = d[genotype].to_numpy(float)
-    base = dict(n=len(d), events=int(y.sum()))
-    empty = dict(odds_ratio=np.nan, or_low=np.nan, or_high=np.nan, p=np.nan)
-    if not genotype or min(y.sum(), len(y) - y.sum()) < max(min_events, 5 * (1 + len(genotype))):
-        return pd.DataFrame([dict(model="both", term="score", **base, **empty, note="too few events or genotype constant")])
-    designs = {"score alone": (z, ["score"]), "genotype alone": (x, genotype), "both": (np.column_stack([z, x]), ["score", *genotype])}
-    fits = {k: logistic(y, v[0]) for k, v in designs.items()}
-    rows = []
-    for name, (_, terms) in designs.items():
-        for i, term in enumerate(terms, start=1):
-            f = fits[name]
-            if f is None or abs(f[0][i]) > 15 or not 0 < f[1][i, i] < 100:
-                rows.append(dict(model=name, term=term, **base, **empty, note="separated or did not converge"))
-                continue
-            b, se = f[0][i], np.sqrt(f[1][i, i])
-            p = 2 * stats.norm.sf(abs(b / se))
-            if name == "both" and term == "score" and fits["genotype alone"] is not None:
-                p = stats.chi2.sf(max(0, 2 * (f[2] - fits["genotype alone"][2])), 1)
-            rows.append(dict(model=name, term=term, **base, odds_ratio=np.exp(b), or_low=np.exp(b - Z95 * se),
-                             or_high=np.exp(b + Z95 * se), p=p, note=""))
-    return pd.DataFrame(rows)
-
-
-# ---------------------------------------------------------------- scans
-def benjamini_hochberg(p):
-    """FDR q values; missing p stay missing and do not count as tests."""
-    p = pd.Series(p, dtype=float)
-    ok = p.dropna().sort_values(ascending=False)
-    q = (ok * len(ok) / np.arange(len(ok), 0, -1)).cummin().clip(upper=1)
-    return q.reindex(p.index)
-
-
-def gene_scan(d, features, adjusters, *, min_altered=20):
-    """Score OR for each gene altered (and unaltered) in at least ``min_altered`` patients, ranked, with FDR."""
-    kept = [f for f in features if min(d[f].eq(1).sum(), d[f].eq(0).sum()) >= min_altered]
-    out = pd.DataFrame([dict(feature=f, **adjusted_or(d, f, adjusters)) for f in kept])
-    if out.empty:
-        return out
-    out["q"] = benjamini_hochberg(out.p)
-    out["rank"] = out.odds_ratio.rank(ascending=False, method="min")
-    return out.sort_values("rank").reset_index(drop=True)
-
-
-def similar_pairs(d, features, target, adjusters, *, total=None, tolerance=.25, max_pairs=2000, seed=0):
-    """Score OR for gene pairs co-altered about as often as ``target`` (a tuple of two features).
-
-    Pairs containing either target gene are left out, since they would partly repeat the target. With ``total`` (a
-    column counting altered genes) each fit, the target's included, also adjusts for log(1 + altered genes other than
-    the pair). Returns the target's row and the comparison pairs; a random ``max_pairs`` are fitted if there are more.
-    """
-    x = d[list(features)].eq(1).to_numpy(float)
-    index = {f: i for i, f in enumerate(features)}
-    joint = x.T @ x
-    wanted = joint[index[target[0]], index[target[1]]]
-    pairs = [(a, b) for a, b in combinations(features, 2) if not {a, b} & set(target)
-             and abs(joint[index[a], index[b]] - wanted) <= tolerance * wanted]
-    available = len(pairs)
-    if available > max_pairs:
-        pairs = [pairs[i] for i in np.random.default_rng(seed).choice(available, max_pairs, replace=False)]
-
-    def fit(a, b):
-        g = d.assign(pair=x[:, index[a]] * x[:, index[b]])
-        extra = []
-        if total is not None:
-            g["pair_other"] = np.log1p(g[total] - x[:, index[a]] - x[:, index[b]])
-            extra = ["pair_other"]
-        return dict(first=a, second=b, **adjusted_or(g, "pair", [*adjusters, *extra]))
-    return fit(*target), pd.DataFrame([fit(a, b) for a, b in pairs]), available
-
-
-# ---------------------------------------------------------------- fixed reading rules
-def reading_beyond_burden(adjusted, given_burden):
-    """ORs for one alteration without and with the number of other altered genes in the model."""
-    if not np.isfinite(given_burden["odds_ratio"]):
-        return "not estimable"
-    if given_burden["or_low"] > 1:
-        return "associated beyond the number of altered genes"
-    if adjusted["or_low"] > 1:
-        return "associated, but not shown beyond the number of altered genes"
-    return "no clear association"
-
-
-def reading_head_to_head(r):
-    if not np.isfinite(r["odds_ratio"]):
-        return "not estimable"
-    if r["or_low"] > 1:
-        return "score higher with TP53 + RB1 than with AR amplification"
-    if r["or_high"] < 1:
-        return "score higher with AR amplification than with TP53 + RB1"
-    return "inconclusive: groups not separated"
-
-
-def reading_beyond_genotype(r):
-    if not np.isfinite(r["odds_ratio"]):
-        return "not estimable"
-    return "score adds to TP53/RB1 status" if r["or_low"] > 1 else "not shown to add to TP53/RB1 status"

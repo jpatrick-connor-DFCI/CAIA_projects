@@ -21,8 +21,7 @@ models of a cell, so differences are paired.
 Notebook 04 calls ``run`` with the scores and clinical frames it already holds
 (``res``, ``res_seq``, ``clinical``, ``clinical_seq``) and ``export`` writes the
 aggregate table and figure_manifest.json that figures/reviewer_supplements.R
-renders. The same analysis, with inline tables, is in
-notebooks/testing/baseline_labs_testing.ipynb.
+renders.
 """
 from __future__ import annotations
 

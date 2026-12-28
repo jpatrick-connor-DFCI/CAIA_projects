@@ -323,8 +323,7 @@ COMPASS_FIGURE_GROUPS=metastatic_transfer Rscript COMPASS/notebooks/figures/run_
 S7 needs every model x endpoint x cohort x landmark cell, and the export refuses a table without them. The cell
 re-scores the dynamic DeepHit arm once per endpoint x landmark frame (its per-week CIF is not in the saved scores),
 so it needs `torch`, and compares the full-cohort rows with the Figure 5a transfer metrics. Cells below the 10-event
-floor are drawn as n/e. Section 04 of `testing/reviewer_v3_testing.ipynb` is the exploratory version of the same
-analysis and feeds no figure. Validate with `pytest tests/test_metastatic_transfer.py tests/test_reviewer_v3.py`
+floor are drawn as n/e. Validate with `pytest tests/test_metastatic_transfer.py tests/test_reviewer_v3.py`
 and `Rscript tests/test_reviewer_supplements.R`.
 
 ### S9 (notebook 04: clinical baselines)
@@ -336,8 +335,7 @@ Age + Gleason among patients with a valid Gleason score (2–10) before the land
 and PTEN with any alteration, 0–3) among sequenced patients. Every local model is fit directly to the endpoint it is
 scored on (platinum, NEPC t1–t3, AVPC) with 5-fold cross-validation stratified by event status, and refit with the
 score as one more input. Mean AUC(t) and the paired differences use 1,000 bootstrap draws stratified by event status;
-a cell with fewer than 10 events keeps its counts and is drawn as n/e. The same analysis with inline tables is
-`notebooks/testing/baseline_labs_testing.ipynb`.
+a cell with fewer than 10 events keeps its counts and is drawn as n/e.
 
 The cell writes `clinical_baselines.csv` and then `figure_manifest.json` to
 `<COMPASS_FEDERATED_TRANSFER_NO_DFCI>/clinical_baselines/` (`COMPASS_CLINICAL_BASELINES_ROOT` overrides it in both the

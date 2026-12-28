@@ -117,13 +117,9 @@ COMPASS/
 │   │   ├── 05_IHC_v2.ipynb               # Figure 6: ORs for IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; OOF LR ROCs for the first two
 │   │   ├── deprecated_05_LR_for_IHC.ipynb           # DEPRECATED: original OncoPanel IHC analysis; use 05_IHC_v2.ipynb
 │   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
-│   ├── testing/                          # v3 TODO co-author requests (helpers: federated_models/reviewer_v3.py)
-│   │   ├── reviewer_v3_testing.ipynb     # one notebook, collapsed sections 04-08 (outputs in reviewer_v3{,_data}/<section>/):
-│   │   │                                 #   04 metastatic transfer (exploratory; S7 is exported by manuscript/04) · 05 lead time + SHAP · 06 PSA direction
-│   │   │                                 #   07 AVPC C1-C7 (S8 retired) · 08 Fig 5 f-h all quintiles
-│   │   ├── ihc_testing_rate_testing.ipynb # does the score track IHC testing rate or lineage findings? later-appearing NE findings; writes COMPASS/ne_ihc_alternate/{tables,figures} (helpers: text_interpretability/ihc_testing_bias.py)
-│   │   ├── genomic_testing.ipynb         # does the score track TP53/RB1/PTEN alteration beyond the number of altered genes? repair genes, all-gene scan, sample timing; writes COMPASS/genomic_testing/{tables,figures} (helpers: text_interpretability/genomic_testing.py)
-│   │   └── lineage_vs_ar_testing.ipynb   # NE stains given AR amplification/TP53/RB1/testing, TP53+RB1 vs AR amp, AR association vs timing and stage; writes COMPASS/lineage_vs_ar_testing/{tables,figures} (helpers: text_interpretability/lineage_vs_ar.py)
+│   ├── testing/                          # exploratory checks; no manuscript figure reads these
+│   │   ├── ihc_testing_rate_testing.ipynb # IHC testing, NE-positive, prostate-lineage loss and AR loss ORs in all scored; NE-positive OR among any-IHC and NE-stained patients; each in all patients and in those metastatic at the landmark; writes COMPASS/ne_ihc_alternate/{tables,figures}
+│   │   └── genomic_testing.ipynb         # TP53/RB1/PTEN alteration ORs, unadjusted and given the number of other altered genes, in all patients and in those metastatic at the landmark (report date + 0/180 d); writes COMPASS/genomic_testing/{tables,figures} (helpers: text_interpretability/genomic_testing.py)
 │   ├── text_interpretability/            # what the clinical text says about the risk score
 │   │   ├── 13_pathology_topics_vs_risk.ipynb # TF-IDF on notes AFTER each landmark (ADT + lm < date <= ADT + 10 y): top vs bottom decile
 │   │   ├── 14_clinical_notes_topics_vs_risk.ipynb # same on pooled Clinician/Imaging/Pathology notes
