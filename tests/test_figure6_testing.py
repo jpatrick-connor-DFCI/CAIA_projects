@@ -18,7 +18,7 @@ from COMPASS.text_interpretability import figure6 as f
 from COMPASS.text_interpretability import figure6_survival as fs
 
 ROOT = Path(__file__).resolve().parents[1]
-NOTEBOOK = ROOT / "COMPASS/notebooks/manuscript/05_IHC_v2.ipynb"
+NOTEBOOK = ROOT / "COMPASS/notebooks/manuscript/05_NE_specificity.ipynb"
 
 
 def raw_scores(n=20, landmarks=(0, 180)):

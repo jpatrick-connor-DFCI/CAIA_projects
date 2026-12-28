@@ -331,7 +331,7 @@ def test_input_pipeline_recomputes_clocks_excludes_future_information_and_audits
     raw_g.loc[5, "source_note_date"] = pd.NaT
     offsets = np.resize([-200, -90, 0, 40, 120], n)
     somatic = pd.DataFrame(dict(DFCI_MRN=np.arange(n), REPORT_DT=anchor+pd.to_timedelta(offsets,unit="D"),
-                                TP53_SNV=np.arange(n)%2, RB1_DEL=0, PTEN_DEL=0))
+                                TEST_TYPE="ONCOPANEL_CLINICAL", TP53_SNV=np.arange(n)%2, RB1_DEL=0, PTEN_DEL=0))
     manifest = pd.DataFrame(dict(FEATURE=["TP53_SNV", "RB1_DEL", "PTEN_DEL"]))
     coverage = pd.DataFrame(dict(person_id=np.arange(n),REPORT_DT=somatic.REPORT_DT,
                                  TP53_assessable=1,RB1_assessable=1,PTEN_assessable=1))

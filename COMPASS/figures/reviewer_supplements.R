@@ -7,8 +7,8 @@
 #     alternate / S9 companion pair were removed 2026-12-17.
 #   S10 manuscript/04_federated_transfer: TreeSHAP drivers of the transferred XGBoost score at day 180
 #     (federated_models/score_drivers.py; <transfer no-DFCI>/score_drivers/), S10_score_drivers.pdf.
-#   Main Figure 6  manuscript/05_IHC_v2: IHC testing / lineage findings (formerly "Figure 6 v2").
-#   Alternate Figure 6 (tested patients)  manuscript/05_IHC_v2, last analysis section: NE-positive IHC,
+#   Main Figure 6  manuscript/05_NE_specificity: IHC testing / lineage findings (formerly "Figure 6 v2").
+#   Alternate Figure 6 (tested patients)  manuscript/05_NE_specificity, last analysis section: NE-positive IHC,
 #     prostate-lineage loss and AR loss among patients with documented staining (figure_6_testing/tested_subset/).
 # Each notebook writes its tables and figure_manifest.json (md5 per file): S7, S9 and S10 next to the transfer
 # outputs, Figure 6 to <COMPASS_DATA_ROOT>/text_interpretation/post_landmark/figure_6_testing/. Changed or
@@ -398,7 +398,7 @@ score_driver_caption <- function(manifest) {
 }
 
 # ---- Main Figure 6 (formerly "v2"): subsequent IHC testing and lineage findings ----
-# The notebook 05_IHC_v2 compiled figure, restyled for the manuscript: a continuous-score ORs for four outcomes
+# The notebook 05_NE_specificity compiled figure, restyled for the manuscript: a continuous-score ORs for four outcomes
 # (table: OR, LRT P, then top/bottom-quintile n/N (%)); b-c out-of-fold LR ROC curves for IHC testing and NE-positive IHC.
 FIGURE6_V2_OUTCOMES <- c(ihc_tested="Lineage-panel IHC testing",ne_ihc_positive="Documented NE-positive IHC",
   pr_loss="Prostate-lineage loss",ar_loss="AR loss")
@@ -421,12 +421,12 @@ figure6_v2_tables <- function(tables, outcomes=names(FIGURE6_V2_OUTCOMES), roc_o
   d <- d[d$population %in% populations & d$outcome %in% outcomes &
     d$landmark_days %in% as.numeric(names(FIGURE6_V2_LANDMARKS)),,drop=FALSE]
   if(anyDuplicated(d[keys]) || nrow(d)!=length(outcomes)*length(FIGURE6_V2_LANDMARKS) || length(unique(d$population))!=1L)
-    stop(label," needs all ",length(outcomes)," outcomes at days 0 and 180 in one population; rerun notebook 05_IHC_v2")
+    stop(label," needs all ",length(outcomes)," outcomes at days 0 and 180 in one population; rerun notebook 05_NE_specificity")
   population <- d$population[1]
   if(any(!is.finite(d$n) | d$events<0 | d$events>d$n)) stop("Inconsistent ",label," counts")
   if(any(d$high_n>d$high_N | d$low_n>d$low_N | d$high_N>d$n | d$low_N>d$n,na.rm=TRUE)) stop("Invalid quintile counts")
   if(any(is.finite(d$auc) & !d$outcome %in% roc_outcomes))
-    stop(label," AUCs outside the ROC outcomes; rerun notebook 05_IHC_v2")
+    stop(label," AUCs outside the ROC outcomes; rerun notebook 05_NE_specificity")
   for(v in list(c("odds_ratio","or_low","or_high"),c("auc","auc_low","auc_high"))) {
     x <- d[[v[1]]]; lo <- d[[v[2]]]; hi <- d[[v[3]]]
     if(any(is.finite(lo)!=is.finite(hi)) || any(lo>hi | x<lo | x>hi,na.rm=TRUE)) stop("Invalid interval: ",v[1])
@@ -570,7 +570,7 @@ figure6_v2_scene <- function(tables, manifest=NULL) {
 # replaced the original Figure 6 (2026-12-16); older manifests may still say so.
 figure6_v2_caption <- function(manifest) {
   x <- manifest$caption
-  if(is.null(x) || !nzchar(x)) stop("Figure 6 manifest has no caption; rerun notebook 05_IHC_v2")
+  if(is.null(x) || !nzchar(x)) stop("Figure 6 manifest has no caption; rerun notebook 05_NE_specificity")
   for(k in c("A","B","C")) x <- gsub(paste0("(",k,")"),paste0("(",tolower(k),")"),x,fixed=TRUE)
   x <- sub("^Figure 6 \\(v2\\)\\.","Figure 6.",x)
   c(x,"In a, points and bars show odds ratios and 95% CIs at ADT days 0 (circles) and 180 (triangles); events/N are patients with the finding among all scored patients.",
@@ -593,7 +593,7 @@ figure6_tested_tables <- function(tables) {
   # One tested cohort per landmark feeds every outcome.
   d <- t$figure6_compiled_data
   if(any(tapply(d$n,d$landmark_days,function(x) length(unique(x)))!=1L))
-    stop("Alternate Figure 6 outcomes do not share one tested cohort; rerun notebook 05_IHC_v2")
+    stop("Alternate Figure 6 outcomes do not share one tested cohort; rerun notebook 05_NE_specificity")
   t
 }
 
@@ -617,7 +617,7 @@ figure6_tested_scene <- function(tables, manifest=NULL) {
 
 figure6_tested_caption <- function(manifest) {
   x <- manifest$caption
-  if(is.null(x) || !nzchar(x)) stop("Alternate Figure 6 manifest has no caption; rerun notebook 05_IHC_v2")
+  if(is.null(x) || !nzchar(x)) stop("Alternate Figure 6 manifest has no caption; rerun notebook 05_NE_specificity")
   for(k in c("A","B","C","D")) x <- gsub(paste0("(",k,")"),paste0("(",tolower(k),")"),x,fixed=TRUE)
   population <- FIGURE6_TESTED_POPULATIONS[[manifest$population]]
   c(x,paste0("In a, points and bars show odds ratios and 95% CIs at ADT days 0 (circles) and 180 (triangles); events/N are patients with the finding among ",
@@ -661,7 +661,7 @@ REVIEWER_SUPPLEMENTS <- list(
     height=function(t) sum(score_driver_heights(t))+.3),
   # Main Figure 6 (relabelled from "Figure 6 v2" 2026-12-16; it replaced the original IHC Figure 6, which is retired
   # and wrote the same filename). Manifests written before the relabel name the old figure, so both are accepted.
-  ihc_validation_v2=list(notebook="05_IHC_v2",notebook_dir="manuscript",figure="06_ihc_validation",
+  ihc_validation_v2=list(notebook="05_NE_specificity",notebook_dir="manuscript",figure="06_ihc_validation",
     manifest_figures=c("06_ihc_validation","06_ihc_validation_v2"),retired="06_ihc_validation_v2",
     section="main",files=c("figure6_compiled_data.csv","roc_points.csv"),
     input=function(config) {
@@ -675,7 +675,7 @@ REVIEWER_SUPPLEMENTS <- list(
     private_columns="threshold",caption=figure6_v2_caption,height=10.4,width=FIGURE6_V2_WIDTH),
   # Alternate Figure 6 restricted to tested patients: the notebook's last analysis section, exported to the
   # tested_subset/ folder of the Figure 6 exports with its own manifest.
-  ihc_validation_tested=list(notebook="05_IHC_v2",notebook_dir="manuscript",figure="06_ihc_validation_tested",
+  ihc_validation_tested=list(notebook="05_NE_specificity",notebook_dir="manuscript",figure="06_ihc_validation_tested",
     section="main",files=c("figure6_compiled_data.csv","roc_points.csv"),
     input=function(config) file.path(REVIEWER_SUPPLEMENTS$ihc_validation_v2$input(config),"tested_subset"),
     tables=figure6_tested_tables,scene=figure6_tested_scene,

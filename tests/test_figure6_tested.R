@@ -1,4 +1,4 @@
-# Synthetic end-to-end alternate Figure 6 among tested patients (notebook 05_IHC_v2, tested_subset/ exports;
+# Synthetic end-to-end alternate Figure 6 among tested patients (notebook 05_NE_specificity, tested_subset/ exports;
 # panels a-d): Rscript tests/test_figure6_tested.R
 local({
   root <- tempfile("figure6-tested-",tmpdir=Sys.getenv("COMPASS_TEST_OUTPUT_ROOT",tempdir()))

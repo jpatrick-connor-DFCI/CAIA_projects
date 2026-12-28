@@ -1,8 +1,9 @@
 """
 Build prediction inputs for the genomic-landmark univariate survival arm.
 
-Index time = earliest SAMPLE_COLLECTION_DT (per patient, from the raw
-per-sample somatic matrix SOMATIC_WIDE_BY_SAMPLE.parquet).
+Index time = SAMPLE_COLLECTION_DT of the OncoPanel specimen closest to ADT start
+(per patient, from the raw per-sample somatic matrix
+SOMATIC_WIDE_BY_SAMPLE.parquet; other assays are dropped first).
 Predicts platinum exposure from sample collection forward, with
 features derived from labs measured strictly before t_sample plus binary
 genomic indicators, one per <GENE>_<VARIANT> column detected in the somatic
@@ -63,6 +64,12 @@ from survival_common.helper import (  # noqa: E402
     assert_no_test_leakage,
     compute_horizon_grid,
     select_canonical_labs,
+)
+from survival_common.oncopanel import (  # noqa: E402
+    ONCOPANEL_RULE,
+    REPORT_DATE_COL,
+    TEST_TYPE_COL,
+    keep_oncopanel,
 )
 from build_prediction_inputs import (  # noqa: E402
     DEFAULT_OUTPUT_SUBDIR,
@@ -167,8 +174,9 @@ def load_somatic(
     """Load the per-sample somatic matrix and collapse it to one row per patient.
 
     The raw matrix carries one row per (patient, sample, test type), so a
-    patient with several specimens appears several times. For each patient the
-    specimen collected CLOSEST TO ADT START is selected, and that one sample
+    patient with several specimens appears several times. Only OncoPanel samples
+    are used (survival_common.oncopanel). For each patient the specimen
+    collected CLOSEST TO ADT START is selected, and that one sample
     supplies both the index date and the panel version. Calls are NOT OR-ed
     across specimens: OR-ing mixes gene sets from different panel versions onto
     a single index date, so a patient sequenced on v1 then v3 would carry v3's
@@ -180,7 +188,10 @@ def load_somatic(
     e.g. one specimen before and one after) resolve to the EARLIER specimen,
     which is the one whose calls were actually available at treatment start.
     """
-    needed_cols = [ID_COL, "SAMPLE_COLLECTION_DT", PANEL_VERSION_COL, *feature_cols]
+    needed_cols = [
+        ID_COL, "SAMPLE_COLLECTION_DT", REPORT_DATE_COL, TEST_TYPE_COL,
+        PANEL_VERSION_COL, *feature_cols,
+    ]
     if path.suffix.lower() in {".parquet", ".pq"}:
         raw = pd.read_parquet(path, columns=None)
         raw = raw[[c for c in raw.columns if c in needed_cols]]
@@ -192,6 +203,7 @@ def load_somatic(
     raw[ID_COL] = pd.to_numeric(raw[ID_COL], errors="coerce")
     raw = raw.loc[raw[ID_COL].notna()].copy()
     raw[ID_COL] = raw[ID_COL].astype(int)
+    raw = keep_oncopanel(raw, id_col=ID_COL, source=path.name)
     raw["SAMPLE_COLLECTION_DT"] = pd.to_datetime(raw["SAMPLE_COLLECTION_DT"], errors="coerce")
     raw[PANEL_VERSION_COL] = raw[PANEL_VERSION_COL].astype("string").str.strip()
     for col in feature_cols:
@@ -456,6 +468,7 @@ def main(args: argparse.Namespace) -> None:
         "data": str(args.data),
         "somatic_path": str(args.somatic_path),
         "anchor": "t_sample",
+        "test_type_filter": ONCOPANEL_RULE,
         "sample_pick_rule": (
             "specimen with SAMPLE_COLLECTION_DT closest to ADT start per DFCI_MRN"
         ),

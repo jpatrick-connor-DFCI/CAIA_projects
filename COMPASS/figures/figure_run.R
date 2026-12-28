@@ -3,7 +3,7 @@
 #   final_figure_data_prep.R  stage "prepare": builds the cached figure data R needs
 #   run_figure_render.R       stage "render":  draws PDFs and writes figure data tables
 # Both expect `script_dir` (this folder) and `FIGURE_STAGE` to be set before sourcing.
-# Run 06_prep_figure_data.ipynb first for standard groups and notebook 05_IHC_v2 for
+# Run 06_prep_figure_data.ipynb first for standard groups and notebook 05_NE_specificity for
 # ihc_validation_v2 (main Figure 6) and ihc_validation_tested (its tested-patients alternate).
 # Flip the toggles below to run a subset of
 # figure groups. Only manuscript figures are rendered.
@@ -42,8 +42,8 @@ FIGURES <- c(
   metastatic_transfer     = TRUE,  # notebook 04: transfer within metastatic cohorts, EN / XGBoost / DeepHit (S7)
   clinical_baselines      = TRUE,  # notebook 04: XGBoost score vs Age + Gleason (ADT clock) / Age + TSG count (sequencing clock) (S9)
   score_drivers           = TRUE,  # notebook 04: TreeSHAP drivers of the transferred XGBoost score, day 180 (S10)
-  ihc_validation_v2       = TRUE,  # manuscript/05_IHC_v2: main Figure 6, lineage-finding ORs (a) + OOF LR ROCs (b-c)
-  ihc_validation_tested   = FALSE) # manuscript/05_IHC_v2 (tested_subset/): alternate Figure 6 among tested patients, ORs (a) + ROCs (b-d); disabled 2026-12-17
+  ihc_validation_v2       = TRUE,  # manuscript/05_NE_specificity: main Figure 6, lineage-finding ORs (a) + OOF LR ROCs (b-c)
+  ihc_validation_tested   = FALSE) # manuscript/05_NE_specificity (tested_subset/): alternate Figure 6 among tested patients, ORs (a) + ROCs (b-d); disabled 2026-12-17
 # Supplement order (2026-12-16): S1 cohort overview, S2 LLM vs metastatic, S3 cohort sensitivity, S4 checklist,
 # S5 models with adjustment terms, S6 transfer model comparison, S7 metastatic transfer, S8 NEPC tier specificity.
 # clinical_baselines writes S9 (S9_clinical_increment_alternate.pdf). The four-panel S9_clinical_baselines.pdf,
@@ -168,7 +168,7 @@ for (variant in SUBTYPE_LABEL_VARIANTS_RUN) {
     # S10: notebook 04's score-driver export (score_driver_*.csv, figure_manifest.json written last).
     score_drivers_path = Sys.getenv("COMPASS_SCORE_DRIVERS_ROOT",
       file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"score_drivers")),
-    # Figure 6: notebook 05_IHC_v2 exports (figure_manifest.json written last).
+    # Figure 6: notebook 05_NE_specificity exports (figure_manifest.json written last).
     figure6_testing_root = Sys.getenv("COMPASS_FIGURE6_TESTING_ROOT",
       file.path(NEPC_PROJ_PATH, "text_interpretation", "post_landmark", "figure_6_testing")),
     # S7: notebook 04's metastatic-transfer export (metastatic_mean_auc.csv, figure_manifest.json written last).

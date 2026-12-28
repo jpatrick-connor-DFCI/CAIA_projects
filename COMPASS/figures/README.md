@@ -121,7 +121,7 @@ R preparation before rendering to rebuild the HR table and scene cache.
 | Export | Source |
 | --- | --- |
 | `main/02_llm_phenotyping.pdf` – `main/05_federated_transfer_to_DFCI.pdf` | `manuscript_renders_plan()` |
-| `main/06_ihc_validation.pdf` | `reviewer_supplements.R` (group `ihc_validation_v2`, notebook `manuscript/05_IHC_v2`; formerly "Figure 6 v2", relabelled 2026-12-16 when the original IHC Figure 6 was retired): (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss, one y label per outcome, a Day 0 / Day 180 key in the header row, and an Events/N, OR (95% CI), P (LRT), top/bottom-quintile n/N (%) table; (b–c) ROC curves of out-of-fold LR predictions (stratified 5-fold by event status) for IHC testing and NE-positive IHC; no footer text |
+| `main/06_ihc_validation.pdf` | `reviewer_supplements.R` (group `ihc_validation_v2`, notebook `manuscript/05_NE_specificity`; formerly "Figure 6 v2", relabelled 2026-12-16 when the original IHC Figure 6 was retired): (a) continuous-score ORs for subsequent lineage-panel IHC testing, NE-positive IHC, prostate-lineage loss and AR loss, one y label per outcome, a Day 0 / Day 180 key in the header row, and an Events/N, OR (95% CI), P (LRT), top/bottom-quintile n/N (%) table; (b–c) ROC curves of out-of-fold LR predictions (stratified 5-fold by event status) for IHC testing and NE-positive IHC; no footer text |
 | `supplement/S5_models_with_adjustment_terms.pdf` | `manuscript_renders_plan()` (`federated_04_multivariable__full_features`): the four-site elastic-net Cox and XGBoost models WITH adjustment terms at inference (regular `w_DFCI/elastic_net/`, `w_DFCI/xgboost/`); (a) held-out platinum mean AUC(t) with age baselines and dynamic DeepHit, (b) up to 20 elastic-net coefficients, (c) up to 20 XGBoost gains, both excluding age and including n_observations / missing-indicator terms. Replaced `S5_multivariable_full_features.pdf` and S10 on 2026-12-16 |
 | `supplement/S6_transfer_model_comparison.pdf` | `manuscript_renders_plan()` (`federated_05_transfer_no_dfci__model_comparison`): Figure 5a's mean AUC(t) bars for all three transferred models (XGBoost, dynamic DeepHit, elastic-net Cox); Figure 5a itself shows XGBoost only |
 | `supplement/S7_metastatic_transfer.pdf` | `reviewer_supplements.R` (group `metastatic_transfer`, notebook 04 via `federated_models/metastatic_transfer.py`): elastic-net Cox, XGBoost and dynamic DeepHit mean AUC(t) for platinum, NEPC (t1–t3) and strict AVPC in all patients and three metastatic cohorts; one shared x-axis title, endpoint strips and cohort legend on panel a only |
@@ -222,8 +222,8 @@ publishing the requested sections. Run with `--help` to list all settings.
 | `transfer_survival` | `05_transfer_survival/` | Federated Fig 5: no-DFCI transfer KMs, discrimination, clinical comparison |
 | `transfer_checklists` | `06_transfer_checklists/` | Unnumbered transfer checklist alternatives, plus one panel per landmark x horizon |
 | `nepc_tier_specificity` (enabled by default) | `supplement/S8_nepc_tier_specificity.pdf` (data in `ADT_figure_data/supplement/nepc_tier_specificity/`) | Supplementary Fig 8, notebook 04: tiers 1–3, tiers 2–3 excluding tier 1, tier 3 excluding tiers 1–2; mean AUC(t) and Cox HR at days 0/180, decluttered like Figure 6a (one label per contrast, headed estimate / P (Wald) / Events/N table, Day key in panel a, no footer). The mirror S6a was retired 2026-12-16 |
-| `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 (formerly "v2"), notebook 05_IHC_v2: the notebook's compiled A–C panels restyled for the manuscript |
-| `ihc_validation_tested` (disabled by default) | `main/06_ihc_validation_tested.pdf` (data in `ADT_figure_data/main/ihc_validation_tested/`) | Alternate Fig 6 among tested patients, notebook 05_IHC_v2 (last analysis section): (a) continuous-score ORs for NE-positive IHC, prostate-lineage loss and AR loss among patients with documented staining; (b–d) ROC curves of out-of-fold LR predictions for the same three outcomes. Not a numbered manuscript figure |
+| `ihc_validation_v2` (enabled by default) | `main/06_ihc_validation.pdf` (data in `ADT_figure_data/main/ihc_validation_v2/`) | Main Fig 6 (formerly "v2"), notebook 05_NE_specificity: the notebook's compiled A–C panels restyled for the manuscript |
+| `ihc_validation_tested` (disabled by default) | `main/06_ihc_validation_tested.pdf` (data in `ADT_figure_data/main/ihc_validation_tested/`) | Alternate Fig 6 among tested patients, notebook 05_NE_specificity (last analysis section): (a) continuous-score ORs for NE-positive IHC, prostate-lineage loss and AR loss among patients with documented staining; (b–d) ROC curves of out-of-fold LR predictions for the same three outcomes. Not a numbered manuscript figure |
 | `clinical_baselines` (enabled by default) | `supplement/S9_clinical_increment_alternate.pdf` (data in `ADT_figure_data/supplement/clinical_baselines/`) | Supplementary Fig 9, notebook 04: XGBoost score vs Age + Gleason (ADT clock) and Age + TSG count (sequencing clock), with the combined models; a/b mean AUC(t), c paired combined − baseline change |
 | `score_drivers` (enabled by default) | `supplement/S10_score_drivers.pdf` (data in `ADT_figure_data/supplement/score_drivers/`) | Supplementary Fig 10, notebook 04: TreeSHAP of the transferred XGBoost score at day 180 for NEPC (t1–t3), AVPC and platinum; a mean \|SHAP\| in flagged cases (top 20% of scores), b score gap by lab for caught cases, missed cases and flagged patients without an event, each against all event-free patients |
 | `metastatic_transfer` (enabled by default) | `supplement/S7_metastatic_transfer.pdf` (data in `ADT_figure_data/supplement/metastatic_transfer/`) | Supplementary Fig 7, notebook 04 (`metastatic_transfer.py`): one row per model (a elastic-net, b XGBoost, c dynamic DeepHit), Figure 5a-style bars by landmark and endpoint, dodged by cohort |
@@ -272,19 +272,19 @@ provenance and caption in `supplement/nepc_tier_specificity/` under the figure d
 `nepc_tiers_excluding_higher.pdf` and the retired S6a PDF and data folder are moved into the cache. Validate with
 `pytest tests/test_nepc_tier_specificity.py` and `Rscript tests/test_nepc_tier_figures.R`.
 
-### Figure 6 (manuscript/05_IHC_v2.ipynb; formerly "Figure 6 v2"; 12 in wide, fonts ×1.2)
+### Figure 6 (manuscript/05_NE_specificity.ipynb; formerly "Figure 6 v2"; 12 in wide, fonts ×1.2)
 
-Use [`05_IHC_v2.ipynb`](../notebooks/manuscript/05_IHC_v2.ipynb) for the current IHC analysis.
+Use [`05_NE_specificity.ipynb`](../notebooks/manuscript/05_NE_specificity.ipynb) for the current IHC analysis.
 It supersedes the deprecated `deprecated_05_LR_for_IHC.ipynb`.
 
 `ihc_validation_v2` reads `figure6_compiled_data.csv`, `roc_points.csv` and the `figure_manifest.json`
-(md5 per file, plus the notebook's caption) that notebook 05_IHC_v2's export cell writes last to
+(md5 per file, plus the notebook's caption) that notebook 05_NE_specificity's export cell writes last to
 `<COMPASS_DATA_ROOT>/text_interpretation/post_landmark/figure_6_testing/`
 (`COMPASS_FIGURE6_TESTING_ROOT` overrides). ROC thresholds (out-of-fold probabilities) are dropped before the snapshot.
 All four outcomes are required at both landmarks (eight OR rows); AUCs are allowed only for IHC testing and
 NE-positive IHC, the two ROC panels (b–c), side by side. Prostate-lineage loss and AR loss appear in panel a only
 and retain the existing negative-or-weak/focal definitions and extraction safeguards. The time-to-event
-panel is no longer part of the figure; rerun notebook 05_IHC_v2 to regenerate older exports.
+panel is no longer part of the figure; rerun notebook 05_NE_specificity to regenerate older exports.
 It writes `main/06_ihc_validation.pdf` (the old `06_ihc_validation_v2.pdf` is archived; manifests naming the old
 figure still render). It shares the S7 runner and does not need notebook 06:
 
@@ -470,6 +470,37 @@ goes to `COMPASS_MANUSCRIPT_DATA_ROOT`, using the same
 
 A `data/` folder left inside the figure exports by an earlier run is moved into
 that group's cache under `previous_exports/`.
+
+## Alternative figure set
+
+A second rendering of Figures 2-6 and S1-S10 in one journal style (Arial, 7 pt text with 6 pt tables and ticks, 5 pt
+exponents, 8 pt bold panel letters, one palette, sentence case). It reads the finished exports of the standard figures
+and does not change them, so render the standard set first:
+
+```sh
+Rscript COMPASS/notebooks/figures/alt_final_figure_data_prep.R   # checks and copies the source tables
+Rscript COMPASS/notebooks/figures/alt_run_figure_render.R        # draws the PDFs
+```
+
+| Variable | Default |
+| --- | --- |
+| `COMPASS_ALT_FIGURES` | all; a comma-separated subset such as `figure5,S7` |
+| `COMPASS_ALT_SOURCE_ROOT` | `COMPASS_MANUSCRIPT_FIG_ROOT`, or `<COMPASS_FIG_ROOT>/ADT_figures` (its `manuscript_data/` is read) |
+| `COMPASS_ALT_FIG_ROOT` | `<COMPASS_FIG_ROOT>/ADT_figures_alt`; PDFs only, with tables, captions and provenance in `<root>_data` |
+| `COMPASS_METASTATIC_TRANSFER_UNION_ROOT` | `<transfer no-DFCI>/metastatic_transfer_union` |
+
+A figure whose source is missing is listed as "Not available" and the others are still drawn.
+
+The alternative S7 has its own input, written by the cell after the S7 cell in notebook 04 (`union_members` and
+`export_union` in `metastatic_transfer.py`). It shows all patients and two metastatic cohorts:
+
+- **Metastatic, any time**: LLM or ADT-intent metastatic anywhere in the record.
+- **Metastatic by landmark**: LLM-dated metastasis, or `FIRST_DEFINITIVE_ESCALATION_DATE` (taxane, mitoxantrone,
+  radium-223, sipuleucel-T, estramustine), on or before the landmark. The ADT-intent label itself has no date and reads
+  the whole medication history, so its dated evidence is used instead.
+
+Code: `alt_figure_run.R` (settings, dispatch), `alt_figure_style.R` (style and layout), `alt_figure_data.R` (sources and
+checksums), `alt_main_figures.R`, `alt_supplement_figures.R`.
 
 ## Files
 

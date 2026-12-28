@@ -6,6 +6,7 @@ import polars as pl
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from data_preprocessing_common import fast_io  # noqa: E402
+from survival_common.oncopanel import keep_oncopanel_patients  # noqa: E402
 
 # Paths
 DATA_PATH = '/data/gusev/USERS/jpconnor/data/'
@@ -113,6 +114,10 @@ prostate_somatic_df = (
     )
     .with_columns(pl.col(fast_io.ID_COL).cast(pl.Float64, strict=False).cast(pl.Int64, strict=False))
     .to_pandas()
+)
+# OncoPanel reports only, so HAS_OncoPanel below means what it says
+prostate_somatic_df = keep_oncopanel_patients(
+    prostate_somatic_df, id_col='DFCI_MRN', source='complete_somatic_data_df.csv.gz'
 )
 brca_cols = [col for col in prostate_somatic_df.columns if 'BRCA2' in col]
 brca_df = prostate_somatic_df[['DFCI_MRN'] + brca_cols].copy()

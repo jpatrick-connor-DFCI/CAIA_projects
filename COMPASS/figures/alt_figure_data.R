@@ -1,0 +1,268 @@
+# Data for the alternative manuscript figures. The standard render publishes one checksummed table per panel
+# (ADT_figures/manuscript_data/<section>/<figure>/plot_data); this stage checks those tables, gives every
+# figure the same model, endpoint, landmark and laboratory names, and stores the result. No value is
+# recalculated, except units stated on an axis (days to years, 0-1 to percent).
+#
+# S7 alone reads another export: the two-definition metastatic table from notebook 04
+# (metastatic_transfer_union/, metastatic_transfer.union_members and export_union).
+
+ALT_MODELS <- c("Cox baseline (age)" = "Age-only Cox", "XGBoost baseline (age)" = "Age-only XGBoost",
+  "Elastic-Net Cox" = "Elastic-net Cox", "XGBoost Survival" = "XGBoost", "Dynamic DeepHit" = "Dynamic DeepHit",
+  elastic_net_cox = "Elastic-net Cox", xgboost_cox = "XGBoost", dynamic_deephit = "Dynamic DeepHit")
+ALT_MODEL_ORDER <- unique(unname(ALT_MODELS))
+ALT_ENDPOINTS <- c(platinum = "Platinum", nepc_t1 = "NEPC tier 1", nepc_t1_t2 = "NEPC tiers 1\u20132",
+  nepc_t1_t2_t3 = "NEPC tiers 1\u20133", avpc = "AVPC", nepc = "NEPC")
+ALT_LANDMARKS <- c("0" = "ADT day 0", "180" = "ADT day 180")
+
+alt_recode <- function(x, map, what) {
+  out <- unname(map[as.character(x)])
+  if (anyNA(out)) stop("Unknown ", what, ": ", paste(unique(x[is.na(out)]), collapse = ", "))
+  out
+}
+alt_model <- function(x) alt_recode(x, ALT_MODELS, "model")
+alt_endpoint <- function(x) alt_recode(x, ALT_ENDPOINTS, "endpoint")
+alt_landmark <- function(x) {
+  day <- suppressWarnings(as.integer(gsub("[^0-9]", "", as.character(x))))
+  alt_recode(day, ALT_LANDMARKS, "landmark")
+}
+# "WBC (delta missing)" -> "WBC (change, missing)"; "Neutrophils absolute (min)" -> "Neutrophils (min)".
+alt_lab_label <- function(x) {
+  x <- gsub(" absolute", "", x, fixed = TRUE)
+  x <- sub("\\((\\w+) missing\\)", "(\\1, missing)", x)
+  x <- sub("(delta", "(change", x, fixed = TRUE)
+  sub("(n_observations)", "(no. of tests)", x, fixed = TRUE)
+}
+# "Lower Hemoglobin" -> "Lower hemoglobin"; acronyms (RBC, PSA) stay.
+alt_risk_label <- function(x) {
+  x <- gsub(" absolute", "", x, fixed = TRUE)
+  gsub("^(Lower|Higher) ([A-Z])(?=[a-z])", "\\1 \\L\\2", x, perl = TRUE)
+}
+alt_threshold <- function(x) {
+  x <- gsub(">=", "\u2265", gsub("<=", "\u2264", x, fixed = TRUE), fixed = TRUE)
+  x <- gsub(" abs.", "", x, fixed = TRUE)
+  x <- sub("([0-9.]+) %", "\\1%", x)
+  sub("([0-9.]+) 10\u00b3", "\\1 \u00d7 10\u00b3", x)
+}
+alt_need <- function(d, columns, what) {
+  missing <- setdiff(columns, names(d))
+  if (length(missing)) stop(what, " lacks column(s): ", paste(missing, collapse = ", "))
+  if (!nrow(d)) stop(what, " has no rows")
+  d
+}
+
+# ---- Source tables ----------------------------------------------------------
+alt_component <- function(i, suffix = "values") sprintf("plot_data/component_%02d_%s.csv", i, suffix)
+ALT_FIGURES <- list(
+  figure2 = list(section = "main", source = "02_llm_phenotyping", file = "02_llm_phenotyping",
+    tables = c(confusion = alt_component(1), metrics = alt_component(2), composition = alt_component(3),
+      platinum = alt_component(4), enrichment = "statistics/enrichment.csv")),
+  figure3 = list(section = "main", source = "03_federated_lab_associations", file = "03_federated_lab_associations",
+    tables = c(day0 = alt_component(1, "layer_7"), day180 = alt_component(2, "layer_7"), psa_mean = alt_component(3),
+      psa_km = alt_component(4), testosterone_mean = alt_component(5), testosterone_km = alt_component(6),
+      km_stats = "statistics/source/03_univariate/federated/km/federated_km_quintile_summary__platinum.csv")),
+  figure4 = list(section = "main", source = "04_federated_predictions", file = "04_federated_predictions",
+    tables = c(auc = alt_component(1), en0 = alt_component(2), en180 = alt_component(3), xgb0 = alt_component(4),
+      xgb180 = alt_component(5))),
+  figure5 = list(section = "main", source = "05_federated_transfer_to_DFCI", file = "05_federated_transfer_to_DFCI",
+    tables = c(auc = alt_component(1), km_platinum = alt_component(2), km_nepc = alt_component(3), km_avpc = alt_component(4),
+      hazard = alt_component(5), probability_platinum = alt_component(6), probability_nepc = alt_component(7),
+      probability_avpc = alt_component(8), km_stats = "statistics/source/05_transfer_survival/km/transfer_km_summary_no_dfci__platinum.csv")),
+  figure6 = list(section = "main", source = "06_ihc_validation", file = "06_ihc_validation",
+    tables = c(association = "statistics/shown_figure6_compiled_data.csv", roc = "statistics/shown_roc_points.csv")),
+  S1 = list(section = "supplement", source = "S1_cohort_overview", file = "S1_cohort_overview",
+    tables = c(selection = alt_component(1), km = alt_component(2), span = alt_component(3, "bins_layer_1"),
+      span_summary = alt_component(3, "distribution_summary"), to_adt = alt_component(4, "bins_layer_1"),
+      to_adt_summary = alt_component(4, "distribution_summary"), to_platinum = alt_component(5, "bins_layer_1"),
+      to_platinum_summary = alt_component(5, "distribution_summary"))),
+  S2 = list(section = "supplement", source = "S2_llm_metastatic_vs_adt_intent", file = "S2_llm_metastatic_vs_adt_intent",
+    tables = c(agreement = alt_component(1), summary = "statistics/agreement.csv")),
+  S3 = list(section = "supplement", source = "S3_cohort_sensitivity", file = "S3_cohort_sensitivity",
+    tables = c(rate = alt_component(1), hazard = alt_component(3))),
+  S4 = list(section = "supplement", source = "S4_checklist_supplement_platinum", file = "S4_checklist_supplement_platinum",
+    tables = c(auc = alt_component(1),
+      items = "statistics/source/04_multivariate/federated/checklist_supplement_items__platinum.csv")),
+  S5 = list(section = "supplement", source = "S5_models_with_adjustment_terms", file = "S5_models_with_adjustment_terms",
+    tables = c(auc = alt_component(1), en0 = alt_component(2), en180 = alt_component(3), xgb0 = alt_component(4),
+      xgb180 = alt_component(5))),
+  S6 = list(section = "supplement", source = "S6_transfer_model_comparison", file = "S6_transfer_model_comparison",
+    tables = c(auc = alt_component(1))),
+  S7 = list(section = "supplement", source = NA, file = "S7_metastatic_transfer", tables = c(auc = "metastatic_mean_auc.csv")),
+  S8 = list(section = "supplement", source = "S8_nepc_tier_specificity", file = "S8_nepc_tier_specificity",
+    tables = c(hazard = alt_component(1), auc = alt_component(2))),
+  S9 = list(section = "supplement", source = "S9_clinical_increment_alternate", file = "S9_clinical_increment_alternate",
+    tables = c(gleason = alt_component(1), tsg = alt_component(2), gain = alt_component(3))),
+  S10 = list(section = "supplement", source = "S10_score_drivers", file = "S10_score_drivers",
+    tables = c(shap = alt_component(1), gap = alt_component(2))))
+
+# "NA" is text in label columns only where a table says so; UTF-8 throughout.
+alt_read <- function(path) utils::read.csv(path, stringsAsFactors = FALSE, check.names = FALSE, encoding = "UTF-8",
+  na.strings = c("NA", ""))
+alt_md5 <- function(path) unname(tools::md5sum(path))
+
+alt_source_files <- function(figure, config) {
+  spec <- ALT_FIGURES[[figure]]
+  if (figure == "S7") {
+    root <- config$metastatic_union_root; manifest_path <- file.path(root, "figure_manifest.json")
+    if (!file.exists(manifest_path)) return(NULL)
+    manifest <- jsonlite::fromJSON(manifest_path)
+    if (!identical(manifest$figure, "S7_metastatic_transfer_union") || !identical(manifest$status, "complete"))
+      stop("S7: ", manifest_path, " is not a complete two-definition metastatic export")
+    expected <- stats::setNames(manifest$files$md5, manifest$files$name)
+  } else {
+    root <- file.path(config$source_root, "manuscript_data", spec$section, spec$source)
+    manifest_path <- file.path(root, "manifest.csv")
+    if (!file.exists(manifest_path)) return(NULL)
+    manifest <- utils::read.csv(manifest_path, stringsAsFactors = FALSE)
+    expected <- stats::setNames(manifest$md5, manifest$file)
+  }
+  path <- file.path(root, spec$tables)
+  absent <- !file.exists(path) | !spec$tables %in% names(expected)
+  if (any(absent)) stop(figure, ": the published bundle lacks ", paste(spec$tables[absent], collapse = ", "),
+    ". Rerun the standard render (run_figure_render.R).")
+  md5 <- alt_md5(path); changed <- md5 != expected[spec$tables]
+  if (any(changed)) stop(figure, ": checksum mismatch for ", paste(spec$tables[changed], collapse = ", "))
+  data.frame(table = names(spec$tables), path = normalizePath(path), md5 = md5)
+}
+
+# ---- Tidy tables, one function per figure -----------------------------------
+alt_tidy_auc <- function(d) data.frame(landmark_days = d$landmark_days, endpoint = alt_endpoint(d$endpoint),
+  model = alt_model(d$model_family), n = d$n_patients, events = d$n_events, estimate = d$value, lower = d$lo, upper = d$hi)
+alt_tidy_test_auc <- function(d) data.frame(landmark = alt_landmark(d$landmark), model = alt_model(d$name),
+  estimate = d$value, lower = d$lo, upper = d$hi)
+alt_tidy_features <- function(t) {
+  one <- function(d, landmark, value) data.frame(landmark = ALT_LANDMARKS[[landmark]], label = alt_lab_label(d$label),
+    category = d$category, value = d[[value]])
+  list(elastic_net = rbind(one(t$en0, "0", "hazard_ratio"), one(t$en180, "180", "hazard_ratio")),
+    xgboost = rbind(one(t$xgb0, "0", "gain"), one(t$xgb180, "180", "gain")))
+}
+alt_tidy_km <- function(d) d[c("stratum", "time", "survival", "lower", "upper")]
+alt_tidy_volcano <- function(d, landmark) {
+  alt_need(d, c("risk_label", "category", "risk_hr", "risk_ci_lower", "risk_ci_upper", "q_value", "y"), "Figure 3 volcano")
+  data.frame(landmark = ALT_LANDMARKS[[landmark]], label = alt_risk_label(d$risk_label), lab = d$lab_name,
+    category = d$category, hazard_ratio = d$risk_hr, lower = d$risk_ci_lower, upper = d$risk_ci_upper,
+    q_value = d$q_value, y = d$y, capped = -log10(d$q_value) > d$y + 1e-9)
+}
+
+ALT_TIDY <- list(
+  figure2 = function(t) list(confusion = t$confusion, metrics = t$metrics,
+    composition = data.frame(platinum = t$composition$platinum_status, subtype = t$composition$primary_label,
+      n = t$composition$count, fraction = t$composition$frac),
+    platinum = data.frame(group = ifelse(grepl("^PRAD", t$platinum$group), "PRAD", "AVPC or NEPC"), events = t$platinum$k,
+      n = t$platinum$n, estimate = t$platinum$prop, lower = t$platinum$lo, upper = t$platinum$hi),
+    enrichment = t$enrichment),
+  figure3 = function(t) {
+    stats <- t$km_stats[t$km_stats$scope == "pooled" & t$km_stats$landmark_days == 180, ]
+    if (nrow(stats) != 2L || !setequal(stats$lab, c("PSA", "Testosterone"))) stop("Figure 3: expected one pooled day-180 row per lab")
+    list(volcano = rbind(alt_tidy_volcano(t$day0, "0"), alt_tidy_volcano(t$day180, "180")),
+      trajectory = rbind(cbind(lab = "PSA", t$psa_mean), cbind(lab = "Testosterone", t$testosterone_mean)),
+      km = rbind(cbind(lab = "PSA", alt_tidy_km(t$psa_km)), cbind(lab = "Testosterone", alt_tidy_km(t$testosterone_km))),
+      km_stats = stats[c("lab", "q_low", "q_high", "n_bottom", "events_bottom", "n_top", "events_top", "logrank_p")])
+  },
+  figure4 = function(t) c(list(auc = alt_tidy_test_auc(t$auc)), alt_tidy_features(t)),
+  figure5 = function(t) {
+    endpoints <- c(platinum = "platinum", nepc = "nepc_t1_t2_t3", avpc = "avpc")
+    stack <- function(prefix, f) do.call(rbind, lapply(names(endpoints), function(e)
+      cbind(endpoint = alt_endpoint(endpoints[[e]]), f(t[[paste0(prefix, e)]]))))
+    stats <- t$km_stats[t$km_stats$model_family == "xgboost_cox" & t$km_stats$landmark_days == 180 &
+      t$km_stats$view == "score" & t$km_stats$clock == "adt" & t$km_stats$endpoint %in% endpoints, ]
+    if (nrow(stats) != 6L) stop("Figure 5: expected two score quintile groups for each of three endpoints")
+    stats <- data.frame(endpoint = alt_endpoint(stats$endpoint), stats[c("stratum", "n", "events", "logrank_p")])
+    list(auc = alt_tidy_auc(t$auc), km = stack("km_", alt_tidy_km), km_stats = stats,
+      hazard = data.frame(endpoint = alt_endpoint(t$hazard$endpoint), predictor = t$hazard$predictor,
+        landmark_days = t$hazard$landmark_days, n = t$hazard$n, events = t$hazard$events, estimate = t$hazard$hazard_ratio,
+        lower = t$hazard$ci_lower, upper = t$hazard$ci_upper, p_value = t$hazard$p_value),
+      probability = stack("probability_", function(d) d[c("stratifier", "group", "tier", "n", "events", "probability",
+        "probability_lo", "probability_hi")]))
+  },
+  figure6 = function(t) list(association = t$association, roc = t$roc),
+  S1 = function(t) {
+    selection <- unique(data.frame(step = t$selection$i, label = gsub("\\s+", " ", t$selection$label), n = t$selection$n))
+    selection <- selection[order(selection$step), ]; selection$removed <- c(NA, -diff(selection$n))
+    bins <- function(d) d[c("xmin", "xmax", "count")]
+    list(selection = selection, km = t$km[c("time", "n.risk", "surv", "lower", "upper")],
+      histogram = rbind(cbind(panel = "span", bins(t$span)), cbind(panel = "to_adt", bins(t$to_adt)),
+        cbind(panel = "to_platinum", bins(t$to_platinum))),
+      summary = rbind(cbind(panel = "span", t$span_summary), cbind(panel = "to_adt", t$to_adt_summary),
+        cbind(panel = "to_platinum", t$to_platinum_summary)))
+  },
+  S2 = function(t) t,
+  S3 = function(t) {
+    cohort <- function(x) {
+      x <- gsub("\\s+", " ", x); x <- sub("Metastatic (ADT intent)", "Metastatic by ADT intent", x, fixed = TRUE)
+      x <- sub("Metastatic (LLM)", "Metastatic by LLM", x, fixed = TRUE)
+      sub("; no prior castrate", ", no prior castration", x)
+    }
+    rate <- t$rate[t$rate$available, ]; key <- stats::setNames(cohort(rate$label), rate$cohort)
+    list(rate = data.frame(cohort = cohort(rate$label), endpoint = alt_endpoint(rate$endpoint), n = rate$n_patients,
+        events = rate$n_events, estimate = rate$rate, lower = rate$lo, upper = rate$hi),
+      hazard = data.frame(cohort = unname(key[t$hazard$cohort]), analyte = alt_risk_label(t$hazard$analyte),
+        statistic = t$hazard$feature_stat, n = t$hazard$n_patients_used, events = t$hazard$n_events_used,
+        estimate = t$hazard$hazard_ratio_per_sd, lower = t$hazard$ci_lower, upper = t$hazard$ci_upper, q_value = t$hazard$q_value))
+  },
+  S4 = function(t) list(
+    auc = data.frame(landmark = alt_landmark(t$auc$landmark_days), horizon = t$auc$horizon, checklist = t$auc$series,
+      n = t$auc$n, events = t$auc$n_cases, estimate = t$auc$auc, lower = t$auc$auc_lower, upper = t$auc$auc_upper),
+    items = data.frame(landmark = alt_landmark(t$items$landmark_days), horizon = ifelse(t$items$horizon_days == 365, "1-year", "5-year"),
+      checklist = ifelse(t$items$config == "both", "Checklist", "Age-only checklist"), position = t$items$position,
+      item = alt_threshold(t$items$display_item), needed = t$items$M, of = t$items$N)),
+  S5 = function(t) c(list(auc = alt_tidy_test_auc(t$auc)), alt_tidy_features(t)),
+  S6 = function(t) list(auc = alt_tidy_auc(t$auc)),
+  S7 = function(t) list(auc = data.frame(model = alt_model(t$auc$model_family), landmark_days = t$auc$landmark_days,
+    endpoint = alt_endpoint(t$auc$endpoint), cohort = alt_recode(t$auc$cohort, c(Full = "All patients",
+      "Metastatic any" = "Metastatic, any time", "Metastatic at landmark" = "Metastatic by landmark"), "metastatic cohort"),
+    n = t$auc$n, events = t$auc$events, estimate = t$auc$mean_auc, lower = t$auc$lower, upper = t$auc$upper)),
+  S8 = function(t) {
+    outcome <- c(t1_t2_t3 = "Tiers 1\u20133", t2_t3_no_t1 = "Tiers 2\u20133, never tier 1", t3_no_t1_t2 = "Tier 3, never tier 1 or 2")
+    one <- function(d) data.frame(outcome = alt_recode(d$outcome, outcome, "tier contrast"), landmark_days = d$landmark_days,
+      n = d$n, events = d$events, estimate = d$value, lower = d$lo, upper = d$hi)
+    list(hazard = cbind(one(t$hazard), p_value = t$hazard$p_wald), auc = one(t$auc))
+  },
+  S9 = function(t) {
+    one <- function(d, baseline) data.frame(baseline = baseline, endpoint = alt_endpoint(d$endpoint), landmark_days = d$landmark_days,
+      model = alt_recode(d$model, c(baseline = paste("Age +", baseline), compass = "COMPASS", combined = paste("Age +", baseline, "+ COMPASS")),
+        "model"), n = d$n, events = d$events, estimate = d$mean_auc, lower = d$lower, upper = d$upper)
+    list(auc = rbind(one(t$gleason, "Gleason"), one(t$tsg, "TSG count")),
+      gain = data.frame(baseline = alt_recode(t$gain$analysis_set, c(gleason = "Gleason", somatic = "TSG count"), "analysis set"),
+        endpoint = alt_endpoint(t$gain$endpoint), landmark_days = t$gain$landmark_days, n = t$gain$n, events = t$gain$events,
+        estimate = t$gain$difference, lower = t$gain$lower, upper = t$gain$upper, p_boot = t$gain$p_boot))
+  },
+  S10 = function(t) list(
+    shap = data.frame(endpoint = alt_endpoint(t$shap$endpoint), flagged = t$shap$n_flagged_cases, cases = t$shap$n_cases,
+      rank = t$shap$rank, label = t$shap$label, estimate = t$shap$mean_abs_shap),
+    gap = data.frame(endpoint = alt_endpoint(t$gap$endpoint), group = t$gap$group, n = t$gap$n_group, row_type = t$gap$row_type,
+      label = sub("Score gap (total)", "Total score gap", t$gap$label, fixed = TRUE), estimate = t$gap$difference,
+      lower = t$gap$ci_lo, upper = t$gap$ci_hi, all_cases = sub('.*"All cases ([^"]*)".*', "\\1", t$gap$strip))))
+
+# ---- Prepare and load -------------------------------------------------------
+alt_table_dir <- function(figure, config) file.path(config$data_root, ALT_FIGURES[[figure]]$section,
+  ALT_FIGURES[[figure]]$file)
+
+alt_prepare_figure <- function(figure, config) {
+  files <- alt_source_files(figure, config)
+  if (is.null(files)) return(FALSE)
+  tidy <- ALT_TIDY[[figure]](stats::setNames(lapply(files$path, alt_read), files$table))
+  out <- alt_table_dir(figure, config); manifest <- file.path(out, "source.json")
+  dir.create(out, recursive = TRUE, showWarnings = FALSE)
+  unlink(c(manifest, list.files(out, "\\.csv$", full.names = TRUE)))
+  for (name in names(tidy)) utils::write.csv(tidy[[name]], file.path(out, paste0(name, ".csv")), row.names = FALSE,
+    fileEncoding = "UTF-8")
+  metadata <- if (figure == "S7") jsonlite::fromJSON(file.path(config$metastatic_union_root, "figure_manifest.json")) else NULL
+  tables <- paste0(names(tidy), ".csv")
+  # Written last: a folder without it was not finished.
+  writeLines(jsonlite::toJSON(list(figure = figure, sources = files, tables = data.frame(file = tables,
+    md5 = alt_md5(file.path(out, tables))), n_bootstrap = metadata$n_bootstrap, min_events = metadata$min_events,
+    synthetic = isTRUE(metadata$synthetic)), pretty = TRUE, auto_unbox = TRUE, null = "null"), manifest)
+  TRUE
+}
+
+alt_load_figure <- function(figure, config) {
+  out <- alt_table_dir(figure, config); manifest_path <- file.path(out, "source.json")
+  if (!file.exists(manifest_path)) return(NULL)
+  manifest <- jsonlite::fromJSON(manifest_path)
+  if (!identical(alt_md5(file.path(out, manifest$tables$file)), manifest$tables$md5))
+    stop(figure, ": the prepared tables were edited; rerun alt_final_figure_data_prep.R")
+  current <- alt_md5(manifest$sources$path); moved <- !is.na(current) & current != manifest$sources$md5
+  if (any(moved)) stop(figure, ": the standard figure data changed since preparation; rerun alt_final_figure_data_prep.R")
+  tables <- stats::setNames(lapply(file.path(out, manifest$tables$file), alt_read), sub("\\.csv$", "", manifest$tables$file))
+  c(tables, list(manifest = manifest))
+}

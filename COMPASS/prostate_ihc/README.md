@@ -45,7 +45,7 @@ The specimen table carries every flag needed to apply any of these.
 and `PROFILE_DATA/parquet/` (`CDM_SPEC_CON_ids`, `IDM_CARG_DIAGNOSIS`). Override with `COMPASS_IHC_EXTRACTION_ROOT`,
 `PROFILE_PATHOLOGY_EXTRACTS` and `PROFILE_PARQUET_DIR`.
 
-**Current analysis:** Use [`manuscript/05_IHC_v2.ipynb`](../notebooks/manuscript/05_IHC_v2.ipynb) for Figure 6 v2.
+**Current analysis:** Use [`manuscript/05_NE_specificity.ipynb`](../notebooks/manuscript/05_NE_specificity.ipynb) for Figure 6 v2.
 
 **Legacy pipeline use.** The deprecated notebook
 [`manuscript/deprecated_05_LR_for_IHC.ipynb`](../notebooks/manuscript/deprecated_05_LR_for_IHC.ipynb) does not run this code or read raw data.

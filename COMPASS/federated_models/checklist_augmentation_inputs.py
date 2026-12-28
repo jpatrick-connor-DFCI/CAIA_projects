@@ -15,7 +15,7 @@ import pandas as pd
 
 from COMPASS.federated_models import federated_clinical_comparison as fcc
 from COMPASS.federated_models import checklist_augmentation as ca
-from survival_common import federated_endpoint_transfer as fet, federated_scoring as fs
+from survival_common import federated_endpoint_transfer as fet, federated_scoring as fs, oncopanel
 from survival_common.federated_inference import load_bundle, predict_checklist, _checklist_components
 
 
@@ -310,7 +310,7 @@ def build_inputs(paths, cfg):
     frames["full_checklist"] = adt
     frames["historical_paired"] = historical_paired
     frames["death_source_available"] = death is not None
-    raw_somatic = read_table(paths["somatic"])
+    raw_somatic = oncopanel.keep_oncopanel(read_table(paths["somatic"]), source=Path(paths["somatic"]).name)
     annotation_audit = []
     for gene in ca.GENES:
         for kind in ("SNV", "DEL", "AMP", "SV"):
@@ -341,7 +341,7 @@ def build_inputs(paths, cfg):
         sources={k: source_record(v, content=k in ("bundle", "somatic_manifest", "lab_mapping", "coverage"))
                  for k, v in paths.items() if v and k != "transfer"},
         code={p.name: source_record(p, content=True) for p in [Path(__file__), Path(ca.__file__), Path(fet.__file__), Path(fs.__file__),
-              Path(fcc.__file__), Path(fcc.sg.__file__), Path(__file__).with_name("Figure_6_augmentation_analysis_plan.md")]},
+              Path(fcc.__file__), Path(fcc.sg.__file__), Path(oncopanel.__file__), Path(__file__).with_name("Figure_6_augmentation_analysis_plan.md")]},
         pathogenic_annotation_rules=coverage.annotation_rule.dropna().unique().tolist() if coverage is not None and "annotation_rule" in coverage else [])
     offset = specimen[fcc.sg.SEQUENCING_DATE] + pd.Timedelta(days=cfg.landmark) - anchors.reindex(specimen.index)
     temporal_audit = pd.DataFrame([

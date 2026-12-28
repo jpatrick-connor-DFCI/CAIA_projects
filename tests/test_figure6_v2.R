@@ -1,4 +1,4 @@
-# Synthetic end-to-end main Figure 6 v2 (notebook 05_IHC_v2 panels a-c): Rscript tests/test_figure6_v2.R
+# Synthetic end-to-end main Figure 6 v2 (notebook 05_NE_specificity panels a-c): Rscript tests/test_figure6_v2.R
 local({
   root <- tempfile("figure6-v2-",tmpdir=Sys.getenv("COMPASS_TEST_OUTPUT_ROOT",tempdir()))
   dir.create(root)

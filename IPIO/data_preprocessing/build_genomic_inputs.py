@@ -17,8 +17,9 @@ SNV-only and --variant-types accepts no other value). Genomic
 indicators themselves are static (not landmark-dependent) and are joined
 unchanged at every landmark.
 
-Cohort = main IPIO cohort INTERSECTED with patients that have an actual genomic
-sample (no 0-fill for untested patients -- being untested is not the same as
+Cohort = main IPIO cohort INTERSECTED with patients that have an actual
+OncoPanel sample (survival_common.oncopanel; no 0-fill for untested patients --
+being untested is not the same as
 testing negative) AND have a split label in the existing
 prediction_inputs/split_assignments.csv (so test stays test across arms). The
 cohort/split is derived once at the base (first requested) landmark and reused
@@ -82,6 +83,14 @@ from survival_common.helper import (  # noqa: E402
     assert_no_test_leakage,
     compute_horizon_grid,
     select_canonical_labs,
+)
+
+from survival_common.oncopanel import (  # noqa: E402
+    DEFAULT_MATRIX_PATH,
+    ONCOPANEL_RULE,
+    REPORT_DATE_COL,
+    TEST_TYPE_COL,
+    keep_oncopanel_patients,
 )
 
 # build_landmark_merged is IPIO-local (wraps ipio_cohort.make_irae_outcome_df) --
@@ -150,7 +159,9 @@ GENOMIC_BUILD_MANIFEST_FILENAME = "genomic_build_manifest.json"
 
 
 def load_somatic(
-    path: Path, variant_types=DEFAULT_VARIANT_TYPES
+    path: Path,
+    variant_types=DEFAULT_VARIANT_TYPES,
+    matrix_path: Path = DEFAULT_MATRIX_PATH,
 ) -> tuple[pd.DataFrame, list[str]]:
     """Read the somatic table, restricted to ID_COL + whatever <GENE>_<VARIANT>
     columns are present for the requested variant types (pan-cancer --
@@ -158,13 +169,16 @@ def load_somatic(
     gene-variant columns, then restricts `usecols` to just what's needed.
     SAMPLE_COLLECTION_DT is not read -- this arm anchors to IO_START
     (t_first_treatment), not the sequencing date.
+
+    Only patients whose selected report is OncoPanel are kept, looked up in the
+    per-sample matrix at `matrix_path`.
     """
     header = pd.read_csv(path, nrows=0)
     feature_cols = detect_genomic_feature_cols(header.columns, variant_types)
     if not feature_cols:
         wanted = "|".join(v.upper() for v in variant_types)
         raise ValueError(f"Somatic CSV {path} has no <GENE>_<{wanted}> columns.")
-    needed_cols = [ID_COL, *feature_cols]
+    needed_cols = [ID_COL, TEST_TYPE_COL, REPORT_DATE_COL, *feature_cols]
     missing = [c for c in needed_cols if c not in header.columns]
     if missing:
         raise ValueError(f"Somatic CSV missing columns: {missing}")
@@ -179,6 +193,10 @@ def load_somatic(
             f"Somatic CSV is not deduplicated by {ID_COL} ({n_dup} duplicate rows). "
             "One row per patient is assumed."
         )
+    raw = keep_oncopanel_patients(
+        raw, id_col=ID_COL, matrix_path=matrix_path, source=Path(path).name
+    )
+    raw = raw.drop(columns=[TEST_TYPE_COL, REPORT_DATE_COL])
     for col in feature_cols:
         raw[col] = pd.to_numeric(raw[col], errors="coerce").fillna(0).astype(int)
     return raw.set_index(ID_COL), feature_cols
@@ -238,7 +256,9 @@ def main(args: argparse.Namespace) -> None:
         ).dt.days.astype(float)
 
     variant_types = tuple(v.upper() for v in args.variant_types)
-    somatic, genomic_feature_cols = load_somatic(Path(args.somatic_path), variant_types)
+    somatic, genomic_feature_cols = load_somatic(
+        Path(args.somatic_path), variant_types, Path(args.somatic_matrix_path)
+    )
     print(
         f"Somatic patients: {len(somatic)} ({len(genomic_feature_cols)} gene-variant "
         f"features detected; variant types = {', '.join(variant_types)})"
@@ -397,7 +417,9 @@ def main(args: argparse.Namespace) -> None:
     manifest = {
         "data": str(args.data),
         "somatic_path": str(args.somatic_path),
+        "somatic_matrix_path": str(args.somatic_matrix_path),
         "anchor": "t_first_treatment",
+        "test_type_filter": ONCOPANEL_RULE,
         "sample_pick_rule": f"input csv assumed deduplicated by {ID_COL}",
         "min_patient_coverage": float(args.min_patient_coverage),
         "time_unit_days": int(args.time_unit_days),
@@ -439,6 +461,12 @@ if __name__ == "__main__":
                         help="Age covariate column name (default AGE_AT_TREATMENTSTART).")
     parser.add_argument("--data", default=str(DATA_PATH / "longitudinal_prediction_data.csv"))
     parser.add_argument("--somatic-path", type=str, default=str(DEFAULT_SOMATIC_PATH))
+    parser.add_argument(
+        "--somatic-matrix-path",
+        type=str,
+        default=str(DEFAULT_MATRIX_PATH),
+        help="Per-sample somatic matrix, used only to tell which reports are OncoPanel.",
+    )
     parser.add_argument(
         "--variant-types",
         nargs="+",

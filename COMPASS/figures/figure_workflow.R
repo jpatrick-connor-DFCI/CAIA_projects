@@ -4835,7 +4835,7 @@ FIGURE_GROUPS <- list(
   clinical_baselines = list(jobs = "clinical_baselines", prefix = "supplement/clinical_baselines/"),
   # Supplementary Figure S10: notebook 04's TreeSHAP drivers of the transferred XGBoost score (reviewer_supplements.R).
   score_drivers = list(jobs = "score_drivers", prefix = "supplement/score_drivers/"),
-  # Main Figure 6 (formerly "6 v2"): notebook manuscript/05_IHC_v2 compiled panels (reviewer_supplements.R).
+  # Main Figure 6 (formerly "6 v2"): notebook manuscript/05_NE_specificity compiled panels (reviewer_supplements.R).
   # Retired 2026-12-16: ihc_validation (original Figure 6), avpc_criteria (S8), adjustment_terms (S10).
   ihc_validation_v2 = list(jobs = "ihc_validation_v2", prefix = "main/ihc_validation_v2/"),
   # Alternate Figure 6 restricted to patients with documented staining (same notebook, tested_subset/ exports).

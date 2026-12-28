@@ -90,6 +90,43 @@ def test_cohort_members_reads_the_lists_and_dates_metastasis_at_each_landmark(tm
         mt.cohort_members(local, mcrpc, avpc, data_root=tmp_path / "absent")
 
 
+def test_union_members_date_the_adt_evidence_and_nest_the_landmark_cohort(tmp_path):
+    ids = 1000 + np.arange(8)
+    (tmp_path / "mrn_lists").mkdir()
+    # 1003: taxane before ADT; 1004: on day 180; 1005: on day 181; 1006: never. 9999 is outside the cohort.
+    pd.DataFrame({"DFCI_MRN": [1003, 1004, 1005, 1006, 9999], "FIRST_DEFINITIVE_ESCALATION_DATE": [
+        "2017-12-01", "2018-06-30 08:00:00", "2018-07-01", None, "2017-01-01"]}).to_csv(
+        tmp_path / "mrn_lists/adt_intent_labels_model_cohort.csv", index=False)
+    local = pd.DataFrame({"DFCI_MRN": np.repeat(ids, 2), "TREATMENT_ANCHOR_DATE": "2018-01-01"})
+    members = {"Metastatic (LLM)": {"1000"}, "Metastatic (ADT intent)": {"1005", "1006"},
+               mt.AT_LANDMARK: {0: {"1000"}, 180: {"1000", "1001"}}}
+    before = {day: set(who) for day, who in members[mt.AT_LANDMARK].items()}
+    union = mt.union_members(local, members, data_root=tmp_path)
+    assert union[mt.AT_LANDMARK] == {0: {"1000", "1003"}, 180: {"1000", "1001", "1003", "1004"}}
+    assert union[mt.ANY] == {"1000", "1001", "1003", "1004", "1005", "1006"}
+    assert members[mt.AT_LANDMARK] == before
+
+
+def test_union_run_and_export_leave_the_original_cohorts_alone(tmp_path):
+    tf, local, _, _, scores, members = _inputs()
+    union = {mt.ANY: members["Metastatic (LLM)"] | members["Metastatic (ADT intent)"],
+             mt.AT_LANDMARK: {0: members["Metastatic (LLM)"]}}
+    kwargs = dict(endpoints=("nepc",), landmarks=(0,), min_events=3, n_bootstrap=0)
+    old = mt.run(scores, local, tf.MAPPING, None, members, **kwargs)
+    new = mt.run(scores, local, tf.MAPPING, None, union, cohorts=mt.UNION_COHORTS, **kwargs)
+    assert list(old.cohort.unique()) == list(mt.COHORTS) and list(new.cohort.unique()) == list(mt.UNION_COHORTS)
+    pick = lambda d, c: d[d.cohort.eq(c)].drop(columns="cohort").reset_index(drop=True)
+    pd.testing.assert_frame_equal(pick(old, mt.FULL), pick(new, mt.FULL))
+    pd.testing.assert_frame_equal(pick(old, "Metastatic (LLM)"), pick(new, mt.AT_LANDMARK))
+
+    full = _complete_table()
+    table = pd.concat([full[full.cohort.eq(mt.FULL)].assign(cohort=c) for c in mt.UNION_COHORTS])
+    saved = mt.export_union(tmp_path / "union", table, n_bootstrap=50, seed=0)
+    assert saved["figure"] == "S7_metastatic_transfer_union" and saved["cohorts"] == list(mt.UNION_COHORTS)
+    with pytest.raises(ValueError, match="Incomplete"):
+        mt.export(tmp_path / "bad", table, n_bootstrap=50, seed=0)
+
+
 def _complete_table():
     rows = [dict(model_family=f, landmark_days=lm, endpoint=e, cohort=c, n=100, events=20, mean_auc=.7, lower=.6,
                  upper=.8, uno_c=.7)

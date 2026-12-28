@@ -13,6 +13,9 @@ the standard COMPASS landmark-0 inputs. Three distinct analyses are built:
 * ``gleason`` selects the Gleason score date closest to ADT start and predicts
   from that score date to platinum (or last contact).
 
+Only OncoPanel reports count as sequencing (``survival_common.oncopanel``);
+other assays, mainly Rapid Heme, are dropped before the closest report is chosen.
+
 Closest means minimum absolute calendar distance, so an observation may fall
 before or after ADT. An exact-distance tie prefers the earlier date. Patients
 whose selected index date is on/after platinum or last contact are excluded;
@@ -64,6 +67,7 @@ from survival_common.cohort import (  # noqa: E402
     build_landmark_merged,
     build_pre_treatment_lab_long,
 )
+from survival_common.oncopanel import ONCOPANEL_RULE, keep_oncopanel  # noqa: E402
 
 PROFILE_DATA_ROOT = Path(
     os.environ.get("PROFILE_DATA_PATH", "/data/gusev/USERS/jpconnor/data/PROFILE_DATA/")
@@ -119,8 +123,8 @@ GLEASON_SOMATIC_AVAILABLE_CASE = "gleason_somatic_available_case"
 SEQUENCING_TO_ADT_DAYS = "SEQUENCING_TO_ADT_DAYS"
 # Plan §4a: clinical-stratifier inputs for risk_score_stratified_figures.py.
 # These are stratifiers only, never model features, so the trio columns are
-# read from the UNFILTERED somatic matrix (every alteration class, one column
-# per class) rather than the collapsed <GENE>_ANY model features.
+# read from the somatic matrix itself (OncoPanel rows, every alteration class,
+# one column per class) rather than the collapsed <GENE>_ANY model features.
 CLINICAL_STRATIFIERS_DIRNAME = "clinical_stratifiers"
 CLINICAL_STRATIFIERS_TRIO_GENES = ("TP53", "PTEN", "RB1")
 CLINICAL_STRATIFIERS_ALTERATION_CLASSES = ("SNV", "DEL", "AMP", "SV")
@@ -203,6 +207,8 @@ def load_somatic_features(
       panel calls only by copy number or SV drops out.
     * ``any`` -- one <GENE>_ANY indicator per gene, collapsing every variant
       class the manifest declares for it.
+
+    Only OncoPanel samples are returned, whatever the encoding.
 
     ``somatic_table`` lets a caller that needs several encodings read the wide
     matrix once; it is copied, never mutated.
@@ -290,6 +296,7 @@ def load_somatic_features(
             f"Somatic matrix {somatic_path} is missing '{SEQUENCING_DATE_SOURCE}', "
             "which is required as the sequencing prediction index date."
         )
+    somatic = keep_oncopanel(somatic, id_col=ca.ID_COL, source=somatic_path.name)
     somatic[SEQUENCING_DATE] = pd.to_datetime(
         somatic[SEQUENCING_DATE_SOURCE], errors="coerce"
     )
@@ -1300,6 +1307,7 @@ def main(args: argparse.Namespace) -> None:
             "base_inputs_dir": str(base_inputs_dir),
             "sensitivity_analysis": "gleason_somatic",
             "time_origin_column": SEQUENCING_DATE,
+            "test_type_filter": ONCOPANEL_RULE,
             "specimen_selection": (
                 "sequencing report date (REPORT_DT) closest to ADT start; earlier "
                 "date wins an exact tie; same-date testing groups unioned with max"
@@ -1319,13 +1327,17 @@ def main(args: argparse.Namespace) -> None:
     )
 
     # Plan §4a: clinical stratifier inputs for risk_score_stratified_figures.py.
-    # Read the trio columns from the UNFILTERED somatic wide table (every
-    # alteration class, one column per class), never the collapsed <GENE>_ANY
+    # Read the trio columns from the OncoPanel rows of the somatic wide table
+    # (every alteration class, one column per class), never the collapsed <GENE>_ANY
     # model features -- these are stratifiers only, never model features.
     stratifiers_dir = output_dir / CLINICAL_STRATIFIERS_DIRNAME
     stratifiers_dir.mkdir(parents=True, exist_ok=True)
-    raw_somatic = _normalize_mrn(
-        _read_table(Path(args.somatic_path)), source=str(args.somatic_path)
+    raw_somatic = keep_oncopanel(
+        _normalize_mrn(
+            _read_table(Path(args.somatic_path)), source=str(args.somatic_path)
+        ),
+        id_col=ca.ID_COL,
+        source=Path(args.somatic_path).name,
     )
     raw_somatic[SEQUENCING_DATE] = pd.to_datetime(
         raw_somatic[SEQUENCING_DATE_SOURCE], errors="coerce"
@@ -1398,6 +1410,7 @@ def main(args: argparse.Namespace) -> None:
     root_manifest = {
         "feature_set": "somatic_gleason_indexed",
         "analyses": list(INDEX_ANALYSES),
+        "somatic_test_type_filter": ONCOPANEL_RULE,
         "cohort_sizes": cohort_sizes,
         "available_case_sensitivities": {
             "gleason": {

@@ -75,6 +75,7 @@ survival_common/                         # shared survival-analysis library used
 ├── config.py                            # project config hooks for shared runners
 ├── cox_runners.py                       # shared univariate/multivariable Cox CLI orchestration
 ├── cox_models.py                        # shared Cox feature selection, CV, final-fit, and manifest helpers
+├── oncopanel.py                         # OncoPanel-only filter for every table of mutation calls
 ├── cohort.py                            # landmark/outcome/feature-matrix/person-period builders
 ├── cox_engine.py                        # shared Cox / Coxnet / IPCW AUC(t) primitives
 ├── xgboost_engine.py                    # shared XGBoost survival:cox primitives
@@ -114,12 +115,12 @@ COMPASS/
 │   │   ├── 03c_multivariate_adjust_only.ipynb # adjust-only refits into *_adjust_only trees
 │   │   ├── 03d_shallow_decision_tree.ipynb
 │   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v3 bundles scored on local DFCI endpoints (+ with vs without adjustment terms, last section; its S10 figure retired)
-│   │   ├── 05_IHC_v2.ipynb               # Figure 6: ORs for IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; OOF LR ROCs for the first two
-│   │   ├── deprecated_05_LR_for_IHC.ipynb           # DEPRECATED: original OncoPanel IHC analysis; use 05_IHC_v2.ipynb
+│   │   ├── 05_NE_specificity.ipynb               # Figure 6: ORs for IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; OOF LR ROCs for the first two
+│   │   ├── deprecated_05_LR_for_IHC.ipynb           # DEPRECATED: original OncoPanel IHC analysis; use 05_NE_specificity.ipynb
 │   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
 │   ├── testing/                          # exploratory checks; no manuscript figure reads these
-│   │   ├── ihc_testing_rate_testing.ipynb # IHC testing, NE-positive, prostate-lineage loss and AR loss ORs in all scored; NE-positive OR among any-IHC and NE-stained patients; each in all patients and in those metastatic at the landmark; writes COMPASS/ne_ihc_alternate/{tables,figures}
-│   │   └── genomic_testing.ipynb         # TP53/RB1/PTEN alteration ORs, unadjusted and given the number of other altered genes, in all patients and in those metastatic at the landmark (report date + 0/180 d); writes COMPASS/genomic_testing/{tables,figures} (helpers: text_interpretability/genomic_testing.py)
+│   │   ├── ihc_testing_rate_testing.ipynb # IHC testing, NE-positive, prostate-lineage loss and AR loss ORs in all scored; NE-positive OR among any-IHC and NE-stained patients; each in all patients and in metastatic patients (LLM label or ADT intent); writes COMPASS/ne_ihc_alternate/{tables,figures}
+│   │   └── genomic_testing.ipynb         # TP53/RB1/PTEN alteration ORs, unadjusted and given the number of other altered genes, in all patients and in metastatic patients (LLM label or ADT intent); writes COMPASS/genomic_testing/{tables,figures} (helpers: text_interpretability/genomic_testing.py)
 │   ├── text_interpretability/            # what the clinical text says about the risk score
 │   │   ├── 13_pathology_topics_vs_risk.ipynb # TF-IDF on notes AFTER each landmark (ADT + lm < date <= ADT + 10 y): top vs bottom decile
 │   │   ├── 14_clinical_notes_topics_vs_risk.ipynb # same on pooled Clinician/Imaging/Pathology notes
@@ -133,7 +134,7 @@ COMPASS/
 │       └── ESMO_AI_Figures.R
 ├── text_interpretability/                # shared Desktop-derived pathology parser and candidate Figure 6 analysis
 │   ├── figure6.py                        # common post-landmark definitions, continuous tests, quintile summaries and out-of-fold LR AUCs
-│   ├── figure6_survival.py               # first post-landmark IHC events, Cox HRs, Harrell C (no longer used by 05_IHC_v2)
+│   ├── figure6_survival.py               # first post-landmark IHC events, Cox HRs, Harrell C (no longer used by 05_NE_specificity)
 │   └── lineage_regex.py                  # vendored Desktop parser with documented polarity/history/morphology corrections
 ├── prostate_ihc/                         # original rule-based IHC extraction (not run by the notebooks)
 │   ├── extract_prostate_ihc.py           # step 1 -> ihc_extraction/intermediate/*.parquet
@@ -466,7 +467,7 @@ on the merged `profile_data` run:
     compares the labs arm against every other matched arm within the
     `gleason_somatic_available_case` cohort via `risk_score_stratified_figures.py --comparison-risks`,
     stratified by Gleason/stage/TP53-PTEN-RB1 on the sequencing clock. Every somatic cohort is
-    anchored on the sequencing report date (`REPORT_DT`) reported closest to ADT start; no somatic
+    anchored on the OncoPanel report date (`REPORT_DT`) closest to ADT start; no somatic
     data is used on the ADT clock.
     Runs once per scoring scheme, written to `<output_dir>/risk_stratification/<test|cv_oof>/full_cohort/landmark_<D>/`
     and `<output_dir>/risk_stratification/<test|cv_oof>/matched/<cohort>/<cox|xgboost>/landmark_<D>/`
@@ -639,6 +640,14 @@ cohort or a silently-dropped feature further down the pipeline. An all-null
    `SOMATIC_N_GENES_ALTERED` added to every base Cox model).
    `ALL_VARIANT_TYPES` survives for the detection regex, and `genomic_variant_types` stays in the
    build manifest as provenance.
+
+   **Mutation calls are OncoPanel-only.** `survival_common/oncopanel.py` drops every other assay
+   (mainly Rapid Heme) before a patient's specimen is chosen, so a patient whose closest report was
+   Rapid Heme moves to their closest OncoPanel report, or out of the cohort if there is none. A
+   report is kept if any of its rows has `ONCOPANEL` in `TEST_TYPE`, because one report is often
+   stored twice (`ONCOPANEL_CLINICAL` and `CLINICAL`). IPIO and
+   `compile_MRNs_for_manual_review.py` read a one-row-per-patient table, so they look each report up
+   in `SOMATIC_WIDE_BY_SAMPLE.parquet`. Any new reader of mutation calls must use this filter.
 
    > **Caveat.** No `INDEL`/`FRAMESHIFT` suffix exists anywhere in the schema, so whatever
    > produced `SOMATIC_WIDE_BY_SAMPLE.parquet` folded indels into `_SNV`. "SNV-only" is therefore

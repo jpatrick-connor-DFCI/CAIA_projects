@@ -384,6 +384,7 @@ def _write_somatic_fixture(tmp_path):
             "DFCI_MRN": [1, 2, 3, 4],
             "SAMPLE_COLLECTION_DT": ["2019-11-01", "2019-12-01", "2020-01-01", "2020-02-01"],
             "REPORT_DT": ["2020-01-01", "2020-02-01", "2020-03-01", "2020-04-01"],
+            "TEST_TYPE": "ONCOPANEL_CLINICAL",
             "TP53_SNV": [1, 0, 0, np.nan],
             "AR_SNV": [1, 0, 0, 0],
             "RB1_SNV": [0, 0, 0, np.nan],
@@ -432,6 +433,17 @@ def test_load_somatic_features_indexes_on_the_report_date(tmp_path):
     no_report.to_csv(somatic_path, index=False)
     with pytest.raises(ValueError, match="REPORT_DT"):
         load_somatic_features(somatic_path, manifest_path)
+
+
+def test_load_somatic_features_keeps_oncopanel_samples_only(tmp_path):
+    somatic_path, manifest_path = _write_somatic_fixture(tmp_path)
+    table = pd.read_csv(somatic_path)
+    table.loc[table.DFCI_MRN.eq(2), "TEST_TYPE"] = "RAPIDHEME_CLINICAL"
+    for mode in ("hybrid", "snv", "any"):
+        frame, _ = load_somatic_features(
+            somatic_path, manifest_path, variant_mode=mode, somatic_table=table
+        )
+        assert frame["DFCI_MRN"].tolist() == [1, 3, 4]
 
 
 def test_load_somatic_features_errors_when_manifest_has_nothing_testable(tmp_path):
