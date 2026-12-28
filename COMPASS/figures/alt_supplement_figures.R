@@ -177,8 +177,7 @@ alt_figure_S7 <- function(t) {
       ALT_WIDTH, H, ALT_AUC_AXIS, ALT_AUC_COLUMNS, group_w = 21, label_w = 31, block_gap = 5),
       0, (i - 1) * (H + ALT_HEAD + 3), ALT_WIDTH, H + ALT_HEAD, letters[i], shown[i]) })
   height <- length(shown) * (H + ALT_HEAD + 3) - 3
-  if (isTRUE(t$manifest$synthetic)) panels <- c(panels, list(alt_panel(grid::textGrob("SYNTHETIC LAYOUT TEST - NOT RESULTS", rot = 30,
-    gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = 28, col = "#B02A3055")), 0, 0, ALT_WIDTH, height)))
+  if (isTRUE(t$manifest$synthetic)) panels <- c(panels, list(alt_synthetic_mark(height)))
   list(page = alt_page(height, panels), caption = paste0(
     "Supplementary Figure 7. Transfer of the platinum-trained federated models to Dana-Farber in metastatic disease.\n\nMean AUC(t) ",
     "with 95% confidence intervals of the elastic-net Cox (a), XGBoost (b) and dynamic DeepHit (c) models at ADT days 0 and 180, in ",

@@ -488,6 +488,7 @@ Rscript COMPASS/notebooks/figures/alt_run_figure_render.R        # draws the PDF
 | `COMPASS_ALT_SOURCE_ROOT` | `COMPASS_MANUSCRIPT_FIG_ROOT`, or `<COMPASS_FIG_ROOT>/ADT_figures` (its `manuscript_data/` is read) |
 | `COMPASS_ALT_FIG_ROOT` | `<COMPASS_FIG_ROOT>/ADT_figures_alt`; PDFs only, with tables, captions and provenance in `<root>_data` |
 | `COMPASS_METASTATIC_TRANSFER_UNION_ROOT` | `<transfer no-DFCI>/metastatic_transfer_union` |
+| `COMPASS_NE_SPECIFICITY_ROOT` | `<figure_6_testing>/ne_specificity` |
 
 A figure whose source is missing is listed as "Not available" and the others are still drawn.
 
@@ -498,6 +499,15 @@ The alternative S7 has its own input, written by the cell after the S7 cell in n
 - **Metastatic by landmark**: LLM-dated metastasis, or `FIRST_DEFINITIVE_ESCALATION_DATE` (taxane, mitoxantrone,
   radium-223, sipuleucel-T, estramustine), on or before the landmark. The ADT-intent label itself has no date and reads
   the whole medication history, so its dated evidence is used instead.
+
+The alternative Figure 6 adds rows from the "NE specificity" section of `manuscript/05_NE_specificity.ipynb`
+(`text_interpretability/ne_specificity.py`; run notebook 04 first, for its sequencing-clock scores):
+
+- **NE-positive IHC among IHC-tested and among NE-stained patients**, per SD of the score in all scored patients.
+- ***TP53*, *RB1*, *PTEN*, and two or more of the three**, in patients with an OncoPanel report. These landmarks count
+  from the sequencing report, not ADT start, and the odds ratios are not adjusted for the number of other altered genes.
+
+Without that export the figure is drawn with its original rows and a message. The standard Figure 6 is unchanged.
 
 Code: `alt_figure_run.R` (settings, dispatch), `alt_figure_style.R` (style and layout), `alt_figure_data.R` (sources and
 checksums), `alt_main_figures.R`, `alt_supplement_figures.R`.

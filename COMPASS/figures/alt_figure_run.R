@@ -8,6 +8,7 @@
 #   COMPASS_ALT_FIG_ROOT      output PDFs (default <figures>/ADT_figures_alt); tables, captions and
 #                             provenance go to <that>_data
 #   COMPASS_METASTATIC_TRANSFER_UNION_ROOT   notebook 04's two-definition metastatic export (S7)
+#   COMPASS_NE_SPECIFICITY_ROOT              notebook 05_NE_specificity's odds ratios (Figure 6, tested-only and alteration rows)
 
 for (alt_file in c("figure_typography", "alt_figure_style", "alt_figure_data", "alt_main_figures", "alt_supplement_figures"))
   source(file.path(script_dir, paste0(alt_file, ".R")))
@@ -21,7 +22,9 @@ ALT_CONFIG <- local({
   out <- alt_env("COMPASS_ALT_FIG_ROOT", file.path(figures, "ADT_figures_alt"))
   list(source_root = alt_env("COMPASS_ALT_SOURCE_ROOT", alt_env("COMPASS_MANUSCRIPT_FIG_ROOT", file.path(figures, "ADT_figures"))),
     fig_root = out, data_root = paste0(out, "_data"),
-    metastatic_union_root = alt_env("COMPASS_METASTATIC_TRANSFER_UNION_ROOT", file.path(transfer, "metastatic_transfer_union")))
+    metastatic_union_root = alt_env("COMPASS_METASTATIC_TRANSFER_UNION_ROOT", file.path(transfer, "metastatic_transfer_union")),
+    ne_specificity_root = alt_env("COMPASS_NE_SPECIFICITY_ROOT", file.path(alt_env("COMPASS_FIGURE6_TESTING_ROOT",
+      file.path(data, "text_interpretation", "post_landmark", "figure_6_testing")), "ne_specificity")))
 })
 if (identical(normalizePath(ALT_CONFIG$fig_root, mustWork = FALSE), normalizePath(ALT_CONFIG$source_root, mustWork = FALSE)))
   stop("COMPASS_ALT_FIG_ROOT must differ from the standard figure folder")

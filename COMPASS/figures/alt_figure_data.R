@@ -3,8 +3,9 @@
 # figure the same model, endpoint, landmark and laboratory names, and stores the result. No value is
 # recalculated, except units stated on an axis (days to years, 0-1 to percent).
 #
-# S7 alone reads another export: the two-definition metastatic table from notebook 04
-# (metastatic_transfer_union/, metastatic_transfer.union_members and export_union).
+# Two figures also read a notebook export: S7 the two-definition metastatic table from notebook 04
+# (metastatic_transfer_union/), and Figure 6 the tested-only and alteration odds ratios from notebook
+# 05_NE_specificity (ne_specificity/). Without the latter, Figure 6 keeps the standard rows alone.
 
 ALT_MODELS <- c("Cox baseline (age)" = "Age-only Cox", "XGBoost baseline (age)" = "Age-only XGBoost",
   "Elastic-Net Cox" = "Elastic-net Cox", "XGBoost Survival" = "XGBoost", "Dynamic DeepHit" = "Dynamic DeepHit",
@@ -86,7 +87,7 @@ ALT_FIGURES <- list(
       xgb180 = alt_component(5))),
   S6 = list(section = "supplement", source = "S6_transfer_model_comparison", file = "S6_transfer_model_comparison",
     tables = c(auc = alt_component(1))),
-  S7 = list(section = "supplement", source = NA, file = "S7_metastatic_transfer", tables = c(auc = "metastatic_mean_auc.csv")),
+  S7 = list(section = "supplement", source = NA, file = "S7_metastatic_transfer"),
   S8 = list(section = "supplement", source = "S8_nepc_tier_specificity", file = "S8_nepc_tier_specificity",
     tables = c(hazard = alt_component(1), auc = alt_component(2))),
   S9 = list(section = "supplement", source = "S9_clinical_increment_alternate", file = "S9_clinical_increment_alternate",
@@ -99,29 +100,43 @@ alt_read <- function(path) utils::read.csv(path, stringsAsFactors = FALSE, check
   na.strings = c("NA", ""))
 alt_md5 <- function(path) unname(tools::md5sum(path))
 
+# Notebook exports: a folder with its own figure_manifest.json, written last.
+ALT_EXPORTS <- list(
+  S7 = list(root = "metastatic_union_root", figure = "S7_metastatic_transfer_union", tables = c(auc = "metastatic_mean_auc.csv"),
+    notebook = "04_federated_transfer"),
+  figure6 = list(root = "ne_specificity_root", figure = "06_ne_specificity", tables = c(specificity = "odds_ratios.csv"),
+    notebook = "05_NE_specificity"))
+
+alt_checked_files <- function(figure, root, tables, expected, rerun) {
+  path <- file.path(root, tables)
+  absent <- !file.exists(path) | !tables %in% names(expected)
+  if (any(absent)) stop(figure, ": ", root, " lacks ", paste(tables[absent], collapse = ", "), ". Rerun ", rerun, ".")
+  md5 <- alt_md5(path); changed <- md5 != expected[tables]
+  if (any(changed)) stop(figure, ": checksum mismatch for ", paste(tables[changed], collapse = ", "))
+  data.frame(table = names(tables), path = normalizePath(path), md5 = md5)
+}
+alt_export_manifest <- function(figure, config) {
+  export <- ALT_EXPORTS[[figure]]; if (is.null(export)) return(NULL)
+  path <- file.path(config[[export$root]], "figure_manifest.json")
+  if (!file.exists(path)) return(NULL)
+  manifest <- jsonlite::fromJSON(path)
+  if (!identical(manifest$figure, export$figure) || !identical(manifest$status, "complete"))
+    stop(figure, ": ", path, " is not a complete ", export$figure, " export")
+  manifest
+}
 alt_source_files <- function(figure, config) {
-  spec <- ALT_FIGURES[[figure]]
-  if (figure == "S7") {
-    root <- config$metastatic_union_root; manifest_path <- file.path(root, "figure_manifest.json")
-    if (!file.exists(manifest_path)) return(NULL)
-    manifest <- jsonlite::fromJSON(manifest_path)
-    if (!identical(manifest$figure, "S7_metastatic_transfer_union") || !identical(manifest$status, "complete"))
-      stop("S7: ", manifest_path, " is not a complete two-definition metastatic export")
-    expected <- stats::setNames(manifest$files$md5, manifest$files$name)
-  } else {
-    root <- file.path(config$source_root, "manuscript_data", spec$section, spec$source)
-    manifest_path <- file.path(root, "manifest.csv")
-    if (!file.exists(manifest_path)) return(NULL)
-    manifest <- utils::read.csv(manifest_path, stringsAsFactors = FALSE)
-    expected <- stats::setNames(manifest$md5, manifest$file)
-  }
-  path <- file.path(root, spec$tables)
-  absent <- !file.exists(path) | !spec$tables %in% names(expected)
-  if (any(absent)) stop(figure, ": the published bundle lacks ", paste(spec$tables[absent], collapse = ", "),
-    ". Rerun the standard render (run_figure_render.R).")
-  md5 <- alt_md5(path); changed <- md5 != expected[spec$tables]
-  if (any(changed)) stop(figure, ": checksum mismatch for ", paste(spec$tables[changed], collapse = ", "))
-  data.frame(table = names(spec$tables), path = normalizePath(path), md5 = md5)
+  spec <- ALT_FIGURES[[figure]]; export <- ALT_EXPORTS[[figure]]; manifest <- alt_export_manifest(figure, config)
+  exported <- if (!is.null(manifest)) alt_checked_files(figure, config[[export$root]], export$tables,
+    stats::setNames(manifest$files$md5, manifest$files$name), paste("notebook", export$notebook))
+  if (is.na(spec$source)) return(exported)
+  root <- file.path(config$source_root, "manuscript_data", spec$section, spec$source)
+  manifest_path <- file.path(root, "manifest.csv")
+  if (!file.exists(manifest_path)) return(NULL)
+  published <- utils::read.csv(manifest_path, stringsAsFactors = FALSE)
+  if (!is.null(export) && is.null(exported)) message(figure, ": drawn without the notebook ", export$notebook, " rows; no export in ",
+    config[[export$root]])
+  rbind(alt_checked_files(figure, root, spec$tables, stats::setNames(published$md5, published$file),
+    "the standard render (run_figure_render.R)"), exported)
 }
 
 # ---- Tidy tables, one function per figure -----------------------------------
@@ -174,7 +189,22 @@ ALT_TIDY <- list(
       probability = stack("probability_", function(d) d[c("stratifier", "group", "tier", "n", "events", "probability",
         "probability_lo", "probability_hi")]))
   },
-  figure6 = function(t) list(association = t$association, roc = t$roc),
+  figure6 = function(t) {
+    if (is.null(t$specificity)) return(list(association = cbind(clock = "adt", t$association), roc = t$roc))
+    d <- t$specificity; shown <- d[d$population == "all_scored", ]
+    # The same analysis is in both sources; a difference means they come from different runs of the notebook.
+    at <- match(paste(t$association$outcome, t$association$landmark_days), paste(shown$outcome, shown$landmark_days))
+    same <- c("n", "events", "odds_ratio", "or_low", "or_high", "p_lrt")
+    if (nrow(shown) != nrow(t$association) || anyNA(at) ||
+        !isTRUE(all.equal(as.matrix(shown[at, same]), as.matrix(t$association[same]), check.attributes = FALSE, tolerance = 1e-6)))
+      stop("Figure 6: the notebook 05_NE_specificity export and the standard figure come from different runs; rerun ",
+        "final_figure_data_prep.R and run_figure_render.R (group ihc_validation_v2)")
+    # The ROC panels' AUCs are only in the standard figure's table.
+    auc <- c("auc", "auc_low", "auc_high"); d[auc] <- NA_real_
+    d[match(paste(t$association$outcome, t$association$landmark_days, "all_scored"),
+      paste(d$outcome, d$landmark_days, d$population)), auc] <- t$association[auc]
+    list(association = d, roc = t$roc)
+  },
   S1 = function(t) {
     selection <- unique(data.frame(step = t$selection$i, label = gsub("\\s+", " ", t$selection$label), n = t$selection$n))
     selection <- selection[order(selection$step), ]; selection$removed <- c(NA, -diff(selection$n))
@@ -246,7 +276,7 @@ alt_prepare_figure <- function(figure, config) {
   unlink(c(manifest, list.files(out, "\\.csv$", full.names = TRUE)))
   for (name in names(tidy)) utils::write.csv(tidy[[name]], file.path(out, paste0(name, ".csv")), row.names = FALSE,
     fileEncoding = "UTF-8")
-  metadata <- if (figure == "S7") jsonlite::fromJSON(file.path(config$metastatic_union_root, "figure_manifest.json")) else NULL
+  metadata <- alt_export_manifest(figure, config)
   tables <- paste0(names(tidy), ".csv")
   # Written last: a folder without it was not finished.
   writeLines(jsonlite::toJSON(list(figure = figure, sources = files, tables = data.frame(file = tables,

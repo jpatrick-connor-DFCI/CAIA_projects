@@ -332,6 +332,23 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
                   + " NKX3.1 is " + ("negative." if i % 4 == 0 else "positive.")
                   + " AR is " + ("weakly positive." if i % 5 == 0 else "positive."), str(i)) for i in range(30)]
     pd.DataFrame(notes).to_parquet(notes_dir / "PATHOLOGY_NOTES.parquet", index=False)
+    # Alterations: one OncoPanel report per patient, and notebook 04's sequencing-clock scores with the same calls.
+    monkeypatch.syspath_prepend(str(ROOT / "COMPASS/federated_models"))
+    import federated_clinical_comparison as fcc
+    ids = np.arange(100001, 100041)
+    calls = {g: np.isin(np.arange(40) % 7, hits).astype(int) for g, hits in (("TP53", (0, 3)), ("RB1", (0, 5)), ("PTEN", (3, 6)))}
+    pd.DataFrame({"DFCI_MRN": ids, "TEST_TYPE": "ONCOPANEL_CLINICAL", "REPORT_DT": "2020-02-01", "PANEL_VERSION": "3",
+                  "SAMPLE_COLLECTION_DT": "2020-01-15", "SAMPLE_ACCESSION_NBR": [f"S{i}" for i in ids],
+                  **{g + "_SNV": v for g, v in calls.items()}}).to_parquet(tmp_path / "somatic.parquet", index=False)
+    pd.DataFrame({"FEATURE": [g + "_SNV" for g in calls]}).to_csv(tmp_path / "manifest.csv", index=False)
+    monkeypatch.setattr(fcc.sg, "DEFAULT_SOMATIC_PATH", tmp_path / "somatic.parquet")
+    monkeypatch.setattr(fcc.sg, "DEFAULT_SOMATIC_MANIFEST_PATH", tmp_path / "manifest.csv")
+    km = raw_scores(40).drop(columns="config").assign(clock="sequencing")
+    for g, v in calls.items():
+        km[g + "_ANY"] = np.tile(v, 2)
+    pd.concat([km, km.assign(clock="adt", TP53_ANY=np.nan)]).to_csv(scores_dir.parent / fcc.KM_PATIENTS_FILE, index=False)
+    local = pd.read_csv(tmp_path / "longitudinal_prediction_data_adt.csv").assign(AGE_AT_TREATMENTSTART=70)
+    local.to_csv(tmp_path / "longitudinal_prediction_data_adt.csv", index=False)
     env = {}
     for c in nb.cells:
         if c.cell_type != "code":
@@ -403,7 +420,23 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
         assert not {"DFCI_MRN", "person_id", "RPT_TEXT", "part_text", "marker_evidence"} & set(pd.read_csv(path))
     tested_oof = pd.read_parquet(tested_dir / "private/oof_predictions.parquet")
     assert set(tested_oof.population) == {"ihc_tested"} and tested_oof.DFCI_MRN.nunique() == 30
-    # The main figure's exports are untouched by the alternate section.
+    # Alternative Figure 6 rows: tested-only NE positivity and alterations, aggregate only.
+    from COMPASS.text_interpretability import ne_specificity as ns
+    specificity = pd.read_csv(out / "ne_specificity" / ns.TABLE_FILE)
+    assert specificity.columns.tolist() == ns.COLUMNS and len(specificity) == 20
+    assert list(dict.fromkeys(zip(specificity.population, specificity.outcome))) == [
+        *ns.IHC_ROWS, *(("sequenced", o) for o in ns.GENOMIC_ROWS)]
+    ne = specificity[specificity.outcome.eq("ne_ihc_positive")].set_index("population")
+    assert ne.n.loc["all_scored"].eq(40).all() and ne.n.loc[["ihc_tested", "ne_tested"]].eq(30).all()
+    assert ne.events.eq(10).all()
+    genes = specificity[specificity.clock.eq("sequencing") & specificity.landmark_days.eq(180)].set_index("outcome")
+    both = sum(calls.values())
+    assert genes.events.to_dict() == {**{g + "_ANY": v.sum() for g, v in calls.items()}, "two_of_three": (both >= 2).sum()}
+    z = (np.arange(40) - 19.5) / np.arange(40).std()
+    assert genes.odds_ratio["TP53_ANY"] == pytest.approx(f.fit_continuous(calls["TP53"], z)["odds_ratio"])
+    saved = json.loads((out / "ne_specificity" / "figure_manifest.json").read_text())
+    assert saved["figure"] == ns.FIGURE and saved["status"] == "complete"
+    # The main figure's exports are untouched by the later sections.
     assert set(pd.read_csv(out / "roc_points.csv").population) <= {"all_scored", "ne_tested"}
     if os.environ.get("COMPASS_KEEP_FIGURE6_FIXTURE"):
         import shutil

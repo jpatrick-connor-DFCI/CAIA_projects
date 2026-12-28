@@ -115,7 +115,7 @@ COMPASS/
 │   │   ├── 03c_multivariate_adjust_only.ipynb # adjust-only refits into *_adjust_only trees
 │   │   ├── 03d_shallow_decision_tree.ipynb
 │   │   ├── 04_federated_transfer.ipynb   # frozen rhino_data_v3 bundles scored on local DFCI endpoints (+ with vs without adjustment terms, last section; its S10 figure retired)
-│   │   ├── 05_NE_specificity.ipynb               # Figure 6: ORs for IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; OOF LR ROCs for the first two
+│   │   ├── 05_NE_specificity.ipynb               # Figure 6: ORs for IHC testing, NE-positive IHC, prostate-lineage loss, AR loss; OOF LR ROCs for the first two; NE+ among tested and TP53/RB1/PTEN ORs for the alternative figure
 │   │   ├── deprecated_05_LR_for_IHC.ipynb           # DEPRECATED: original OncoPanel IHC analysis; use 05_NE_specificity.ipynb
 │   │   └── 06_prep_figure_data.ipynb     # Polars figure tables + cache manifest
 │   ├── testing/                          # exploratory checks; no manuscript figure reads these
@@ -134,6 +134,7 @@ COMPASS/
 │       └── ESMO_AI_Figures.R
 ├── text_interpretability/                # shared Desktop-derived pathology parser and candidate Figure 6 analysis
 │   ├── figure6.py                        # common post-landmark definitions, continuous tests, quintile summaries and out-of-fold LR AUCs
+│   ├── ne_specificity.py                 # alternative Figure 6: tested-only NE+ and TP53/RB1/PTEN odds ratios
 │   ├── figure6_survival.py               # first post-landmark IHC events, Cox HRs, Harrell C (no longer used by 05_NE_specificity)
 │   └── lineage_regex.py                  # vendored Desktop parser with documented polarity/history/morphology corrections
 ├── prostate_ihc/                         # original rule-based IHC extraction (not run by the notebooks)

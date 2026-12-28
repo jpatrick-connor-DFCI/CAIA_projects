@@ -104,13 +104,15 @@ alt_inset_key <- function(labels, colours, x = .04, y = .05, step = 3.1) {
 #   d       one row per estimate: block, group, label (factors set the order), est, lo, hi, filled, colour,
 #           plus the columns named in `text`.
 #   axes    one axis, or a list named by block: limits, breaks, labels, log, ref, title.
+#   italic  groups set in italics (gene symbols)
 #   text    columns to the right of each block's axis: list(column=, head=, width=, parse=)
 alt_axis <- function(limits, breaks, title, ref = NULL, log = FALSE, labels = NULL) list(limits = limits,
   breaks = breaks, title = title, ref = ref, log = log, labels = if (is.null(labels)) format(breaks, trim = TRUE) else labels)
 ALT_AUC_AXIS <- alt_axis(c(.4, 1), seq(.4, 1, .2), "Mean AUC(t)", ref = .5, labels = c("0.4", "0.6", "0.8", "1.0"))
 
 alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap = 4, group_gap = .55,
-                       headers = TRUE, block_titles = TRUE, bottom = 7.2) {
+                       headers = TRUE, block_titles = TRUE, bottom = 7.2,
+                       italic = character()) {
   factorise <- function(x) if (is.factor(x)) droplevels(x) else factor(x, unique(x))
   for (column in c("block", "group", "label")) d[[column]] <- factorise(if (is.null(d[[column]])) "" else d[[column]])
   if (is.null(d$filled)) d$filled <- TRUE
@@ -145,7 +147,7 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
   p <- p + put(group_w + 1, rows$y, as.character(rows$label), role = "text")
   if (group_w > 0) for (g in groups) {
     y <- rows$y[rows$group == g]
-    p <- p + put(1, mean(range(y)), g, role = "text")
+    p <- p + put(1, mean(range(y)), g, role = "text", face = if (g %in% italic) "italic" else "plain")
   }
   for (j in seq_along(blocks)) {
     b <- blocks[j]; ax <- axes[[j]]; columns <- text[[j]]; here <- d[d$block == b, ]
@@ -241,6 +243,9 @@ alt_km <- function(d, groups, ylab, ylim, breaks, p_value = NULL, xlab = "Years 
 alt_panel <- function(plot, x, y, w, h, tag = NULL, title = NULL) list(plot = plot, x = x, y = y, w = w, h = h,
   tag = tag, title = title)
 ALT_HEAD <- 4.5
+# Laid over a page drawn from an export marked synthetic.
+alt_synthetic_mark <- function(height) alt_panel(grid::textGrob("SYNTHETIC LAYOUT TEST - NOT RESULTS", rot = 30,
+  gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = 28, col = "#B02A3055")), 0, 0, ALT_WIDTH, height)
 alt_gtable <- function(p) if (grid::is.grob(p)) p else ggplot2::ggplotGrob(p)
 # Same left-axis and right-margin widths (stacked panels) or heights (side by side).
 alt_align <- function(plots, dimension = "widths") {

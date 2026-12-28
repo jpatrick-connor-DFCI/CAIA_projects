@@ -249,8 +249,11 @@ alt_figure5 <- function(t) {
 
 # ---- Figure 6 ---------------------------------------------------------------
 alt_roc <- function(t, outcome) {
-  d <- t$roc[t$roc$outcome == outcome, ]; s <- t$association[t$association$outcome == outcome, ]
-  days <- c(0, 180); s <- s[match(days, s$landmark_days), ]; d$day <- factor(d$landmark_days, days)
+  d <- t$roc[t$roc$outcome == outcome, ]
+  s <- t$association[t$association$outcome == outcome & t$association$population == "all_scored", ]
+  days <- c(0, 180); s <- s[match(days, s$landmark_days), ]
+  if (length(s$auc) != 2L || !all(is.finite(c(s$auc, s$auc_low, s$auc_high)))) stop("Figure 6: missing AUC for ", outcome)
+  d$day <- factor(d$landmark_days, days)
   # The two landmarks share the model colour; day 0 is the lighter line, as its points are open elsewhere.
   colours <- c("0" = "#7F9CBD", "180" = ALT_NAVY)
   labels <- paste0("ADT day ", days, ": AUC ", alt_ci(s$auc, s$auc_low, s$auc_high))
@@ -263,27 +266,60 @@ alt_roc <- function(t, outcome) {
     ggplot2::labs(x = "1 \u2212 specificity", y = "Sensitivity") + alt_theme() +
     ggplot2::theme(plot.margin = ggplot2::margin(4, 6, 1, 1)) + alt_inset_key(labels, unname(colours), x = .24, y = .03)
 }
-alt_figure6 <- function(t) {
-  outcome <- c(ihc_tested = "Lineage-panel IHC testing", ne_ihc_positive = "NE-positive IHC", pr_loss = "Prostate-lineage loss", ar_loss = "AR loss")
-  d <- t$association; percent <- function(n, N, pct) paste0(alt_events(n, N), " (", alt_fixed(pct, 1), "%)")
-  a <- alt_forest(data.frame(group = factor(alt_recode(d$outcome, outcome, "IHC outcome"), outcome),
+ALT_IHC_ROWS <- c("all_scored ihc_tested" = "Lineage-panel IHC testing", "all_scored ne_ihc_positive" = "NE-positive IHC",
+  "ihc_tested ne_ihc_positive" = "NE-positive IHC,\namong IHC-tested", "ne_tested ne_ihc_positive" = "NE-positive IHC,\namong NE-stained",
+  "all_scored pr_loss" = "Prostate-lineage loss", "all_scored ar_loss" = "AR loss")
+ALT_GENE_ROWS <- c("sequenced TP53_ANY" = "TP53", "sequenced RB1_ANY" = "RB1", "sequenced PTEN_ANY" = "PTEN",
+  "sequenced two_of_three" = "Two or more\nof the three")
+# One axis for both odds-ratio panels, wide enough for every estimate; intervals beyond it end in an arrow.
+alt_or_axis <- function(est) {
+  est <- est[is.finite(est)]; limits <- c(min(.85, .9 * est), max(2.1, 1.12 * est))
+  breaks <- c(.25, .5, .75, 1, 1.25, 1.5, 2, 3, 4, 6, 8); breaks <- breaks[breaks >= limits[1] & breaks <= limits[2]]
+  if (limits[2] > 2.6) breaks <- setdiff(breaks, c(.75, 1.25))
+  alt_axis(limits, breaks, "Odds ratio per SD of score", ref = 1, log = TRUE, labels = ifelse(breaks %% 1 == 0, sprintf("%.1f", breaks), breaks))
+}
+alt_or_forest <- function(d, rows, height, axis) {
+  percent <- function(n, N, pct) ifelse(is.finite(pct), paste0(alt_events(n, N), " (", alt_fixed(pct, 1), "%)"), "n/e")
+  alt_forest(data.frame(group = factor(alt_recode(paste(d$population, d$outcome), rows, "Figure 6 row"), rows),
       label = factor(paste("Day", d$landmark_days), c("Day 0", "Day 180")), est = d$odds_ratio, lo = d$or_low, hi = d$or_high,
       filled = d$landmark_days == 180, counts = alt_events(d$events, d$n), high = percent(d$high_n, d$high_N, d$high_pct),
       low = percent(d$low_n, d$low_N, d$low_pct), ci = alt_ci(d$odds_ratio, d$or_low, d$or_high), p = alt_p(d$p_lrt)),
-    ALT_WIDTH, 46, alt_axis(c(.85, 2.1), c(1, 1.25, 1.5, 2), "Odds ratio per SD of score", ref = 1, log = TRUE,
-      labels = c("1.0", "1.25", "1.5", "2.0")),
+    ALT_WIDTH, height, axis,
     list(list(column = "ci", head = "OR (95% CI)", width = 21), list(column = "p", head = "italic(P)", width = 14, parse = TRUE, parse_head = TRUE),
       list(column = "counts", head = "Events/N", width = 16), list(column = "low", head = "Bottom 20%", width = 22),
       list(column = "high", head = "Top 20%", width = 23)),
-    group_w = 32, label_w = 11, block_titles = FALSE, group_gap = .4)
-  page <- alt_page(114, list(alt_panel(a, 0, 0, ALT_WIDTH, 50.5, "a", "Risk score and later IHC findings"),
-    alt_panel(alt_roc(t, "ihc_tested"), 14, 54, 60, 60, "b", outcome[["ihc_tested"]]),
-    alt_panel(alt_roc(t, "ne_ihc_positive"), 107, 54, 60, 60, "c", outcome[["ne_ihc_positive"]])))
-  list(page = page, caption = paste0("Figure 6. Transferred risk score and later immunohistochemistry (IHC) findings.\n\n",
+    group_w = 32, label_w = 12.5, block_titles = FALSE, group_gap = .4, italic = c("TP53", "RB1", "PTEN"))
+}
+alt_figure6 <- function(t) {
+  d <- t$association; ihc <- d[d$clock == "adt", ]; genes <- d[d$clock == "sequencing", ]; full <- nrow(genes) > 0
+  axis <- alt_or_axis(d$odds_ratio); synthetic <- isTRUE(t$manifest$synthetic)
+  roc <- function(outcome, x, y, size, tag) alt_panel(alt_roc(t, outcome), x, y, size, size, tag, ALT_IHC_ROWS[[paste("all_scored", outcome)]])
+  title <- "Risk score and later IHC findings"
+  panels <- if (full) list(
+    alt_panel(alt_or_forest(ihc, ALT_IHC_ROWS, 60.5, axis), 0, 0, ALT_WIDTH, 65, "a", title),
+    alt_panel(alt_or_forest(genes, ALT_GENE_ROWS, 43.5, axis), 0, 67, ALT_WIDTH, 48, "b",
+      "Risk score and tumor alterations, days from sequencing report"),
+    roc("ihc_tested", 18, 117.5, 52.5, "c"), roc("ne_ihc_positive", 111, 117.5, 52.5, "d")) else list(
+    alt_panel(alt_or_forest(ihc, ALT_IHC_ROWS, 46, axis), 0, 0, ALT_WIDTH, 50.5, "a", title),
+    roc("ihc_tested", 14, 54, 60, "b"), roc("ne_ihc_positive", 107, 54, 60, "c"))
+  if (synthetic) panels <- c(panels, list(alt_synthetic_mark(if (full) 170 else 114)))
+  curves <- if (full) c("c,d", "c", "d") else c("b,c", "b", "c")
+  list(page = alt_page(if (full) 170 else 114, panels), caption = paste0(if (synthetic) "SYNTHETIC DATA.\n\n",
+    "Figure 6. Transferred risk score, later immunohistochemistry (IHC) findings", if (full) " and tumor alterations", ".\n\n",
     "(a) Odds ratios per standard deviation of the platinum-trained XGBoost score with 95% Wald intervals and nominal two-sided ",
-    "likelihood-ratio P values, in all scored patients. ", ALT_LANDMARK_NOTE, " The last two columns give patients with the finding ",
-    "among the bottom and top 20% of scores at each landmark. (b,c) Receiver-operating-characteristic curves for lineage-panel IHC ",
-    "testing (b) and NE-positive IHC (c) from out-of-fold predictions of a score-only logistic model (5-fold cross-validation), ",
+    "likelihood-ratio P values, in all scored patients", if (full) paste0(" unless a row names a tested group: patients with any ",
+      "lineage-panel IHC result, or with an NE stain result, in the same report window. Clinicians choose who is stained, so ",
+      "the odds ratios among tested patients can be biased in either direction"), ". ", ALT_LANDMARK_NOTE, " The last two columns ",
+    "give patients with the finding among the bottom and top 20% of scores at each landmark. ", if (full) paste0("(b) The same ",
+      "odds ratios for alterations in TP53, RB1 and PTEN and in two or more of the three, in scored patients with an OncoPanel ",
+      "report (the report closest to ADT start). Here day 0 and day 180 count from the sequencing report, and the score uses ",
+      "laboratory values up to that day. An alteration is any mutation, structural variant or copy-number call; one-copy and ",
+      "two-copy deletions are not separated, and a gene without a call counts as unaltered. Odds ratios are not adjusted for how ",
+      "many other genes are altered. Standard deviations and 20% groups in a and b come from all scored patients in that ",
+      "analysis at that landmark, not from the tested patients. "),
+    "(", curves[1], ") Receiver-operating-characteristic curves for lineage-panel IHC ",
+    "testing (", curves[2], ") and NE-positive IHC (", curves[3], ") in all scored patients, from out-of-fold predictions of a score-only ",
+    "logistic model (5-fold cross-validation), ",
     "with bootstrap 95% confidence intervals.\n\nIHC testing requires an interpretable AR, prostate-lineage or neuroendocrine (NE) ",
     "stain in an eligible tumor part; Ki-67 alone does not qualify. NE-positive IHC requires positive or focal/weak synaptophysin, ",
     "chromogranin, INSM1 or a generic NE-marker statement; CD56, NSE and morphology-only diagnoses do not qualify. Prostate-lineage ",
