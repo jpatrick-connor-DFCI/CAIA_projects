@@ -1,11 +1,17 @@
 # Data for the alternative manuscript figures. The standard render publishes one checksummed table per panel
 # (ADT_figures/manuscript_data/<section>/<figure>/plot_data); this stage checks those tables, gives every
 # figure the same model, endpoint, landmark and laboratory names, and stores the result. No value is
-# recalculated, except units stated on an axis (days to years, 0-1 to percent).
+# recalculated, except units stated on an axis (days to years, 0-1 to percent, survival to cumulative incidence)
+# and the Wilson intervals of Figure 2b, which come from the published class counts.
 #
 # Two figures also read a notebook export: S7 the two-definition metastatic table from notebook 04
 # (metastatic_transfer_union/), and Figure 6 the tested-only and alteration odds ratios from notebook
 # 05_NE_specificity (ne_specificity/). Without the latter, Figure 6 keeps the standard rows alone.
+
+# One name each for the score and its two clinical comparators, in every figure.
+ALT_SCORE <- "XGBoost score"; ALT_GLEASON <- "Gleason score"; ALT_TSG <- "Altered TSGs"
+# A label as it reads inside a sentence: first letter lower case, abbreviations kept.
+alt_inline <- function(x) paste0(tolower(substr(x, 1, 1)), substring(x, 2))
 
 ALT_MODELS <- c("Cox baseline (age)" = "Age-only Cox", "XGBoost baseline (age)" = "Age-only XGBoost",
   "Elastic-Net Cox" = "Elastic-net Cox", "XGBoost Survival" = "XGBoost", "Dynamic DeepHit" = "Dynamic DeepHit",
@@ -56,7 +62,7 @@ alt_component <- function(i, suffix = "values") sprintf("plot_data/component_%02
 ALT_FIGURES <- list(
   figure2 = list(section = "main", source = "02_llm_phenotyping", file = "02_llm_phenotyping",
     tables = c(confusion = alt_component(1), metrics = alt_component(2), composition = alt_component(3),
-      platinum = alt_component(4), enrichment = "statistics/enrichment.csv")),
+      platinum = alt_component(4), enrichment = "statistics/enrichment.csv", counts = "statistics/classification_by_class.csv")),
   figure3 = list(section = "main", source = "03_federated_lab_associations", file = "03_federated_lab_associations",
     tables = c(day0 = alt_component(1, "layer_7"), day180 = alt_component(2, "layer_7"), psa_mean = alt_component(3),
       psa_km = alt_component(4), testosterone_mean = alt_component(5), testosterone_km = alt_component(6),
@@ -67,7 +73,8 @@ ALT_FIGURES <- list(
   figure5 = list(section = "main", source = "05_federated_transfer_to_DFCI", file = "05_federated_transfer_to_DFCI",
     tables = c(auc = alt_component(1), km_platinum = alt_component(2), km_nepc = alt_component(3), km_avpc = alt_component(4),
       hazard = alt_component(5), probability_platinum = alt_component(6), probability_nepc = alt_component(7),
-      probability_avpc = alt_component(8), km_stats = "statistics/source/05_transfer_survival/km/transfer_km_summary_no_dfci__platinum.csv")),
+      probability_avpc = alt_component(8), km_stats = "statistics/source/05_transfer_survival/km/transfer_km_summary_no_dfci__platinum.csv",
+      gradient = "statistics/source/05_transfer_survival/km/transfer_km_gradient_no_dfci__platinum.csv")),
   figure6 = list(section = "main", source = "06_ihc_validation", file = "06_ihc_validation",
     tables = c(association = "statistics/shown_figure6_compiled_data.csv", roc = "statistics/shown_roc_points.csv")),
   S1 = list(section = "supplement", source = "S1_cohort_overview", file = "S1_cohort_overview",
@@ -93,7 +100,12 @@ ALT_FIGURES <- list(
   S9 = list(section = "supplement", source = "S9_clinical_increment_alternate", file = "S9_clinical_increment_alternate",
     tables = c(gleason = alt_component(1), tsg = alt_component(2), gain = alt_component(3))),
   S10 = list(section = "supplement", source = "S10_score_drivers", file = "S10_score_drivers",
-    tables = c(shap = alt_component(1), gap = alt_component(2))))
+    tables = c(shap = alt_component(1), gap = alt_component(2))),
+  # Drawn from tables published with Figure 5 (`from` is the section they are read from).
+  S11 = list(section = "supplement", from = "main", source = "05_federated_transfer_to_DFCI",
+    file = "S11_transfer_follow_up_and_quartiles", tables = c(auc = alt_component(1),
+      horizon = "statistics/source/05_transfer_survival/transfer_auc_t_no_dfci__platinum.csv",
+      gradient = "statistics/source/05_transfer_survival/km/transfer_km_gradient_no_dfci__platinum.csv")))
 
 # "NA" is text in label columns only where a table says so; UTF-8 throughout.
 alt_read <- function(path) utils::read.csv(path, stringsAsFactors = FALSE, check.names = FALSE, encoding = "UTF-8",
@@ -129,7 +141,7 @@ alt_source_files <- function(figure, config) {
   exported <- if (!is.null(manifest)) alt_checked_files(figure, config[[export$root]], export$tables,
     stats::setNames(manifest$files$md5, manifest$files$name), paste("notebook", export$notebook))
   if (is.na(spec$source)) return(exported)
-  root <- file.path(config$source_root, "manuscript_data", spec$section, spec$source)
+  root <- file.path(config$source_root, "manuscript_data", if (is.null(spec$from)) spec$section else spec$from, spec$source)
   manifest_path <- file.path(root, "manifest.csv")
   if (!file.exists(manifest_path)) return(NULL)
   published <- utils::read.csv(manifest_path, stringsAsFactors = FALSE)
@@ -144,9 +156,13 @@ alt_tidy_auc <- function(d) data.frame(landmark_days = d$landmark_days, endpoint
   model = alt_model(d$model_family), n = d$n_patients, events = d$n_events, estimate = d$value, lower = d$lo, upper = d$hi)
 alt_tidy_test_auc <- function(d) data.frame(landmark = alt_landmark(d$landmark), model = alt_model(d$name),
   estimate = d$value, lower = d$lo, upper = d$hi)
+# One row per model input: its laboratory test, the summary of that test ("delta missing" is the missing-value
+# indicator of the change) and its laboratory category.
 alt_tidy_features <- function(t) {
-  one <- function(d, landmark, value) data.frame(landmark = ALT_LANDMARKS[[landmark]], label = alt_lab_label(d$label),
-    category = d$category, value = d[[value]])
+  one <- function(d, landmark, value) { alt_need(d, c("label", "lab_name", "feature_stat", "category", value), "Feature table")
+    data.frame(landmark = ALT_LANDMARKS[[landmark]], label = alt_lab_label(d$label), analyte = alt_lab_label(d$lab_name),
+      statistic = alt_recode(sub(" missing$", "", d$feature_stat), ALT_STAT, "feature summary"),
+      missing = grepl(" missing$", d$feature_stat), category = d$category, value = d[[value]]) }
   list(elastic_net = rbind(one(t$en0, "0", "hazard_ratio"), one(t$en180, "180", "hazard_ratio")),
     xgboost = rbind(one(t$xgb0, "0", "gain"), one(t$xgb180, "180", "gain")))
 }
@@ -159,12 +175,24 @@ alt_tidy_volcano <- function(d, landmark) {
 }
 
 ALT_TIDY <- list(
-  figure2 = function(t) list(confusion = t$confusion, metrics = t$metrics,
-    composition = data.frame(platinum = t$composition$platinum_status, subtype = t$composition$primary_label,
-      n = t$composition$count, fraction = t$composition$frac),
-    platinum = data.frame(group = ifelse(grepl("^PRAD", t$platinum$group), "PRAD", "AVPC or NEPC"), events = t$platinum$k,
-      n = t$platinum$n, estimate = t$platinum$prop, lower = t$platinum$lo, upper = t$platinum$hi),
-    enrichment = t$enrichment),
+  figure2 = function(t) {
+    # One-vs-rest metrics as counts, so that each has a Wilson interval; they must reproduce the published values.
+    k <- alt_need(t$counts, c("class", "TP", "FP", "TN", "FN"), "Figure 2 class counts")
+    parts <- list(Accuracy = list(k$TP + k$TN, k$TP + k$FP + k$TN + k$FN), Precision = list(k$TP, k$TP + k$FP),
+      Recall = list(k$TP, k$TP + k$FN), Specificity = list(k$TN, k$TN + k$FP))
+    metrics <- do.call(rbind, lapply(names(parts), function(m) data.frame(
+      class = alt_recode(k$class, c(conventional = "PRAD", avpc = "AVPC", nepc = "NEPC"), "subtype"), metric = m,
+      events = parts[[m]][[1]], n = parts[[m]][[2]], alt_wilson(parts[[m]][[1]], parts[[m]][[2]]))))
+    published <- t$metrics$value[match(paste(metrics$class, metrics$metric), paste(t$metrics$class, t$metrics$metric))]
+    if (nrow(metrics) != nrow(t$metrics) || anyNA(published) || any(abs(published - metrics$estimate) > 1e-9))
+      stop("Figure 2: the class counts do not reproduce the published one-vs-rest metrics")
+    list(confusion = t$confusion, metrics = metrics,
+      composition = data.frame(platinum = t$composition$platinum_status, subtype = t$composition$primary_label,
+        n = t$composition$count, fraction = t$composition$frac),
+      platinum = data.frame(group = ifelse(grepl("^PRAD", t$platinum$group), "PRAD", "AVPC or NEPC"), events = t$platinum$k,
+        n = t$platinum$n, estimate = t$platinum$prop, lower = t$platinum$lo, upper = t$platinum$hi),
+      enrichment = t$enrichment)
+  },
   figure3 = function(t) {
     stats <- t$km_stats[t$km_stats$scope == "pooled" & t$km_stats$landmark_days == 180, ]
     if (nrow(stats) != 2L || !setequal(stats$lab, c("PSA", "Testosterone"))) stop("Figure 3: expected one pooled day-180 row per lab")
@@ -182,12 +210,28 @@ ALT_TIDY <- list(
       t$km_stats$view == "score" & t$km_stats$clock == "adt" & t$km_stats$endpoint %in% endpoints, ]
     if (nrow(stats) != 6L) stop("Figure 5: expected two score quintile groups for each of three endpoints")
     stats <- data.frame(endpoint = alt_endpoint(stats$endpoint), stats[c("stratum", "n", "events", "logrank_p")])
+    # Five-year probabilities for like-for-like groups: each stratifier splits every patient in two (the score at
+    # its median). The Gleason and TSG rows are also in the standard panels and must agree with them.
+    lower <- c("low score" = "Lower half", "Gleason \u22647" = "\u22647", "TP53/RB1/PTEN wild-type" = "None")
+    upper <- c("high score" = "Upper half", "Gleason \u22658" = "\u22658", "TP53/RB1/PTEN altered" = "\u22651")
+    g <- alt_need(t$gradient, c("endpoint", "model_family", "landmark_days", "stratifier", "clock", "horizon_days", "group", "n",
+      "events", "event_free", "lo", "hi"), "Figure 5 five-year table")
+    g <- g[g$model_family == "xgboost_cox" & g$landmark_days == 180 & g$clock == "sequencing" & g$horizon_days == 1825 &
+      g$endpoint %in% endpoints & g$stratifier %in% c("score_half", "gleason_group", "trio_group"), ]
+    if (nrow(g) != 18L) stop("Figure 5: expected two groups of three stratifiers for each of three endpoints")
+    probability <- data.frame(endpoint = alt_endpoint(g$endpoint), stratifier = g$stratifier,
+      group = alt_recode(g$group, c(lower, upper), "five-year group"), tier = ifelse(g$group %in% names(lower), "low", "high"),
+      n = g$n, events = g$events, probability = 1 - g$event_free, probability_lo = 1 - g$hi, probability_hi = 1 - g$lo)
+    shown <- stack("probability_", function(d) d[d$stratifier != "score_extreme", c("stratifier", "tier", "n", "events", "probability")])
+    same <- merge(shown, probability, by = c("endpoint", "stratifier", "tier"))
+    if (nrow(same) != nrow(shown) || any(same$n.x != same$n.y | same$events.x != same$events.y) ||
+        any(abs(same$probability.x - same$probability.y) > 1e-9))
+      stop("Figure 5: the five-year table and the standard panels come from different runs; rerun run_figure_render.R")
     list(auc = alt_tidy_auc(t$auc), km = stack("km_", alt_tidy_km), km_stats = stats,
       hazard = data.frame(endpoint = alt_endpoint(t$hazard$endpoint), predictor = t$hazard$predictor,
         landmark_days = t$hazard$landmark_days, n = t$hazard$n, events = t$hazard$events, estimate = t$hazard$hazard_ratio,
         lower = t$hazard$ci_lower, upper = t$hazard$ci_upper, p_value = t$hazard$p_value),
-      probability = stack("probability_", function(d) d[c("stratifier", "group", "tier", "n", "events", "probability",
-        "probability_lo", "probability_hi")]))
+      probability = probability)
   },
   figure6 = function(t) {
     if (is.null(t$specificity)) return(list(association = cbind(clock = "adt", t$association), roc = t$roc))
@@ -203,7 +247,15 @@ ALT_TIDY <- list(
     auc <- c("auc", "auc_low", "auc_high"); d[auc] <- NA_real_
     d[match(paste(t$association$outcome, t$association$landmark_days, "all_scored"),
       paste(d$outcome, d$landmark_days, d$population)), auc] <- t$association[auc]
-    list(association = d, roc = t$roc)
+    # NE staining and its result in the bottom and top 20% of scores: who was stained, and who of them was positive.
+    row <- function(population) { x <- d[d$population == population & d$outcome == "ne_ihc_positive", ]
+      x[match(c(0, 180), x$landmark_days), ] }
+    all <- row("all_scored"); stained <- row("ne_tested")
+    if (anyNA(stained$landmark_days) || any(all$high_n != stained$high_n | all$low_n != stained$low_n))
+      stop("Figure 6: NE-positive counts differ between all scored and NE-stained patients")
+    one <- function(group, prefix) data.frame(landmark_days = all$landmark_days, group = group, n = all[[paste0(prefix, "_N")]],
+      stained = stained[[paste0(prefix, "_N")]], positive = stained[[paste0(prefix, "_n")]])
+    list(association = d, roc = t$roc, staining = rbind(one("Bottom 20%", "low"), one("Top 20%", "high")))
   },
   S1 = function(t) {
     selection <- unique(data.frame(step = t$selection$i, label = gsub("\\s+", " ", t$selection$label), n = t$selection$n))
@@ -248,11 +300,11 @@ ALT_TIDY <- list(
     list(hazard = cbind(one(t$hazard), p_value = t$hazard$p_wald), auc = one(t$auc))
   },
   S9 = function(t) {
-    one <- function(d, baseline) data.frame(baseline = baseline, endpoint = alt_endpoint(d$endpoint), landmark_days = d$landmark_days,
-      model = alt_recode(d$model, c(baseline = paste("Age +", baseline), compass = "COMPASS", combined = paste("Age +", baseline, "+ COMPASS")),
+    one <- function(d, baseline, short) data.frame(baseline = baseline, endpoint = alt_endpoint(d$endpoint), landmark_days = d$landmark_days,
+      model = alt_recode(d$model, c(baseline = paste("Age +", baseline), compass = ALT_SCORE, combined = paste("Age +", short, "+", ALT_SCORE)),
         "model"), n = d$n, events = d$events, estimate = d$mean_auc, lower = d$lower, upper = d$upper)
-    list(auc = rbind(one(t$gleason, "Gleason"), one(t$tsg, "TSG count")),
-      gain = data.frame(baseline = alt_recode(t$gain$analysis_set, c(gleason = "Gleason", somatic = "TSG count"), "analysis set"),
+    list(auc = rbind(one(t$gleason, ALT_GLEASON, "Gleason"), one(t$tsg, alt_inline(ALT_TSG), "TSGs")),
+      gain = data.frame(baseline = alt_recode(t$gain$analysis_set, c(gleason = ALT_GLEASON, somatic = alt_inline(ALT_TSG)), "analysis set"),
         endpoint = alt_endpoint(t$gain$endpoint), landmark_days = t$gain$landmark_days, n = t$gain$n, events = t$gain$events,
         estimate = t$gain$difference, lower = t$gain$lower, upper = t$gain$upper, p_boot = t$gain$p_boot))
   },
@@ -261,7 +313,28 @@ ALT_TIDY <- list(
       rank = t$shap$rank, label = t$shap$label, estimate = t$shap$mean_abs_shap),
     gap = data.frame(endpoint = alt_endpoint(t$gap$endpoint), group = t$gap$group, n = t$gap$n_group, row_type = t$gap$row_type,
       label = sub("Score gap (total)", "Total score gap", t$gap$label, fixed = TRUE), estimate = t$gap$difference,
-      lower = t$gap$ci_lo, upper = t$gap$ci_hi, all_cases = sub('.*"All cases ([^"]*)".*', "\\1", t$gap$strip))))
+      lower = t$gap$ci_lo, upper = t$gap$ci_hi, all_cases = sub('.*"All cases ([^"]*)".*', "\\1", t$gap$strip))),
+  S11 = function(t) {
+    endpoints <- c("platinum", "nepc_t1_t2_t3", "avpc")
+    # AUC at each horizon of the grid behind the mean AUC(t) of Figure 5a (weeks after the landmark, in days here).
+    h <- alt_need(t$horizon, c("endpoint", "bundle", "landmark_days", "config", "horizon_days", "auc", "n_cases"), "S11 AUC(t) table")
+    h <- h[h$bundle == "xgboost_federated_model_adt" & h$config == "both" & h$endpoint %in% endpoints, ]
+    mean_auc <- t$auc[t$auc$model_family == "xgboost_cox" & t$auc$endpoint %in% endpoints, ]
+    span <- stats::aggregate(auc ~ endpoint + landmark_days, h, range)
+    at <- match(paste(mean_auc$endpoint, mean_auc$landmark_days), paste(span$endpoint, span$landmark_days))
+    if (nrow(mean_auc) != 6L || nrow(span) != 6L || anyNA(at) ||
+        any(mean_auc$value < span$auc[at, 1] - 1e-9 | mean_auc$value > span$auc[at, 2] + 1e-9))
+      stop("S11: the AUC(t) horizons and the mean AUC(t) of Figure 5a come from different runs; rerun run_figure_render.R")
+    g <- alt_need(t$gradient, c("endpoint", "model_family", "landmark_days", "stratifier", "clock", "horizon_days", "group", "n",
+      "events", "event_free", "lo", "hi"), "S11 five-year table")
+    g <- g[g$model_family == "xgboost_cox" & g$landmark_days == 180 & g$clock == "sequencing" & g$horizon_days == 1825 &
+      g$endpoint %in% endpoints & g$stratifier == "score_quartile", ]
+    if (nrow(g) != 12L || !setequal(g$group, paste0("Q", 1:4))) stop("S11: expected four score quartiles for each of three endpoints")
+    list(horizon = data.frame(endpoint = alt_endpoint(h$endpoint), landmark_days = h$landmark_days, years = h$horizon_days / 365.25,
+        auc = h$auc, cases = h$n_cases),
+      quartile = data.frame(endpoint = alt_endpoint(g$endpoint), quartile = as.integer(sub("Q", "", g$group)), n = g$n,
+        events = g$events, probability = 1 - g$event_free, probability_lo = 1 - g$hi, probability_hi = 1 - g$lo))
+  })
 
 # ---- Prepare and load -------------------------------------------------------
 alt_table_dir <- function(figure, config) file.path(config$data_root, ALT_FIGURES[[figure]]$section,

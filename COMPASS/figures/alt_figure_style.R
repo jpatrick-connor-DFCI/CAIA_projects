@@ -2,22 +2,28 @@
 # map and one page grid, all at final print size. Nothing here changes the standard figures.
 #
 # Every figure is drawn at the size it is printed (183 mm wide), so a 7 pt label is 7 pt on the page.
-# Text is black; colour is carried by marks only. Each colour has one meaning in every figure:
-#   blue / red   low / high risk, value or severity (score and lab quintiles, platinum, PRAD < AVPC < NEPC)
-#   navy         a model estimate; an open point is ADT day 0, a filled point ADT day 180
-#   five hues    laboratory category (with a second cue: point shape, or the row label)
+# Only panel letters are bold. The colours are those of Figure 1 (read from the drawing commands of its PDF)
+# and keep the meaning they have there:
+#   ink        text, axes and model estimates; an open point is ADT day 0, a filled point ADT day 180
+#   blue       platinum treatment; the lighter blue is the lower-score group, the darker the higher
+#   indigo     AVPC and NEPC, and the androgen-axis laboratory values; lighter is lower, darker higher
+#   slate      a reference: no platinum, a baseline model, not significant, other
+#   pale blue  prostate adenocarcinoma (PRAD)
+#   six hues   laboratory category (with a second cue: point shape, or the row label)
 
-ALT_WIDTH <- 183                                              # mm, double column
+ALT_WIDTH <- 183; ALT_COLUMN <- 89                            # mm, double and single column
 ALT_PT <- c(text = 7, small = 6, tag = 8)                     # points
-ALT_INK <- "#1A1A1A"; ALT_MUTED <- "#6B6B6B"; ALT_RULE <- "#D9D9D9"; ALT_BAND <- "#F4F5F7"
+ALT_INK <- "#15213A"; ALT_MUTED <- "#5D6880"; ALT_RULE <- "#C9D1DC"; ALT_BAND <- "#EDF2F7"
 ALT_LINE <- .25                                               # mm, axes and ticks
-ALT_NAVY <- "#1F3A5F"
-ALT_LOW <- "#2F6DB5"; ALT_HIGH <- "#B02A30"; ALT_MID <- "#E0913A"; ALT_NEUTRAL <- "#8A8A8A"
-ALT_SUBTYPE <- c(PRAD = ALT_LOW, AVPC = ALT_MID, NEPC = ALT_HIGH)
-ALT_LAB <- c("Androgen axis" = "#5E3C99", CBC = "#009E73", LFT = "#E69F00", CMP = "#CC79A7", Vitals = "#0072B2",
-  Other = "#8A8A8A")
+ALT_NAVY <- ALT_INK; ALT_NEUTRAL <- "#9AA6B8"; ALT_STEEL <- "#4377A4"; ALT_ORANGE <- "#D58213"; ALT_PALE <- "#BFD4E6"
+ALT_BLUE <- c(low = "#51B9F5", high = "#17699C"); ALT_INDIGO <- c(low = "#7F78DA", high = "#37308F"); ALT_INDIGO_PALE <- "#BDB9EC"
+ALT_SUBTYPE <- c(PRAD = ALT_PALE, AVPC = "#5A53C6", NEPC = "#37308F")
+ALT_LAB <- c("Androgen axis" = "#5A53C6", CBC = "#5E9C2B", LFT = ALT_ORANGE, CMP = "#F2B157", Vitals = "#8A5000",
+  Other = ALT_NEUTRAL)
 ALT_LAB_SHAPE <- c("Androgen axis" = 23, CBC = 21, LFT = 22, CMP = 24, Vitals = 25, Other = 21)
-ALT_SEQUENTIAL <- c("#FFFFFF", "#C9D5E3", "#7F9CBD", ALT_NAVY)
+ALT_SEQUENTIAL <- c("#FFFFFF", "#DCE7F1", ALT_STEEL, ALT_INK)
+# Lower and higher group of an endpoint: blue for platinum, indigo for AVPC and NEPC.
+alt_pair <- function(endpoint) unname(if (grepl("^Platinum", endpoint)) ALT_BLUE else ALT_INDIGO)
 
 alt_mm <- function(x) grid::unit(x, "mm")
 alt_size <- function(role = "small") ALT_PT[[role]] / ggplot2::.pt
@@ -31,6 +37,12 @@ alt_ci <- function(est, lo, hi, digits = 2, sep = "\u2013", signed = FALSE) {
   one <- function(x) paste0(ifelse(signed & x > 0 & round(x, digits) != 0, "+", ""), alt_fixed(x, digits))
   ifelse(is.finite(est), ifelse(is.finite(lo) & is.finite(hi), paste0(one(est), " (", one(lo), sep, one(hi), ")"),
     paste0(one(est), " (no CI)")), "n/e")
+}
+# Wilson 95% interval of k/n, for proportions published with their counts.
+alt_wilson <- function(k, n, z = stats::qnorm(.975)) {
+  p <- k / n; centre <- (p + z^2 / (2 * n)) / (1 + z^2 / n)
+  half <- z * sqrt(p * (1 - p) / n + z^2 / (4 * n^2)) / (1 + z^2 / n)
+  data.frame(estimate = p, lower = pmax(0, centre - half), upper = pmin(1, centre + half))
 }
 alt_count <- function(x) trimws(format(round(x), big.mark = ",", scientific = FALSE, trim = TRUE))
 alt_events <- function(events, n) paste0(alt_count(events), "/", alt_count(n))
@@ -87,16 +99,17 @@ alt_lab_key <- function(present) {
   present <- intersect(names(ALT_LAB), present)
   data.frame(label = present, colour = unname(ALT_LAB[present]), shape = unname(ALT_LAB_SHAPE[present]))
 }
-# Line key inside a panel, stacked from (x, y) given in npc.
-alt_inset_key <- function(labels, colours, x = .04, y = .05, step = 3.1) {
+# Line key: one line per label, stacked down from `top` (mm below the top edge) or up from `y` (npc).
+alt_line_key <- function(labels, colours, x = grid::unit(.04, "npc"), y = .05, step = 3.1, top = NULL) {
   n <- length(labels)
-  ggplot2::annotation_custom(grid::gTree(children = do.call(grid::gList, unlist(lapply(seq_len(n), function(i) {
-    at <- grid::unit(y, "npc") + alt_mm(step * (n - i) + 1)
-    list(grid::segmentsGrob(grid::unit(x, "npc"), at, grid::unit(x, "npc") + alt_mm(3), at,
-        gp = grid::gpar(col = colours[i], lwd = 1.8, lineend = "butt")),
-      grid::textGrob(labels[i], grid::unit(x, "npc") + alt_mm(4), at, hjust = 0, gp = alt_gp("small")))
-  }), recursive = FALSE))))
+  grid::gTree(children = do.call(grid::gList, unlist(lapply(seq_len(n), function(i) {
+    at <- if (is.null(top)) grid::unit(y, "npc") + alt_mm(step * (n - i) + 1) else grid::unit(1, "npc") - alt_mm(top + step * (i - 1))
+    list(grid::segmentsGrob(x, at, x + alt_mm(3), at, gp = grid::gpar(col = colours[i], lwd = 1.8, lineend = "butt")),
+      grid::textGrob(labels[i], x + alt_mm(4), at, hjust = 0, gp = alt_gp("small")))
+  }), recursive = FALSE)))
 }
+alt_inset_key <- function(labels, colours, x = .04, ...) ggplot2::annotation_custom(alt_line_key(labels, colours,
+  grid::unit(x, "npc"), ...))
 
 # ---- Forest panel -----------------------------------------------------------
 # The one form used for every estimate with an interval. Drawn in millimetres on a W x H canvas, so text columns,
@@ -106,13 +119,15 @@ alt_inset_key <- function(labels, colours, x = .04, y = .05, step = 3.1) {
 #   axes    one axis, or a list named by block: limits, breaks, labels, log, ref, title.
 #   italic  groups set in italics (gene symbols)
 #   text    columns to the right of each block's axis: list(column=, head=, width=, parse=)
+#   bars    list(columns=, colours=): bars from the start of the axis, drawn in that order (longest first), for
+#           counts that nest; rows then need no estimate
 alt_axis <- function(limits, breaks, title, ref = NULL, log = FALSE, labels = NULL) list(limits = limits,
   breaks = breaks, title = title, ref = ref, log = log, labels = if (is.null(labels)) format(breaks, trim = TRUE) else labels)
 ALT_AUC_AXIS <- alt_axis(c(.4, 1), seq(.4, 1, .2), "Mean AUC(t)", ref = .5, labels = c("0.4", "0.6", "0.8", "1.0"))
 
 alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap = 4, group_gap = .55,
                        headers = TRUE, block_titles = TRUE, bottom = 7.2,
-                       italic = character()) {
+                       italic = character(), bars = NULL) {
   factorise <- function(x) if (is.factor(x)) droplevels(x) else factor(x, unique(x))
   for (column in c("block", "group", "label")) d[[column]] <- factorise(if (is.null(d[[column]])) "" else d[[column]])
   if (is.null(d$filled)) d$filled <- TRUE
@@ -156,11 +171,15 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
     scale <- if (ax$log) log else identity
     x_of <- function(v) x0 + (scale(v) - scale(ax$limits[1])) / diff(scale(ax$limits)) * plot_w
     floor_y <- bottom - .4; ceiling_y <- H - top
-    if (block_titles) p <- p + put(x0, H - 1.6, b, role = "text", face = "bold")
+    if (block_titles) p <- p + put(x0, H - 1.6, b, role = "text")
     if (!is.null(ax$ref)) p <- p + seg(x_of(ax$ref), floor_y, x_of(ax$ref), ceiling_y, ALT_MUTED, .2, "22")
     p <- p + seg(x0, floor_y, x0 + plot_w, floor_y) + seg(x_of(ax$breaks), floor_y, x_of(ax$breaks), floor_y - .9) +
       put(x_of(ax$breaks), floor_y - 2.2, ax$labels, hjust = .5) +
       put(x0 + plot_w / 2, floor_y - 5.2, ax$title, hjust = .5, role = "text")
+    if (!is.null(bars)) for (k in seq_along(bars$columns)) { value <- here[[bars$columns[k]]]
+      if (any(value < ax$limits[1] | value > ax$limits[2])) stop("alt_forest: a bar leaves the axis of ", b)
+      p <- p + ggplot2::annotate("rect", xmin = x0, xmax = x_of(value), ymin = here$y - pitch * .3, ymax = here$y + pitch * .3,
+        fill = bars$colours[k]) }
     drawn <- here[is.finite(here$est), ]
     if (any(drawn$est < ax$limits[1] | drawn$est > ax$limits[2])) stop("alt_forest: an estimate falls outside the axis of ", b)
     # An interval that leaves the axis is cut at its edge and ends in an arrow; the printed interval is complete.
@@ -197,44 +216,66 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
   p
 }
 
-# ---- Lollipops --------------------------------------------------------------
-# Ranked features of one model at one landmark: the row label names the feature, colour its laboratory category.
-alt_lollipop <- function(d, value, xlab, title = NULL, ref = 0, log = FALSE, limits = NULL, breaks = ggplot2::waiver(),
-                         colour = ALT_LAB[d$category], shape = ALT_LAB_SHAPE[d$category], labels = ggplot2::waiver()) {
-  d$row <- factor(seq_len(nrow(d)), rev(seq_len(nrow(d)))); d$x <- d[[value]]
-  p <- ggplot2::ggplot(d, ggplot2::aes(x = x, y = row)) +
+# ---- Ranked model features --------------------------------------------------
+# One row per laboratory test. Each mark is one summary of its values before the landmark (shape); an open mark is
+# the missing-value indicator of that summary. Colour gives the laboratory category, and a rule runs from the
+# reference to the furthest mark. `rows` pads a panel so that panels side by side keep one row height.
+ALT_STAT <- c(mean = "Mean", min = "Minimum", max = "Maximum", last = "Last", delta = "Change", n_observations = "No. of tests")
+ALT_STAT_SHAPE <- c(Mean = 21, Minimum = 25, Maximum = 24, Last = 22, Change = 23, "No. of tests" = 4)
+alt_feature_rows <- function(d, xlab, title = NULL, ref = 0, log = FALSE, limits = NULL, breaks = ggplot2::waiver(),
+                             labels = ggplot2::waiver(), rows = NULL) {
+  far <- tapply(if (log) abs(log(d$value / ref)) else abs(d$value - ref), d$analyte, max)
+  tests <- names(far)[order(-far, names(far))]; d$row <- match(d$analyte, tests)
+  rows <- if (is.null(rows)) length(tests) else rows
+  if (rows < length(tests)) stop("alt_feature_rows: ", length(tests), " tests do not fit ", rows, " rows")
+  span <- do.call(rbind, lapply(split(d, d$row), function(x) data.frame(row = x$row[1], lo = min(ref, x$value),
+    hi = max(ref, x$value), category = x$category[1])))
+  colour <- unname(ALT_LAB[d$category])
+  p <- ggplot2::ggplot(d, ggplot2::aes(x = value, y = row)) +
     ggplot2::geom_vline(xintercept = ref, colour = ALT_MUTED, linewidth = .2) +
-    ggplot2::geom_segment(ggplot2::aes(xend = ref, yend = row), colour = colour, linewidth = .5) +
-    ggplot2::geom_point(shape = shape, fill = colour, colour = colour, size = 1.6, stroke = .2) +
-    ggplot2::scale_y_discrete(labels = stats::setNames(as.character(d$label), as.character(d$row))) +
+    ggplot2::geom_segment(data = span, ggplot2::aes(x = lo, xend = hi, yend = row), colour = unname(ALT_LAB[span$category]),
+      linewidth = .5) +
+    ggplot2::geom_point(shape = unname(ALT_STAT_SHAPE[d$statistic]), colour = colour, fill = ifelse(d$missing, "white", colour),
+      size = 1.5, stroke = .45) +
+    ggplot2::scale_y_reverse(breaks = seq_along(tests), labels = tests, limits = c(rows + .6, .4), expand = c(0, 0)) +
     ggplot2::labs(x = xlab, y = NULL, title = title) + alt_theme() +
     ggplot2::theme(axis.line.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank())
   p + if (log) ggplot2::scale_x_log10(limits = limits, breaks = breaks, labels = labels) else
     ggplot2::scale_x_continuous(limits = limits, breaks = breaks, labels = labels,
-      expand = ggplot2::expansion(mult = c(if (ref == 0 && all(d$x >= 0)) 0 else .04, .05)))
+      expand = ggplot2::expansion(mult = c(if (ref == 0 && all(d$value >= 0)) 0 else .04, .05)))
+}
+# Key of the summaries drawn; the open circle stands for every missing-value indicator.
+alt_stat_key <- function(statistic, missing) {
+  present <- intersect(names(ALT_STAT_SHAPE), statistic)
+  key <- data.frame(label = present, colour = ALT_INK, shape = unname(ALT_STAT_SHAPE[present]), fill = ALT_INK)
+  if (any(missing)) key <- rbind(key, data.frame(label = "Open: value missing", colour = ALT_INK, shape = 21, fill = "white"))
+  key
 }
 
-# ---- Kaplan-Meier -----------------------------------------------------------
-# `d` has stratum, time (days), survival, lower, upper; `groups` maps strata to labels and colours.
-alt_km <- function(d, groups, ylab, ylim, breaks, p_value = NULL, xlab = "Years from ADT day 180") {
+# ---- Cumulative incidence ---------------------------------------------------
+# One minus the Kaplan-Meier estimate, in percent and from zero, so that no axis is cut. `d` has stratum, time
+# (days), survival, lower, upper; `groups` maps strata to labels and colours. The key sits in the empty top left.
+alt_km <- function(d, groups, ylab = "Cumulative incidence (%)", p_value = NULL, xlab = "Years from ADT day 180") {
   d <- d[order(d$stratum, d$time), ]; d$years <- d$time / 365.25
+  d$incidence <- 100 * (1 - d$survival); d$low <- 100 * (1 - d$upper); d$high <- 100 * (1 - d$lower)
   # The band follows the steps of the curve.
   band <- do.call(rbind, lapply(split(d, d$stratum), function(s) { n <- nrow(s); if (n < 2L) return(s)
-    out <- s[rep(seq_len(n), each = 2)[-1], ]; out[c("lower", "upper")] <- s[rep(seq_len(n), each = 2)[-(2 * n)], c("lower", "upper")]; out }))
-  band$lower <- pmax(band$lower, ylim[1]); band$upper <- pmax(band$upper, ylim[1])
-  if (any(d$survival < ylim[1])) stop("alt_km: a curve falls below the axis")
+    out <- s[rep(seq_len(n), each = 2)[-1], ]; out[c("low", "high")] <- s[rep(seq_len(n), each = 2)[-(2 * n)], c("low", "high")]; out }))
+  # The key sits at the top left: the axis is tall enough that the curves of the first 4.5 years stay below it.
+  early <- d$years <= 4.5; peak <- function(rows) max(d$high[rows], d$incidence[rows], 0, na.rm = TRUE)
+  breaks <- pretty(c(0, max(peak(TRUE), peak(early) / .62)), n = 4); top <- max(breaks)
   colours <- stats::setNames(groups$colour, groups$stratum)
   p <- ggplot2::ggplot(d, ggplot2::aes(x = years, group = stratum)) +
-    ggplot2::geom_ribbon(data = band, ggplot2::aes(ymin = lower, ymax = upper, fill = stratum), alpha = .16) +
-    ggplot2::geom_step(ggplot2::aes(y = survival, colour = stratum), linewidth = .55) +
+    ggplot2::geom_ribbon(data = band, ggplot2::aes(ymin = low, ymax = high, fill = stratum), alpha = .16) +
+    ggplot2::geom_step(ggplot2::aes(y = incidence, colour = stratum), linewidth = .55) +
     ggplot2::scale_colour_manual(values = colours) + ggplot2::scale_fill_manual(values = colours) +
     ggplot2::scale_x_continuous(breaks = seq(0, 10, 2), expand = ggplot2::expansion(mult = c(0, .02))) +
-    ggplot2::scale_y_continuous(breaks = breaks, labels = function(x) paste0(round(100 * x, 1), "%"),
-      expand = ggplot2::expansion(mult = c(0, .02))) +
-    ggplot2::coord_cartesian(xlim = c(0, 10), ylim = ylim) + ggplot2::labs(x = xlab, y = ylab) + alt_theme()
-  if (nrow(groups) > 1L) p <- p + alt_inset_key(groups$label, groups$colour)
+    ggplot2::scale_y_continuous(breaks = breaks, expand = ggplot2::expansion(mult = c(0, .02))) +
+    ggplot2::coord_cartesian(xlim = c(0, 10), ylim = c(0, top)) + ggplot2::labs(x = xlab, y = ylab) + alt_theme()
+  lines <- nrow(groups) > 1L
+  if (lines) p <- p + alt_inset_key(groups$label, groups$colour, top = 2 + 3.1 * !is.null(p_value))
   if (!is.null(p_value)) p <- p + ggplot2::annotation_custom(grid::textGrob(parse(text = paste0("'Log-rank '*", alt_p(p_value, TRUE))),
-    x = grid::unit(.04, "npc"), y = grid::unit(.05, "npc") + alt_mm(3.1 * nrow(groups) + 1), hjust = 0, gp = alt_gp("small")))
+    x = grid::unit(.04, "npc"), y = grid::unit(1, "npc") - alt_mm(2), hjust = 0, gp = alt_gp("small")))
   p
 }
 
@@ -245,7 +286,7 @@ alt_panel <- function(plot, x, y, w, h, tag = NULL, title = NULL) list(plot = pl
 ALT_HEAD <- 4.5
 # Laid over a page drawn from an export marked synthetic.
 alt_synthetic_mark <- function(height) alt_panel(grid::textGrob("SYNTHETIC LAYOUT TEST - NOT RESULTS", rot = 30,
-  gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = 28, col = "#B02A3055")), 0, 0, ALT_WIDTH, height)
+  gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = 28, col = paste0(ALT_ORANGE, "66"))), 0, 0, ALT_WIDTH, height)
 alt_gtable <- function(p) if (grid::is.grob(p)) p else ggplot2::ggplotGrob(p)
 # Same left-axis and right-margin widths (stacked panels) or heights (side by side).
 alt_align <- function(plots, dimension = "widths") {

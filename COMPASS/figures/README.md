@@ -473,9 +473,10 @@ that group's cache under `previous_exports/`.
 
 ## Alternative figure set
 
-A second rendering of Figures 2-6 and S1-S10 in one journal style (Arial, 7 pt text with 6 pt tables and ticks, 5 pt
-exponents, 8 pt bold panel letters, one palette, sentence case). It reads the finished exports of the standard figures
-and does not change them, so render the standard set first:
+A second rendering of Figures 2-6 and S1-S10, plus S11, in one journal style: Arial, 7 pt text with 6 pt tables and
+ticks, 5 pt exponents, 8 pt panel letters (the only bold text), sentence case, and the palette of the Figure 1
+schematic. It reads the finished exports of the standard figures and does not change them, so render the standard set
+first:
 
 ```sh
 Rscript COMPASS/notebooks/figures/alt_final_figure_data_prep.R   # checks and copies the source tables
@@ -509,8 +510,45 @@ The alternative Figure 6 adds rows from the "NE specificity" section of `manuscr
 
 Without that export the figure is drawn with its original rows and a message. The standard Figure 6 is unchanged.
 
+### Palette
+
+Colours are those of Figure 1, and each has one meaning (`alt_figure_style.R`):
+
+| Colour | Meaning |
+| --- | --- |
+| Ink `#15213A` | Text, axes, single-series estimates, day-180 curves |
+| Blue `#51B9F5` to `#17699C` | Platinum treatment; the lighter shade is the lower-risk group |
+| Indigo `#7F78DA` to `#37308F` | AVPC and NEPC, and groups of androgen-axis values (PSA, testosterone) |
+| Pale blue `#BFD4E6` | PRAD; patient counts and histograms |
+| Slate `#9AA6B8` | Reference series: age-only models, day 0 curves, "No platinum", not significant |
+| Orange `#D58213` | Missed cases (S10) |
+| Six hues, each with its own point shape | Laboratory category: androgen axis, CBC, LFT, CMP, vitals, other |
+
+The score and its comparators have one name each, set in `alt_figure_data.R`: `ALT_SCORE` ("XGBoost score"),
+`ALT_GLEASON` ("Gleason score") and `ALT_TSG` ("Altered TSGs").
+
+### Panels that differ from the standard set
+
+Values come from the published tables; only the plot changes, apart from the Wilson intervals of Figure 2b.
+
+- **Figure 2b**: one-vs-rest metrics as dot-and-interval rows with 95% Wilson intervals, from the class counts in
+  `statistics/classification_by_class.csv`. Prepare stops unless the counts reproduce the published metrics.
+- **Kaplan-Meier panels** (Figures 3d,f and 5b-d, S1b): drawn as cumulative incidence (1 - Kaplan-Meier) from zero.
+- **Figures 4b-c and S5b-c**: one row per laboratory test, with one mark per summary (mean, minimum, maximum, last,
+  change, number of tests); an open mark is a missing-value indicator.
+- **Figure 5f-h**: five-year probabilities for like-for-like groups (score below and above the median, Gleason score
+  7 or less and 8 or more, no or any TSG alteration), from `km/transfer_km_gradient_no_dfci__platinum.csv`. Prepare
+  stops if its Gleason and TSG rows disagree with the standard panels.
+- **Figure 6** (with the NE specificity export): panel c shows who was NE-stained and who was NE-positive in the bottom
+  and top 20% of scores, and the caption says for each landmark whether the odds ratio among NE-stained patients
+  excludes 1. The ROC curves become panels d and e.
+- **S9**: an endpoint with no estimable cell in a panel is left out and named in the caption.
+- **S11** (no standard counterpart): AUC(t) at each horizon behind the mean AUC(t) of Figure 5a, and five-year
+  probability by quarter of the score. Both tables are published with Figure 5.
+
 Code: `alt_figure_run.R` (settings, dispatch), `alt_figure_style.R` (style and layout), `alt_figure_data.R` (sources and
-checksums), `alt_main_figures.R`, `alt_supplement_figures.R`.
+checksums), `alt_main_figures.R`, `alt_supplement_figures.R`. Test: `Rscript tests/test_alt_figures.R` from the
+repository root.
 
 ## Files
 
