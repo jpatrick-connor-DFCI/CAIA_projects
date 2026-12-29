@@ -35,7 +35,7 @@ def test_reviewer_export_preserves_broad_nepc(tmp_path, include_broad, include_c
         calls.append((set(selected_bundles), kwargs))
         return {"scores": scores(selected_bundles, kwargs["endpoints"])}
 
-    env = dict(pd=pd, fet=SimpleNamespace(read_local_frame=read_local, evaluate_transfer=evaluate,
+    env = dict(RUN={"transfer_scores": True}, pd=pd, fet=SimpleNamespace(read_local_frame=read_local, evaluate_transfer=evaluate,
                                          load_lab_mapping=lambda _: {}, LOCAL_ID_COL=fet.LOCAL_ID_COL,
                                          ENDPOINT_SOURCES=fet.ENDPOINT_SOURCES),
                ENDPOINTS=endpoints, DATA_PATH="unused", LAB_MAPPING="unused",

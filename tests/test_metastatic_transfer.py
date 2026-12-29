@@ -127,6 +127,46 @@ def test_union_run_and_export_leave_the_original_cohorts_alone(tmp_path):
         mt.export(tmp_path / "bad", table, n_bootstrap=50, seed=0)
 
 
+def test_score_detail_pairs_each_metastatic_cohort_with_all_patients(tmp_path):
+    tf, local, _, _, scores, members = _inputs()
+    union = {mt.ANY: members["Metastatic (LLM)"] | members["Metastatic (ADT intent)"],
+             mt.AT_LANDMARK: {0: members["Metastatic (LLM)"]}}
+    kwargs = dict(endpoints=("nepc",), landmarks=(0,), min_events=3)
+    detail = mt.score_detail(scores, union, n_bootstrap=30, seed=0, **kwargs)
+    assert {k: list(v.columns) for k, v in detail.items()} == mt.DETAIL_COLUMNS
+    table = mt.run(scores, local, tf.MAPPING, None, union, cohorts=mt.UNION_COHORTS, n_bootstrap=0, **kwargs)
+    auc = table[table.model_family.eq(mt.DETAIL_FAMILY)].set_index("cohort")
+    # The difference is the S7 table's metastatic row minus its Full row, in the same patients.
+    diff = detail["difference"].set_index("cohort")
+    assert list(diff.index) == [mt.ANY, mt.AT_LANDMARK]
+    for cohort in diff.index:
+        assert (diff.n[cohort], diff.events[cohort]) == (auc.n[cohort], auc.events[cohort])
+        assert diff.difference[cohort] == pytest.approx(auc.mean_auc[cohort] - auc.mean_auc[mt.FULL])
+    assert (diff.lower <= diff.upper).all() and diff.p_boot.between(0, 1).all()
+    # Every patient is in one metastatic x event group; percentiles rise.
+    dist = detail["distribution"]
+    assert dist.n.sum() == auc.n[mt.FULL] and dist[dist.event.eq(1)].n.sum() == auc.events[mt.FULL]
+    assert list(dist.group.unique()) == [mt.NOT_AT_LANDMARK, mt.AT_LANDMARK]
+    shown = dist.dropna(subset=["p50"])
+    assert len(shown) and (np.diff(shown[[f"p{q:02d}" for q in mt.PERCENTILES]].to_numpy(), axis=1) >= 0).all()
+    # Unadjusted, all patients: the hazard ratio per SD of the score.
+    hazard = detail["hazard"]
+    frame = mt._score_frame(scores, "nepc", mt.DETAIL_FAMILY, 0)
+    full = hazard[hazard.cohort.eq(mt.FULL) & hazard.adjusted_for.eq("none")].iloc[0]
+    assert full.hazard_ratio == pytest.approx(fet.cox_slope(frame.duration_days, frame.event, frame.risk_score)["hr_per_sd"])
+    assert list(hazard.adjusted_for) == [mt.ADJUSTED, "none", "none", "none"] and hazard.n.iloc[0] == full.n
+    # Under the event floor a cell keeps counts only.
+    few = mt.score_detail(scores, {**union, mt.AT_LANDMARK: {0: set(sorted(union[mt.ANY])[:4])}}, n_bootstrap=0, **kwargs)
+    small = few["difference"].set_index("cohort").loc[mt.AT_LANDMARK]
+    assert small.n == 4 and np.isnan(small.difference)
+
+    full_table = _complete_table()
+    union_table = pd.concat([full_table[full_table.cohort.eq(mt.FULL)].assign(cohort=c) for c in mt.UNION_COHORTS])
+    saved = mt.export_union(tmp_path / "union", union_table, n_bootstrap=30, seed=0, extra=detail)
+    assert [f["name"] for f in saved["files"]] == [mt.TABLE_FILE, *mt.DETAIL_FILES.values()]
+    assert list(pd.read_csv(tmp_path / "union" / mt.DETAIL_FILES["hazard"]).columns) == mt.DETAIL_COLUMNS["hazard"]
+
+
 def _complete_table():
     rows = [dict(model_family=f, landmark_days=lm, endpoint=e, cohort=c, n=100, events=20, mean_auc=.7, lower=.6,
                  upper=.8, uno_c=.7)

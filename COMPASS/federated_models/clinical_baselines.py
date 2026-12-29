@@ -22,6 +22,15 @@ Notebook 04 calls ``run`` with the scores and clinical frames it already holds
 (``res``, ``res_seq``, ``clinical``, ``clinical_seq``) and ``export`` writes the
 aggregate table and figure_manifest.json that figures/reviewer_supplements.R
 renders.
+
+The alternative S9 (figures/alt_figure_run.R) adds two tables from ``run_detail``,
+written by ``export_detail`` to their own folder (``clinical_baselines_detail/``):
+
+    clinical_adjusted_hazard.csv   hazard ratio per SD of the transferred score in a
+                                   Cox model with the baseline's inputs, and the
+                                   likelihood-ratio test for adding the score
+    clinical_risk_grid.csv         5-year cumulative incidence from day 180 in each
+                                   clinical group x score third
 """
 from __future__ import annotations
 
@@ -56,6 +65,21 @@ SETS = {
     "somatic": {"clock": "sequencing", "baseline": "Age + TSG count", "inputs": ("age", "tsg_count")},
 }
 MODELS = ("compass", "baseline", "combined")
+# Alternative S9 detail.
+DETAIL_FIGURE = "S9_clinical_baselines_detail"
+DETAIL_SUBDIR = "clinical_baselines_detail"
+HAZARD_FILE, GRID_FILE = "clinical_adjusted_hazard.csv", "clinical_risk_grid.csv"
+HAZARD_COLUMNS = ["analysis_set", "clock", "endpoint", "landmark_days", "n", "events", "hazard_ratio", "lower", "upper",
+                  "p_lrt", "note"]
+GRID_COLUMNS = ["analysis_set", "clock", "endpoint", "landmark_days", "horizon_days", "clinical_group", "score_third",
+                "n", "events", "probability", "lower", "upper"]
+GRID_LANDMARK, GRID_HORIZON, GRID_MIN_PATIENTS = 180, 1825, 10      # the Figure 5 landmark and horizon
+SCORE_THIRDS = ("Low", "Middle", "High")
+# analysis set -> grouped input, right-closed bin edges and labels
+GRID_GROUPS = {
+    "gleason": ("gleason", (-np.inf, 7, 8, 10), ("\u22647", "8", "9\u201310")),
+    "somatic": ("tsg_count", (-np.inf, 0, 1, 3), ("0", "1", "2\u20133")),
+}
 COLUMNS = [
     "analysis_set", "clock", "endpoint", "landmark_days", "model", "label", "n", "events",
     "mean_auc", "lower", "upper", "harrell_c", "delta", "delta_lower", "delta_upper", "p_boot",
@@ -228,6 +252,93 @@ def run(scores_adt: pd.DataFrame, scores_seq: pd.DataFrame, clinical: pd.DataFra
                     out.append({"analysis_set": name, "clock": spec["clock"], "endpoint": endpoint,
                                 "landmark_days": int(landmark), "label": labels[row["model"]], **row})
     return pd.DataFrame(out).reindex(columns=COLUMNS)
+
+
+# --------------------------------------------------------------------------- #
+# Alternative S9 detail: adjusted hazard ratio and risk grid
+# --------------------------------------------------------------------------- #
+def adjusted_hazard(d: pd.DataFrame, inputs) -> dict:
+    """Hazard ratio per SD of the transferred score, adjusted for the baseline's inputs.
+
+    One unpenalized Cox model on every patient of the cell (inputs median-imputed
+    as in the baseline). ``p_lrt`` is the likelihood-ratio test against the model
+    without the score. Keep the counts and reason if a fit fails.
+    """
+    from lifelines import CoxPHFitter
+    from scipy.stats import chi2
+
+    row = {"n": len(d), "events": int(d["event"].sum())}
+    if not row["events"]:
+        return {**row, "note": "no events"}
+    cols = list(inputs)
+    x = d[cols].fillna(d[cols].median()).assign(
+        score=(d[SCORE] - d[SCORE].mean()) / d[SCORE].std(ddof=0), T=d["duration_days"], E=d["event"])
+    try:
+        full = CoxPHFitter().fit(x, "T", "E")
+        base = CoxPHFitter().fit(x.drop(columns="score"), "T", "E")
+    except Exception as exc:
+        return {**row, "note": f"not fit ({type(exc).__name__}: {exc})"}
+    s = full.summary.loc["score"]
+    statistic = max(2 * (full.log_likelihood_ - base.log_likelihood_), 0.0)
+    return {**row, "hazard_ratio": float(s["exp(coef)"]), "lower": float(s["exp(coef) lower 95%"]),
+            "upper": float(s["exp(coef) upper 95%"]), "p_lrt": float(chi2.sf(statistic, 1))}
+
+
+def risk_grid(d: pd.DataFrame, name: str, *, horizon: int = GRID_HORIZON,
+              min_patients: int = GRID_MIN_PATIENTS) -> list[dict]:
+    """Cumulative incidence at ``horizon`` in each clinical group x score third of one analysis cell.
+
+    Thirds of the transferred score are cut within the cell (ties broken by row
+    order). A cell with fewer than ``min_patients`` patients keeps its counts only.
+    """
+    from reviewer_v3 import event_probability
+
+    column, edges, labels = GRID_GROUPS[name]
+    group = pd.cut(d[column], edges, labels=labels)
+    third = pd.qcut(d[SCORE].rank(method="first"), 3, labels=SCORE_THIRDS)
+    rows = []
+    for g in labels:
+        for s in SCORE_THIRDS:
+            cell = d[(group == g) & (third == s)]
+            row = {"clinical_group": g, "score_third": s, "n": len(cell), "events": int(cell["event"].sum())}
+            if len(cell) >= min_patients:
+                p = event_probability(cell.assign(cell=0), "cell", horizon).iloc[0]
+                row.update(probability=p["probability"], lower=p["lower"], upper=p["upper"])
+            rows.append(row)
+    return rows
+
+
+def run_detail(scores_adt: pd.DataFrame, scores_seq: pd.DataFrame, clinical: pd.DataFrame,
+               clinical_seq: pd.DataFrame, *, endpoints=ENDPOINTS, landmarks=LANDMARKS,
+               family: str = FAMILY) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """(adjusted hazard, risk grid) on the analysis cells of ``run``; the grid at ``GRID_LANDMARK`` only."""
+    sources = {"adt": (scores_adt, clinical), "sequencing": (scores_seq, clinical_seq)}
+    hazard, grid = [], []
+    for name, spec in SETS.items():
+        scores, clin = sources[spec["clock"]]
+        for endpoint in endpoints:
+            for landmark in landmarks:
+                key = {"analysis_set": name, "clock": spec["clock"], "endpoint": endpoint, "landmark_days": int(landmark)}
+                d = analysis_frame(name, scores, clin, endpoint, int(landmark), family=family)
+                hazard.append({**key, **adjusted_hazard(d, spec["inputs"])})
+                if int(landmark) == GRID_LANDMARK:
+                    grid += [{**key, "horizon_days": GRID_HORIZON, **row} for row in risk_grid(d, name)]
+    return pd.DataFrame(hazard).reindex(columns=HAZARD_COLUMNS), pd.DataFrame(grid).reindex(columns=GRID_COLUMNS)
+
+
+def export_detail(out_dir, hazard: pd.DataFrame, grid: pd.DataFrame, **metadata) -> dict:
+    """Write the two detail tables, then figure_manifest.json (md5 per file) last."""
+    from reviewer_v3 import write_figure_manifest
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    hazard.to_csv(out_dir / HAZARD_FILE, index=False)
+    grid.to_csv(out_dir / GRID_FILE, index=False)
+    return write_figure_manifest(
+        out_dir, [HAZARD_FILE, GRID_FILE], figure=DETAIL_FIGURE, config=CONFIG, model_family=FAMILY,
+        landmarks=sorted(int(x) for x in hazard["landmark_days"].unique()), endpoints=list(dict.fromkeys(hazard["endpoint"])),
+        grid_landmark=GRID_LANDMARK, grid_horizon_days=GRID_HORIZON, grid_min_patients=GRID_MIN_PATIENTS,
+        grid_groups={k: list(v[2]) for k, v in GRID_GROUPS.items()}, score_thirds=list(SCORE_THIRDS), **metadata)
 
 
 def export(out_dir, table: pd.DataFrame, *, n_bootstrap: int, seed: int, n_folds: int = N_FOLDS,

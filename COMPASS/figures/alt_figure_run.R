@@ -8,6 +8,7 @@
 #   COMPASS_ALT_FIG_ROOT      output PDFs and manuscript_data/ (default <figures>/ADT_figures_alt)
 #                             preparation cache in <that>_data
 #   COMPASS_METASTATIC_TRANSFER_UNION_ROOT   notebook 04's two-definition metastatic export (S7)
+#   COMPASS_CLINICAL_BASELINES_DETAIL_ROOT   notebook 04's adjusted hazard ratios and risk grid (S9)
 #   COMPASS_NE_SPECIFICITY_ROOT              notebook 05_NE_specificity's odds ratios (Figure 6, tested-only and alteration rows)
 
 for (alt_file in c("figure_typography", "manuscript_data", "alt_figure_style", "alt_figure_data", "alt_main_figures", "alt_supplement_figures"))
@@ -23,6 +24,7 @@ ALT_CONFIG <- local({
   list(source_root = alt_env("COMPASS_ALT_SOURCE_ROOT", alt_env("COMPASS_MANUSCRIPT_FIG_ROOT", file.path(figures, "ADT_figures"))),
     fig_root = out, data_root = paste0(out, "_data"),
     metastatic_union_root = alt_env("COMPASS_METASTATIC_TRANSFER_UNION_ROOT", file.path(transfer, "metastatic_transfer_union")),
+    clinical_detail_root = alt_env("COMPASS_CLINICAL_BASELINES_DETAIL_ROOT", file.path(transfer, "clinical_baselines_detail")),
     ne_specificity_root = alt_env("COMPASS_NE_SPECIFICITY_ROOT", file.path(alt_env("COMPASS_FIGURE6_TESTING_ROOT",
       file.path(data, "text_interpretation", "post_landmark", "figure_6_testing")), "ne_specificity")))
 })
@@ -76,7 +78,8 @@ local({
     if (stage == "prepare") ALT_CONFIG$data_root else ALT_CONFIG$fig_root)
   if (length(skipped)) message("Not available: ", paste(skipped, collapse = ", "), if (stage == "render")
     ". Run alt_final_figure_data_prep.R first." else paste0(". Standard figures come from ", ALT_CONFIG$source_root,
-    "/manuscript_data (run_figure_render.R); S7 from ", ALT_CONFIG$metastatic_union_root, " (notebook 04)."))
+    "/manuscript_data (run_figure_render.R); S7 from ", ALT_CONFIG$metastatic_union_root, " and S9 also from ",
+    ALT_CONFIG$clinical_detail_root, " (notebook 04)."))
   if (length(problems)) stop("Failed: ", paste(names(problems), problems, sep = ": ", collapse = "\n"), call. = FALSE)
   if (!length(done)) stop("No alternative figure was ", if (stage == "prepare") "prepared" else "rendered", call. = FALSE)
 })

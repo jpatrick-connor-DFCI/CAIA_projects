@@ -29,6 +29,14 @@ union of the LLM and the ADT-intent evidence (``union_members``, ``UNION_COHORTS
                               escalation drug of the ADT-intent classifier
 
 ``export_union`` writes that table to ``<transfer no-DFCI>/metastatic_transfer_union/``.
+
+The alternative S7 draws the XGBoost score only and adds three tables from ``score_detail``, written to the
+same folder (``export_union(..., extra=...)``):
+
+    metastatic_difference.csv           metastatic cohort minus all patients, paired mean AUC(t) difference
+    metastatic_score_distribution.csv   percentiles of the standardized score by metastatic and event status
+    metastatic_hazard.csv               hazard ratio per SD of the score: all patients, all patients adjusted
+                                        for metastasis at the landmark, and within each metastatic cohort
 """
 from __future__ import annotations
 
@@ -68,6 +76,18 @@ ANY = "Metastatic any"
 UNION_COHORTS = (FULL, ANY, AT_LANDMARK)
 COLUMNS = ["model_family", "landmark_days", "endpoint", "cohort", "n", "events", "mean_auc", "lower", "upper",
            "uno_c"]
+# Alternative S7 detail: the XGBoost score only.
+DETAIL_FAMILY = "xgboost_cox"
+NOT_AT_LANDMARK = "Not metastatic at landmark"
+PERCENTILES = (5, 25, 50, 75, 95)
+ADJUSTED = "metastatic at landmark"
+DETAIL_FILES = {"difference": "metastatic_difference.csv", "distribution": "metastatic_score_distribution.csv",
+                "hazard": "metastatic_hazard.csv"}
+DETAIL_COLUMNS = {
+    "difference": ["landmark_days", "endpoint", "cohort", "n", "events", "difference", "lower", "upper", "p_boot"],
+    "distribution": ["landmark_days", "endpoint", "group", "event", "n", *(f"p{q:02d}" for q in PERCENTILES)],
+    "hazard": ["landmark_days", "endpoint", "cohort", "adjusted_for", "n", "events", "hazard_ratio", "lower", "upper",
+               "p_value", "p_interaction"]}
 
 
 def _ids(values) -> pd.Series:
@@ -136,13 +156,19 @@ def _score_frame(scores, endpoint, family, landmark) -> pd.DataFrame:
     return d.assign(event=d.event.astype(int))
 
 
+def _in_cohort(frame, members, cohort, landmark) -> np.ndarray:
+    """Rows of ``frame`` in ``cohort`` at ``landmark``."""
+    if cohort == FULL:
+        return np.ones(len(frame), bool)
+    who = members[AT_LANDMARK][int(landmark)] if cohort == AT_LANDMARK else members[cohort]
+    return frame.person_id.isin(who).to_numpy()
+
+
 def _cohort_rows(frame, members, landmark, auc, *, min_events, cohorts=COHORTS) -> list[dict]:
     """One row per cohort; ``auc(keep)`` returns the metrics of the row subset ``keep``."""
     rows = []
     for cohort in cohorts:
-        who = (None if cohort == FULL else members[AT_LANDMARK][int(landmark)] if cohort == AT_LANDMARK
-               else members[cohort])
-        keep = np.ones(len(frame), bool) if who is None else frame.person_id.isin(who).to_numpy()
+        keep = _in_cohort(frame, members, cohort, landmark)
         row = dict(cohort=cohort, n=int(keep.sum()), events=int(frame.event[keep].sum()))
         if row["events"] >= min_events:
             row.update(auc(keep))
@@ -184,6 +210,86 @@ def run(scores, local, lab_mapping, deephit_bundle, members, *, endpoints=ENDPOI
     return pd.DataFrame(out).reindex(columns=COLUMNS)
 
 
+def paired_difference(frame, keep, n_bootstrap: int = N_BOOTSTRAP, seed: int = 0) -> dict:
+    """Mean AUC(t) of the row subset ``keep`` minus that of the whole frame, with a paired bootstrap.
+
+    Each draw resamples the whole frame within event status and scores both cohorts on it, so the subset
+    is the draw's own metastatic patients. Each cohort keeps the week grid built on its observed rows.
+    """
+    from clinical_baselines import _paired
+    from survival_common import federated_endpoint_transfer as fet
+    from survival_common.stratified_bootstrap import stratified_indices
+
+    t, r = frame.duration_days.to_numpy(float), frame.risk_score.to_numpy(float)
+    e = frame.event.to_numpy(int)
+    grid, grid_keep = fet.auc_horizon_grid(t, e), fet.auc_horizon_grid(t[keep], e[keep])
+
+    def difference(rows):
+        inside = rows[keep[rows]]
+        return (fet.mean_auc(t[inside], e[inside], r[inside], grid_keep)
+                - fet.mean_auc(t[rows], e[rows], r[rows], grid))
+
+    out = dict(difference=difference(np.arange(len(t))))
+    if n_bootstrap:
+        rng = np.random.default_rng(seed)
+        with np.errstate(invalid="ignore"):      # a sparse draw may have no cases by an early horizon
+            draws = np.array([difference(stratified_indices(e, rng)) for _ in range(n_bootstrap)])
+        out["lower"], out["upper"], out["p_boot"] = _paired(draws)
+    return out
+
+
+def _hazard_row(d, covariates, min_events) -> dict:
+    """Counts, and the Cox estimate of the first covariate when the cell has enough events."""
+    import reviewer_v3 as v3
+
+    row = dict(n=len(d), events=int(d.event.sum()))
+    if row["events"] >= min_events:
+        fit = v3.cox_table(d, covariates).iloc[0]
+        if fit["term"] == covariates[0]:
+            row.update(hazard_ratio=fit["hr"], lower=fit["lower"], upper=fit["upper"], p_value=fit["p"])
+    return row
+
+
+def score_detail(scores, members, *, endpoints=ENDPOINTS, landmarks=LANDMARKS, family=DETAIL_FAMILY,
+                 min_events=MIN_EVENTS, n_bootstrap=N_BOOTSTRAP, seed=0, cohorts=UNION_COHORTS) -> dict:
+    """The alternative S7 detail tables for one score family, keyed as ``DETAIL_FILES``.
+
+    The score is standardized in all scored patients of the endpoint x landmark risk set, so hazard
+    ratios and percentiles are on one scale in every cohort. Event status is by the end of follow-up.
+    A cell under ``min_events`` events (percentiles: patients) keeps its counts only.
+    """
+    out = {name: [] for name in DETAIL_FILES}
+    for landmark in landmarks:
+        for endpoint in endpoints:
+            key = dict(landmark_days=int(landmark), endpoint=endpoint)
+            frame = _score_frame(scores, endpoint, family, int(landmark))
+            at = _in_cohort(frame, members, AT_LANDMARK, landmark)
+            d = frame.assign(z=(frame.risk_score - frame.risk_score.mean()) / frame.risk_score.std(ddof=0),
+                             metastatic=at.astype(float))
+            d["interaction"] = d.z * d.metastatic
+            for group, rows in ((NOT_AT_LANDMARK, ~at), (AT_LANDMARK, at)):
+                for event in (0, 1):
+                    z = d.z[rows & d.event.eq(event).to_numpy()]
+                    row = dict(**key, group=group, event=event, n=len(z))
+                    if len(z) >= min_events:
+                        row.update(zip((f"p{q:02d}" for q in PERCENTILES), np.percentile(z, PERCENTILES)))
+                    out["distribution"].append(row)
+            adjusted = _hazard_row(d, ["z", "metastatic"], min_events)
+            if "hazard_ratio" in adjusted:
+                adjusted["p_interaction"] = _hazard_row(d, ["interaction", "z", "metastatic"], min_events).get("p_value")
+            out["hazard"].append(dict(**key, cohort=FULL, adjusted_for=ADJUSTED, **adjusted))
+            for cohort in cohorts:
+                keep = _in_cohort(frame, members, cohort, landmark)
+                out["hazard"].append(dict(**key, cohort=cohort, adjusted_for="none", **_hazard_row(d[keep], ["z"], min_events)))
+                if cohort == FULL:
+                    continue
+                row = dict(**key, cohort=cohort, n=int(keep.sum()), events=int(frame.event[keep].sum()))
+                if row["events"] >= min_events:
+                    row.update(paired_difference(frame, keep, n_bootstrap, seed))
+                out["difference"].append(row)
+    return {name: pd.DataFrame(rows).reindex(columns=DETAIL_COLUMNS[name]) for name, rows in out.items()}
+
+
 def full_cohort_check(table: pd.DataFrame, metrics: pd.DataFrame, *, atol: float = 1e-6) -> pd.DataFrame:
     """The Full rows next to notebook 04's transfer metrics (Figure 5a); they are the same estimate.
 
@@ -205,10 +311,11 @@ def full_cohort_check(table: pd.DataFrame, metrics: pd.DataFrame, *, atol: float
 
 
 def export(out_dir, table: pd.DataFrame, *, n_bootstrap: int, seed: int, min_events: int = MIN_EVENTS,
-           figure: str = FIGURE, cohorts=COHORTS, cohort_sources=None, **metadata) -> dict:
+           figure: str = FIGURE, cohorts=COHORTS, cohort_sources=None, extra=None, **metadata) -> dict:
     """Write the aggregate table, then figure_manifest.json (md5 per file) last.
 
     Refuses a table without every family x endpoint x cohort x landmark cell the figure draws.
+    ``extra`` is ``score_detail``'s tables, written beside it and listed in the manifest.
     """
     from reviewer_v3 import write_figure_manifest
 
@@ -221,8 +328,11 @@ def export(out_dir, table: pd.DataFrame, *, n_bootstrap: int, seed: int, min_eve
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     table.to_csv(out_dir / TABLE_FILE, index=False)
+    extra = extra or {}
+    for name, detail in extra.items():
+        detail.to_csv(out_dir / DETAIL_FILES[name], index=False)
     return write_figure_manifest(
-        out_dir, [TABLE_FILE], figure=figure, model_families=list(FAMILIES), endpoints=list(ENDPOINTS),
+        out_dir, [TABLE_FILE, *(DETAIL_FILES[name] for name in extra)], figure=figure, model_families=list(FAMILIES), endpoints=list(ENDPOINTS),
         cohorts=list(cohorts), landmarks=[int(x) for x in LANDMARKS], config=CONFIG,
         n_bootstrap=int(n_bootstrap), seed=int(seed), min_events=int(min_events),
         cohort_sources=cohort_sources or {**COHORT_LISTS, AT_LANDMARK: "subgroup_transfer.landmark_subgroups"},

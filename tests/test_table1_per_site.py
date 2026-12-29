@@ -143,7 +143,7 @@ def test_notebook_04_table1_cell_runs(tmp_path):
     nb = json.loads((Path(__file__).resolve().parents[1] /
                      "COMPASS/notebooks/manuscript/04_federated_transfer.ipynb").read_text())
     code = next("".join(c["source"]) for c in nb["cells"] if c.get("id") == "table1_dfci_run")
-    ns = dict(os=os, OUTPUT_DIR=tmp_path, DATA_PATH=path, GLEASON_PATH=None)
+    ns = dict(RUN={"table_1": True}, display=lambda *_: None, os=os, OUTPUT_DIR=tmp_path, DATA_PATH=path, GLEASON_PATH=None)
     exec(compile(code, "table1_dfci_run", "exec"), ns)
     rows = pd.read_csv(tmp_path / "table1" / "table1_dfci_long.csv")
     assert rows.loc[rows.characteristic.eq("patients"), "n"].item() == 5

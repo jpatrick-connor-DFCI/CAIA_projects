@@ -889,7 +889,8 @@ patient subsets with `COHORTS`, and the event(s) with `ENDPOINTS`
 5. `COMPASS/notebooks/manuscript/03b_multivariate_longitudinal.ipynb` (optional — requires torch;
    see [Dependencies](#dependencies) and `COMPASS/multivariable_models/longitudinal/README.md`)
 6. `COMPASS/notebooks/manuscript/04_federated_transfer.ipynb` (scores the frozen federated bundles
-   on the local endpoints; needs the `rhino_data_v3/` delivery)
+   on the local endpoints; needs the `rhino_data_v3/` delivery; the `RUN` switches in its first code cell
+   choose which outputs to rewrite)
 7. `COMPASS/notebooks/manuscript/06_prep_figure_data.ipynb` (Polars figure tables; reads step 6's
    transfer outputs)
 8. `Rscript COMPASS/notebooks/figures/run_figure_render.R` (figure-group and manuscript-only toggles are in `COMPASS/figures/figure_run.R`; manuscript-only defaults to on for both R preparation and rendering)

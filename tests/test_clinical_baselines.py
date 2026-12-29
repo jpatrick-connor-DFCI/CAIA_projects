@@ -173,6 +173,37 @@ def test_export_writes_the_table_then_a_manifest_the_renderer_accepts(tmp_path):
     assert np.allclose(back.mean_auc, table.mean_auc)
 
 
+def test_detail_adjusts_the_score_for_each_baseline_and_grids_five_year_risk(tmp_path):
+    adt, seq, clin, clin_seq = _inputs(n=600)
+    hazard, grid = cb.run_detail(adt, seq, clin, clin_seq)
+    assert list(hazard.columns) == cb.HAZARD_COLUMNS and list(grid.columns) == cb.GRID_COLUMNS
+    assert len(hazard) == len(cb.SETS) * len(cb.ENDPOINTS) * len(cb.LANDMARKS)
+    # The synthetic score carries the risk, so it keeps a hazard ratio above 1 beside either baseline.
+    assert (hazard.lower > 1).all() and (hazard.lower <= hazard.hazard_ratio).all() and hazard.p_lrt.lt(.05).all()
+    d = cb.analysis_frame("gleason", adt, clin, "platinum", 0)
+    one = hazard[hazard.analysis_set.eq("gleason") & hazard.endpoint.eq("platinum") & hazard.landmark_days.eq(0)].iloc[0]
+    assert (one.n, one.events) == (len(d), d.event.sum())
+    assert one.hazard_ratio == pytest.approx(cb.adjusted_hazard(d, ("age", "gleason"))["hazard_ratio"])
+    # Day 180 only: three clinical groups x three score thirds in every analysis cell, covering its patients.
+    assert set(grid.landmark_days) == {cb.GRID_LANDMARK} and set(grid.horizon_days) == {cb.GRID_HORIZON}
+    assert len(grid) == len(cb.SETS) * len(cb.ENDPOINTS) * 9
+    cells = grid.groupby(["analysis_set", "endpoint"])
+    at = hazard[hazard.landmark_days.eq(cb.GRID_LANDMARK)].set_index(["analysis_set", "endpoint"])
+    assert cells.n.sum().to_dict() == at.n.to_dict() and cells.events.sum().to_dict() == at.events.to_dict()
+    thirds = grid.groupby(["analysis_set", "endpoint", "score_third"]).n.sum()
+    assert (thirds.groupby(["analysis_set", "endpoint"]).agg(lambda x: x.max() - x.min()) <= 1).all()
+    assert list(grid.clinical_group.unique()[:3]) == list(cb.GRID_GROUPS["gleason"][2])
+    shown = grid.dropna(subset=["probability"])
+    assert (shown.n >= cb.GRID_MIN_PATIENTS).all() and grid[grid.n.lt(cb.GRID_MIN_PATIENTS)].probability.isna().all()
+    assert shown.probability.between(0, 1).all() and (shown.lower <= shown.upper).all()
+    # Without events the row keeps its counts and says why.
+    assert cb.adjusted_hazard(d.assign(event=0), ("age", "gleason")) == {"n": len(d), "events": 0, "note": "no events"}
+
+    saved = cb.export_detail(tmp_path / "detail", hazard, grid, data="synthetic")
+    assert saved["figure"] == cb.DETAIL_FIGURE and [f["name"] for f in saved["files"]] == [cb.HAZARD_FILE, cb.GRID_FILE]
+    assert pd.read_csv(tmp_path / "detail" / cb.GRID_FILE).clinical_group.astype(str).tolist() == grid.clinical_group.tolist()
+
+
 def test_notebook_04_exports_the_supplement_after_the_clinical_frames():
     nb = json.loads((ROOT / "COMPASS/notebooks/manuscript/04_federated_transfer.ipynb").read_text())
     code = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]

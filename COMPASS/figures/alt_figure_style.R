@@ -1,7 +1,7 @@
 # Style of the alternative manuscript figures (alt_figure_run.R): one typeface, three text sizes, one colour
 # map and one page grid, all at final print size. Nothing here changes the standard figures.
 #
-# Pages are drawn at print size (183 mm wide except S3), so a 7 pt label is 7 pt on the page.
+# Pages are drawn at print size (183 mm wide except Figures 4, S3 and S5), so a 7 pt label is 7 pt on the page.
 # Only panel letters are bold. The colours are those of Figure 1 (read from the drawing commands of its PDF)
 # and keep the meaning they have there:
 #   ink        text, axes and model estimates; an open point is ADT day 0, a filled point ADT day 180
@@ -75,9 +75,9 @@ alt_theme <- function() {
 
 # ---- Keys -------------------------------------------------------------------
 # One horizontal key for a page or a panel; `marks` has label, colour and shape (NA draws a line).
-alt_key_grob <- function(marks, W, H = 4, gap = 5, x0 = 0, center = TRUE) {
+alt_key_grob <- function(marks, W, H = 4, gap = 5, x0 = 0, center = TRUE, role = "small") {
   label_w <- vapply(marks$label, function(s) grid::convertWidth(grid::grobWidth(
-    grid::textGrob(s, gp = alt_gp("small"))), "mm", valueOnly = TRUE), numeric(1))
+    grid::textGrob(s, gp = alt_gp(role))), "mm", valueOnly = TRUE), numeric(1))
   w <- 4 + label_w; at <- x0 + cumsum(c(0, head(w + gap, -1)))
   if (center) at <- at + (W - x0 - sum(w) - gap * (length(w) - 1)) / 2
   grobs <- lapply(seq_along(at), function(i) {
@@ -88,7 +88,7 @@ alt_key_grob <- function(marks, W, H = 4, gap = 5, x0 = 0, center = TRUE) {
         gp = grid::gpar(col = marks$colour[i], lwd = 1.6, lineend = "butt")) else
         grid::pointsGrob(alt_mm(at[i] + 1.7), alt_mm(H / 2), pch = marks$shape[i], size = alt_mm(1.7),
           gp = grid::gpar(col = marks$colour[i], fill = fill, lwd = .8)),
-      grid::textGrob(marks$label[i], alt_mm(at[i] + 4), alt_mm(H / 2), hjust = 0, gp = alt_gp("small")))
+      grid::textGrob(marks$label[i], alt_mm(at[i] + 4), alt_mm(H / 2), hjust = 0, gp = alt_gp(role)))
   })
   grid::gTree(children = do.call(grid::gList, unlist(lapply(grobs, as.list), recursive = FALSE) |>
     Filter(f = grid::is.grob)))
@@ -101,12 +101,12 @@ alt_lab_key <- function(present) {
   data.frame(label = present, colour = unname(ALT_LAB[present]), shape = unname(ALT_LAB_SHAPE[present]))
 }
 # Line key: one line per label, stacked down from `top` (mm below the top edge) or up from `y` (npc).
-alt_line_key <- function(labels, colours, x = grid::unit(.04, "npc"), y = .05, step = 3.1, top = NULL) {
+alt_line_key <- function(labels, colours, x = grid::unit(.04, "npc"), y = .05, step = 3.1, top = NULL, role = "small") {
   n <- length(labels)
   grid::gTree(children = do.call(grid::gList, unlist(lapply(seq_len(n), function(i) {
     at <- if (is.null(top)) grid::unit(y, "npc") + alt_mm(step * (n - i) + 1) else grid::unit(1, "npc") - alt_mm(top + step * (i - 1))
     list(grid::segmentsGrob(x, at, x + alt_mm(3), at, gp = grid::gpar(col = colours[i], lwd = 1.8, lineend = "butt")),
-      grid::textGrob(labels[i], x + alt_mm(4), at, hjust = 0, gp = alt_gp("small")))
+      grid::textGrob(labels[i], x + alt_mm(4), at, hjust = 0, gp = alt_gp(role)))
   }), recursive = FALSE)))
 }
 alt_inset_key <- function(labels, colours, x = .04, ...) ggplot2::annotation_custom(alt_line_key(labels, colours,
@@ -116,7 +116,8 @@ alt_inset_key <- function(labels, colours, x = .04, ...) ggplot2::annotation_cus
 # The one form used for every estimate with an interval. Drawn in millimetres on a W x H canvas, so text columns,
 # rows and axes line up across blocks and figures.
 #   d       one row per estimate: block, group, label (factors set the order), est, lo, hi, filled, colour,
-#           plus the columns named in `text`.
+#           plus the columns named in `text`. Optional `from` (a reference value joined to the estimate, as a
+#           dumbbell) and `tick` (a third value, as a short bar).
 #   axes    one axis, or a list named by block: limits, breaks, labels, log, ref, title.
 #   italic  groups set in italics (gene symbols)
 #   text    columns to the right of each block's axis: list(column=, head=, width=, parse=)
@@ -128,7 +129,7 @@ ALT_AUC_AXIS <- alt_axis(c(.4, 1), seq(.4, 1, .2), "Mean AUC(t)", ref = .5, labe
 
 alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap = 4, group_gap = .55,
                        headers = TRUE, block_titles = TRUE, bottom = 7.2,
-                       italic = character(), bars = NULL, row_marks = FALSE) {
+                       italic = character(), bars = NULL) {
   factorise <- function(x) if (is.factor(x)) droplevels(x) else factor(x, unique(x))
   for (column in c("block", "group", "label")) d[[column]] <- factorise(if (is.null(d[[column]])) "" else d[[column]])
   if (is.null(d$filled)) d$filled <- TRUE
@@ -162,9 +163,7 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
   p <- p + ggplot2::annotate("rect", xmin = 0, xmax = W, ymin = bands$lo, ymax = bands$hi, fill = ALT_BAND)
   # With a colour key, label still determines row order without taking up a text column.
   if (label_w > 0) p <- p + put(group_w + 1, rows$y, as.character(rows$label), role = "text")
-  if (row_marks) p <- p + ggplot2::annotate("point", x = group_w - 2, y = d$y, shape = 21, size = 1.45,
-    stroke = .45, colour = d$colour, fill = ifelse(d$filled, d$colour, "white"))
-  if (group_w > 0 && !row_marks) for (g in groups) {
+  if (group_w > 0) for (g in groups) {
     y <- rows$y[rows$group == g]
     p <- p + put(1, mean(range(y)), g, role = "text", face = if (g %in% italic) "italic" else "plain")
   }
@@ -185,7 +184,13 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
       p <- p + ggplot2::annotate("rect", xmin = x0, xmax = x_of(value), ymin = here$y - pitch * .3, ymax = here$y + pitch * .3,
         fill = bars$colours[k]) }
     drawn <- here[is.finite(here$est), ]
-    if (any(drawn$est < ax$limits[1] | drawn$est > ax$limits[2])) stop("alt_forest: an estimate falls outside the axis of ", b)
+    marks <- c(drawn$est, here$from, here$tick)
+    if (any(marks < ax$limits[1] | marks > ax$limits[2], na.rm = TRUE)) stop("alt_forest: an estimate falls outside the axis of ", b)
+    link <- drawn[is.finite(drawn$from), ]
+    if (nrow(link)) p <- p + seg(x_of(link$from), link$y, x_of(link$est), link$y, ALT_MUTED, .4) +
+      ggplot2::annotate("point", x = x_of(link$from), y = link$y, shape = 21, size = 1.45, stroke = .45, colour = ALT_NEUTRAL, fill = ALT_NEUTRAL)
+    bar <- here[is.finite(here$tick), ]
+    if (nrow(bar)) p <- p + seg(x_of(bar$tick), bar$y - pitch * .3, x_of(bar$tick), bar$y + pitch * .3, ALT_STEEL, .5)
     # An interval that leaves the axis is cut at its edge and ends in an arrow; the printed interval is complete.
     interval <- drawn[is.finite(drawn$lo) & is.finite(drawn$hi), ]
     if (nrow(interval)) {
@@ -228,7 +233,7 @@ ALT_STAT <- c(mean = "Mean", min = "Minimum", max = "Maximum", last = "Last", de
 # Kaplan-Meier curves in percent. `d` has stratum, time (days), survival, lower, upper; `groups` maps strata to
 # labels and colours. The axis ends at a round value below the curves, low enough that the key fits under the
 # first 4.5 years of them at the bottom left.
-alt_km <- function(d, groups, ylab = "Event-free (%)", p_value = NULL, xlab = "Years from ADT day 180") {
+alt_km <- function(d, groups, ylab = "Event-free (%)", p_value = NULL, xlab = "Years from ADT day 180", key_role = "small") {
   d <- d[order(d$stratum, d$time), ]; d$years <- d$time / 365.25
   d$free <- 100 * d$survival; d$low <- 100 * d$lower; d$high <- 100 * d$upper
   # The band follows the steps of the curve.
@@ -246,9 +251,9 @@ alt_km <- function(d, groups, ylab = "Event-free (%)", p_value = NULL, xlab = "Y
     ggplot2::scale_y_continuous(breaks = breaks, expand = ggplot2::expansion(mult = c(0, .02))) +
     ggplot2::coord_cartesian(xlim = c(0, 10), ylim = c(bottom, 100)) + ggplot2::labs(x = xlab, y = ylab) + alt_theme()
   lines <- nrow(groups) > 1L
-  if (lines) p <- p + alt_inset_key(groups$label, groups$colour)
+  if (lines) p <- p + alt_inset_key(groups$label, groups$colour, role = key_role)
   if (!is.null(p_value)) p <- p + ggplot2::annotation_custom(grid::textGrob(parse(text = paste0("'Log-rank '*", alt_p(p_value, TRUE))),
-    x = grid::unit(.04, "npc"), y = grid::unit(.05, "npc") + alt_mm(1 + 3.1 * lines * nrow(groups)), hjust = 0, gp = alt_gp("small")))
+    x = grid::unit(.04, "npc"), y = grid::unit(.05, "npc") + alt_mm(1 + 3.1 * lines * nrow(groups)), hjust = 0, gp = alt_gp(key_role)))
   p
 }
 
@@ -271,36 +276,38 @@ alt_auc_bars <- function(d, title = NULL, ylab = "Mean AUC(t)") {
     ggplot2::coord_cartesian(ylim = c(.5, 1)) + ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
     ggplot2::theme(axis.ticks.x = ggplot2::element_blank())
 }
-# Ranked feature bars. `d` has label, value and fill; bars start at `ref` (1 on a logarithmic axis for hazard ratios).
-alt_importance_bars <- function(d, xlab, title = NULL, ref = 0, log = FALSE, limits = NULL, breaks = ggplot2::waiver(),
+# Ranked lollipops start at 1 for hazard ratios and 0 for split gains.
+alt_importance_lollipops <- function(d, xlab, title = NULL, ref = 0, log = FALSE, limits = NULL, breaks = ggplot2::waiver(),
                                 labels = ggplot2::waiver(), rows = nrow(d)) {
   d <- d[order(-(if (log) abs(log(d$value / ref)) else abs(d$value - ref))), ]; d$row <- seq_len(nrow(d))
-  if (rows < nrow(d)) stop("alt_importance_bars: ", nrow(d), " features do not fit ", rows, " rows")
-  p <- ggplot2::ggplot(d) +
-    ggplot2::geom_rect(ggplot2::aes(ymin = row - .36, ymax = row + .36, xmin = pmin(ref, value), xmax = pmax(ref, value), fill = fill)) +
-    ggplot2::scale_fill_identity() +
+  if (rows < nrow(d)) stop("alt_importance_lollipops: ", nrow(d), " features do not fit ", rows, " rows")
+  p <- ggplot2::ggplot(d, ggplot2::aes(x = value, y = row, colour = colour)) +
+    ggplot2::geom_segment(ggplot2::aes(xend = ref, yend = row), linewidth = .45) +
+    ggplot2::geom_point(size = 1.8, shape = 16) +
+    ggplot2::scale_colour_identity() +
     ggplot2::scale_y_reverse(breaks = d$row, labels = d$label, limits = c(rows + .6, .4), expand = c(0, 0)) +
     ggplot2::labs(x = xlab, y = NULL, title = title) + alt_theme() +
     ggplot2::theme(axis.line.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank())
-  if (ref != 0 || log) p <- p + ggplot2::geom_vline(xintercept = ref, colour = ALT_INK, linewidth = ALT_LINE)
+  if (ref != 0 || log) p <- p + ggplot2::geom_vline(xintercept = ref, colour = ALT_MUTED, linewidth = .2)
   p + (if (log) ggplot2::scale_x_log10 else ggplot2::scale_x_continuous)(limits = limits, breaks = breaks, labels = labels,
-    expand = if (ref == 0 && !log) ggplot2::expansion(mult = c(0, .04)) else ggplot2::expansion(mult = .02))
+    expand = if (ref == 0 && !log) ggplot2::expansion(mult = c(0, .05)) else ggplot2::expansion(mult = .025))
 }
-# Event probability in a few groups: bars from zero with intervals and the value above. `d` has x, label, est, lo,
-# hi (percent) and colour; `heads` names groups of bars (label and x).
-alt_probability_bars <- function(d, heads = NULL, ylab = "Five-year probability (%)", title = NULL) {
+# Five-year probabilities and vertical confidence intervals, paired by predictor.
+alt_probability_points <- function(d, heads, ylab) {
   ticks <- pretty(c(0, max(d$hi) * 1.3), n = 4); top <- max(ticks)
   ggplot2::ggplot(d, ggplot2::aes(x, est)) +
-    ggplot2::geom_rect(ggplot2::aes(xmin = x - .4, xmax = x + .4, ymin = 0, ymax = est, fill = colour)) +
-    alt_interval(ggplot2::aes(ymin = lo, ymax = hi)) +
-    ggplot2::geom_text(ggplot2::aes(y = hi, label = paste0(alt_fixed(est, 1), "%")), vjust = -.6, size = 5 / ggplot2::.pt,
-      family = FIGURE_FONT, colour = ALT_INK) +
-    (if (is.null(heads)) NULL else ggplot2::annotate("text", x = heads$x, y = top, label = heads$label, vjust = 1,
-      size = alt_size("small"), family = FIGURE_FONT, colour = ALT_MUTED)) + ggplot2::scale_fill_identity() +
-    ggplot2::scale_x_continuous(breaks = d$x, labels = d$label, expand = ggplot2::expansion(add = .35)) +
-    ggplot2::scale_y_continuous(breaks = ticks, expand = c(0, 0)) + ggplot2::coord_cartesian(ylim = c(0, top)) +
-    ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
-    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(size = 5, lineheight = 1.05))
+    ggplot2::geom_errorbar(ggplot2::aes(ymin = lo, ymax = hi, colour = colour), width = .34, linewidth = .42) +
+    ggplot2::geom_point(ggplot2::aes(fill = colour), shape = 21, colour = "white", size = 2, stroke = .28) +
+    ggplot2::geom_text(ggplot2::aes(y = hi, label = paste0(alt_fixed(est, 1), "%")), vjust = -.75,
+      size = alt_size("small"), family = FIGURE_FONT, colour = ALT_INK) +
+    ggplot2::annotate("text", x = heads$x, y = top, label = heads$label, vjust = 1,
+      size = alt_size("small"), family = FIGURE_FONT, colour = ALT_MUTED) +
+    ggplot2::scale_fill_identity() + ggplot2::scale_colour_identity() +
+    ggplot2::scale_x_continuous(breaks = d$x, labels = d$label, expand = ggplot2::expansion(add = .75)) +
+    ggplot2::scale_y_continuous(breaks = ticks, expand = ggplot2::expansion(mult = c(.045, 0))) +
+    ggplot2::coord_cartesian(ylim = c(0, top)) +
+    ggplot2::labs(x = NULL, y = ylab) + alt_theme() +
+    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(size = 5.5, lineheight = 1.05))
 }
 
 # Several models for each of several outcomes: one cluster of bars per outcome (`group`), one bar per model (`label`), from 0.5.

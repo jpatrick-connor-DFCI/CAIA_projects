@@ -491,6 +491,7 @@ Rscript COMPASS/notebooks/figures/alt_run_figure_render.R        # draws the PDF
 | `COMPASS_ALT_SOURCE_ROOT` | `COMPASS_MANUSCRIPT_FIG_ROOT`, or `<COMPASS_FIG_ROOT>/ADT_figures` (its `manuscript_data/` is read) |
 | `COMPASS_ALT_FIG_ROOT` | `<COMPASS_FIG_ROOT>/ADT_figures_alt` with `main/`, `supplement/` and `manuscript_data/`. The preparation cache stays in `<root>_data`. |
 | `COMPASS_METASTATIC_TRANSFER_UNION_ROOT` | `<transfer no-DFCI>/metastatic_transfer_union` |
+| `COMPASS_CLINICAL_BASELINES_DETAIL_ROOT` | `<transfer no-DFCI>/clinical_baselines_detail` |
 | `COMPASS_NE_SPECIFICITY_ROOT` | `<figure_6_testing>/ne_specificity` |
 
 The alternative render publishes `manuscript_data/index.csv` and a directory for each PDF. Each directory
@@ -502,16 +503,37 @@ Rendering a subset keeps other published figures in the index.
 A figure whose source is missing is listed as "Not available" and the others are still drawn.
 The panel letters stand alone. Descriptions belong in the captions. S3 uses the standard S2 agreement table and
 the standard S3 counts and hazard ratios. Its 224 mm page fits agreement and counts side by side above the forest
-plot. The other figures are 183 mm wide. Rendering S3 and Figure 5 archives previous standalone S2 and S11 PDFs,
+plot. Figures 4 and S5 are 160 mm wide. The remaining figures are 183 mm wide. Rendering S3 and Figure 5 archives previous standalone S2 and S11 PDFs,
 respectively, in `<root>_data/retired`. The remaining supplement numbers are unchanged.
 
-The alternative S7 has its own input, written by the cell after the S7 cell in notebook 04 (`union_members` and
-`export_union` in `metastatic_transfer.py`). It shows all patients and two metastatic cohorts:
+The alternative S7 has its own input, written by the cell after the S7 cell in notebook 04 (`union_members`,
+`score_detail` and `export_union` in `metastatic_transfer.py`). It shows the XGBoost score only (elastic-net Cox and
+dynamic DeepHit stay in the standard S7 and in the export), in all patients and two metastatic cohorts:
 
 - **Metastatic, any time**: LLM or ADT-intent metastatic anywhere in the record.
 - **Metastatic by landmark**: LLM-dated metastasis, or `FIRST_DEFINITIVE_ESCALATION_DATE` (taxane, mitoxantrone,
   radium-223, sipuleucel-T, estramustine), on or before the landmark. The ADT-intent label itself has no date and reads
   the whole medication history, so its dated evidence is used instead.
+
+Its four panels (redesigned 2026-12-29) read four tables in that folder; an export written before then lacks three of
+them, and preparation says to rerun notebook 04:
+
+| Panel | Table | Content |
+| --- | --- | --- |
+| a | `metastatic_mean_auc.csv` | Mean AUC(t) by cohort (XGBoost rows) |
+| b | `metastatic_difference.csv` | Each metastatic cohort minus all patients. Every bootstrap draw resamples all patients within event status and scores both cohorts, so the difference is paired |
+| c | `metastatic_hazard.csv` | Hazard ratio per SD of the score: all patients, all patients adjusted for metastasis by the landmark (the score × metastasis interaction P is in the table only), and within each metastatic cohort |
+| d | `metastatic_score_distribution.csv` | 5th to 95th percentiles of the standardized score by metastasis by the landmark and event status |
+
+The alternative S9 (also redesigned 2026-12-29) keeps the standard S9 tables for panel a and adds notebook 04's
+`clinical_baselines_detail/` export (`run_detail` and `export_detail` in `clinical_baselines.py`, written by the S9
+cell) for b and c. Without that export S9 is not prepared.
+
+| Panel | Source | Content |
+| --- | --- | --- |
+| a | standard S9 tables | Dumbbell: each baseline joined to the baseline with the score, a bar for the score alone, and the paired change printed |
+| b | `clinical_risk_grid.csv` | 5-year cumulative incidence from day 180 by clinical group (Gleason ≤7, 8, 9–10; 0, 1, 2–3 altered TSGs) and third of the score; cells under 10 patients are n/e |
+| c | `clinical_adjusted_hazard.csv` | Hazard ratio per SD of the score in a Cox model with the baseline's variables, with the likelihood-ratio P for adding the score |
 
 The alternative Figure 6 adds rows from the "NE specificity" section of `manuscript/05_NE_specificity.ipynb`
 (`text_interpretability/ne_specificity.py`; run notebook 04 first, for its sequencing-clock scores):
@@ -547,20 +569,25 @@ Each kind of result has its own display, following recent Nature Cancer and Natu
 
 - **Discrimination of several models** (Figures 4a, S5a, S6): bars from 0.5 with 95% intervals and the value above. S6 has
   one cluster of three models per endpoint, with events/patients under it.
-- **Discrimination over follow-up** (Figure 5a) shows both landmark curves over the full available horizon grid
-  for each endpoint. The rows below give mean AUC(t) and 95% intervals.
-- **Feature importance** (Figures 4b–c and S5b–c) uses the same laboratory colours and one key for both models.
+- **Mean AUC(t)** (Figure 5a) uses paired bars for ADT days 0 and 180 with 95% intervals for each endpoint.
+  Preparation checks the published means against the horizon grid, which remains in the manuscript data.
+- **Feature importance** (Figures 4b–c and S5b–c) uses horizontal lollipops with one laboratory colour key for both models.
+  Lines run from 1 to the hazard ratio or from 0 to the split gain.
   The 12 largest terms are ranked by absolute log hazard ratio for elastic-net Cox and by split gain for XGBoost.
 - **Time to event** (Figures 3d,f and 5b–d, S1b) uses Kaplan-Meier curves with intervals, log-rank P and events/patients.
-- **Classification agreement** (Figure 2b) shows one-vs-rest estimates and Wilson intervals from the counts in
+- **Classification agreement** (Figure 2b) shows one-vs-rest estimates on a 0.5–1 scale with a subtype key below the plot.
+  Wilson intervals use the counts in
   `statistics/classification_by_class.csv`. Preparation checks that the counts reproduce the published metrics.
   Figure 2d shows the share given platinum as labelled bars with Wilson intervals.
-- **Risk by group** (Figures 5f–h) shows five-year probabilities with intervals and events/patients.
+- **Risk by group** (Figures 5f–h) shows five-year probabilities as points with vertical 95% intervals and events/patients below.
 - **Hazard and odds ratios** (Figures 5e, 6a–b, S3, S8) use forest plots with printed estimates.
+  In Figures 5e and 6a–b, open and filled circles distinguish day 0 and day 180. Figure 6c labels the days directly.
 - **Checklist AUC** (S4) uses vertical bars with events/patients per horizon. The scale extends below 0.5 to show
   the lower bounds of the confidence intervals.
-- **Metastatic cohorts** (S7) use one colour per cohort and one shared key below all three models.
-- **Clinical comparisons** (S9) retain all endpoint rows, including counts for unavailable estimates.
+- **Metastatic cohorts** (S7) use one colour per cohort in the three forests (a–c) with one key under them; the score
+  distributions (d) are percentile boxes, slate without the event and ink with it.
+- **Clinical comparisons** (S9) retain all endpoint rows, including counts for unavailable estimates. The risk grids
+  shade from white to the endpoint's colour at the highest cell of each grid; the printed values are absolute.
 
 Other differences from the standard set:
 

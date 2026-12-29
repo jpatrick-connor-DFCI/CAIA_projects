@@ -203,7 +203,7 @@ def test_notebook_section_executes_and_exports_only_aggregates_in_manifest(tmp_p
     notebook = json.loads((Path(__file__).resolve().parents[1]/"COMPASS/notebooks/manuscript/04_federated_transfer.ipynb").read_text())
     code = next("".join(c["source"]) for c in notebook["cells"] if c.get("id")=="nepc_tier_run")
     import os
-    ns = dict(pd=pd,Path=Path,os=os,OUTPUT_DIR=tmp_path,ALL_MODELS_DIR=tmp_path,DATA_PATH=data_path,
+    ns = dict(RUN={"s8_nepc_tiers":True,"transfer_scores":True},pd=pd,Path=Path,os=os,OUTPUT_DIR=tmp_path,ALL_MODELS_DIR=tmp_path,DATA_PATH=data_path,
               reviewer_scores=scores,local=local,LANDMARKS=(0,180),N_BOOTSTRAP=0,SEED=0,display=lambda *_:None)
     exec(compile(code,"nepc_tier_run","exec"),ns)
     output = tmp_path / "nepc_tier_specificity"
