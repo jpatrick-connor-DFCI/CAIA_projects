@@ -17,7 +17,7 @@ alt_figure_S1 <- function(t) {
     text(W - 1, y[-1] + 1.2, paste0("\u2212", alt_count(s$removed[-1])), 1, ALT_MUTED, "small") +
     text(W - 14, H + 1.6, "Patients", 1, ALT_MUTED, "small") + text(W - 1, H + 1.6, "Excluded", 1, ALT_MUTED, "small")
   km <- data.frame(stratum = "All", time = t$km$time, survival = t$km$surv, lower = t$km$lower, upper = t$km$upper)
-  b <- alt_km(km, data.frame(stratum = "All", label = "All", colour = ALT_NAVY), xlab = "Years from ADT start")
+  b <- alt_km(km, data.frame(stratum = "All", label = "All", colour = ALT_NAVY), ylab = "Platinum-free (%)", xlab = "Years from ADT start")
   histogram <- function(panel, title) {
     d <- t$histogram[t$histogram$panel == panel, ]; q <- t$summary[t$summary$panel == panel, ]; year <- 365.25
     ggplot2::ggplot(d) + ggplot2::geom_rect(ggplot2::aes(xmin = pmax(xmin, 0) / year, xmax = xmax / year, ymin = 0, ymax = count),
@@ -32,12 +32,12 @@ alt_figure_S1 <- function(t) {
     histogram("to_platinum", "Years from ADT to platinum")), "heights")
   x <- c(0, 62, 124); names <- c("Laboratory follow-up", "Diagnosis to ADT", "ADT to platinum")
   page <- alt_page(118, c(list(alt_panel(a, 0, 0, W, 64, "a", "Cohort selection"),
-    alt_panel(b, 97, 0, 86, 64, "b", paste0("Platinum treatment (n = ", alt_count(max(t$km$n.risk)), ")"))),
+    alt_panel(b, 97, 0, 86, 64, "b", paste0("Freedom from platinum (n = ", alt_count(max(t$km$n.risk)), ")"))),
     lapply(1:3, function(i) alt_panel(h[[i]], x[i], 70, 59, 48, letters[i + 2], names[i]))))
   list(page = page, caption = paste0("Supplementary Figure 1. Cohort assembly, follow-up and platinum treatment.\n\n(a) Cumulative ",
     "selection of the PROFILE prostate cancer cohort, with patients remaining and excluded at each step. Other platinum-treated ",
-    "cancers are bladder, lung, head and neck, and testicular cancer after first ADT. (b) Cumulative incidence of platinum treatment ",
-    "(1 - Kaplan-Meier) from ADT start in patients at risk, censored at death or last contact and at 10 years, with a pointwise 95% ",
+    "cancers are bladder, lung, head and neck, and testicular cancer after first ADT. (b) Kaplan-Meier curve of freedom from platinum ",
+    "treatment from ADT start in patients at risk, censored at death or last contact and at 10 years, with a pointwise 95% ",
     "confidence interval. (c) Span of ",
     "each patient's laboratory record. (d) Time from prostate cancer diagnosis to ADT start, shown to the 99th percentile. (e) Time ",
     "from ADT start to platinum in patients given platinum. Vertical lines in c to e mark medians. ADT, androgen-deprivation therapy; ",
@@ -144,30 +144,39 @@ alt_figure_S4 <- function(t) {
 }
 
 # ---- S5, S6 -----------------------------------------------------------------
-alt_figure_S5 <- function(t) list(page = alt_model_figure(t, 37.5), caption = paste0(
+alt_figure_S5 <- function(t) list(page = alt_model_figure(t), caption = paste0(
   "Supplementary Figure 5. Federated elastic-net Cox and XGBoost models with adjustment terms at inference.\n\nThe primary models ",
   "(Figures 4 to 6) drop the adjustment terms, the number of tests of each laboratory value and the missing-value indicators, at ",
   "inference. This figure keeps them in the same four-site models. Dynamic DeepHit was not refit and repeats Figure 4. (a) Mean ",
-  "AUC(t) in held-out test patients at ADT days 0 and 180, with 95% confidence intervals and age-only baselines (grey). The dashed ",
-  "line marks 0.5. (b) The 20 largest non-zero elastic-net Cox coefficients at each landmark, as hazard ratios on a logarithmic ",
-  "axis. (c) The 20 largest XGBoost split gains. ", ALT_FEATURE_NOTE, " An open mark is the missing-value indicator of that ",
-  "summary, and a cross the number of tests.\n\n",
+  "AUC(t) in held-out test patients at ADT days 0 and 180, with age-only baselines (grey); bars start at 0.5 and lines are 95% ",
+  "confidence intervals. (b) The ", ALT_TOP, " largest elastic-net Cox coefficients at each landmark, as hazard ratios on a logarithmic ",
+  "axis. (c) The ", ALT_TOP, " largest XGBoost split gains. ", ALT_FEATURE_NOTE, " Inputs marked missing are missing-value ",
+  "indicators, and no. of tests is the number of tests.\n\n",
   ALT_MODEL_NOTE))
 alt_figure_S6 <- function(t) {
-  a <- t$auc
-  forest <- alt_forest(data.frame(block = alt_two_landmarks(a$landmark_days), group = alt_order(a$endpoint, ALT_ENDPOINT_ORDER),
-      label = alt_order(a$model, ALT_MODEL_ORDER), est = a$estimate, lo = a$lower, hi = a$upper, counts = alt_events(a$events, a$n),
-      ci = alt_ci(a$estimate, a$lower, a$upper)), ALT_WIDTH, 82, ALT_AUC_AXIS, ALT_AUC_COLUMNS, group_w = 21, label_w = 25, block_gap = 6)
-  list(page = alt_page(82, list(alt_panel(forest, 0, 0, ALT_WIDTH, 82))), caption = paste0(
+  a <- t$auc; shown_models <- intersect(ALT_MODEL_ORDER, a$model)
+  stopifnot(a$model %in% ALT_MODEL_ORDER, a$endpoint %in% ALT_ENDPOINT_ORDER, length(shown_models) <= 3)
+  models <- stats::setNames(c(ALT_STEEL, ALT_PALE)[cumsum(shown_models != "XGBoost")], shown_models)
+  models[names(models) == "XGBoost"] <- ALT_NAVY
+  bars <- alt_align(lapply(c(0, 180), function(day) { d <- a[a$landmark_days == day, ]
+    # Events and patients depend on the endpoint and the landmark, not on the model, so they sit once under each cluster.
+    counts <- tapply(alt_events(d$events, d$n), d$endpoint, function(x) { stopifnot(length(unique(x)) == 1); x[1] })
+    shown <- intersect(ALT_ENDPOINT_ORDER, d$endpoint)
+    alt_auc_clusters(data.frame(group = factor(paste0(d$endpoint, "\n", counts[d$endpoint]), paste0(shown, "\n", counts[shown])),
+      label = factor(d$model, shown_models), est = d$estimate, lo = d$lower, hi = d$upper, colour = unname(models[d$model])),
+      title = unname(ALT_LANDMARKS[as.character(day)])) }), "widths")
+  key <- data.frame(label = names(models), colour = unname(models), shape = 15)
+  page <- alt_page(80, list(alt_panel(bars[[1]], 0, 0, ALT_WIDTH, 37), alt_panel(bars[[2]], 0, 38, ALT_WIDTH, 37),
+    alt_panel(alt_key_grob(key, ALT_WIDTH), 0, 76, ALT_WIDTH, 4)))
+  list(page = page, caption = paste0(
     "Supplementary Figure 6. Transfer of the three platinum-trained federated models to Dana-Farber.\n\nMean AUC(t) with 95% ",
-    "confidence intervals at ADT days 0 and 180. The models were trained on platinum treatment at Fred Hutch, Johns Hopkins and ",
-    "Memorial Sloan Kettering and applied unchanged. The dashed line marks 0.5. XGBoost rows repeat Figure 5a. ", ALT_NO_ADJUSTMENT,
+    "confidence intervals at ADT days 0 and 180, with events/patients under each endpoint. The models were trained on platinum ",
+    "treatment at Fred Hutch, Johns Hopkins and Memorial Sloan Kettering and applied unchanged. Bars start at 0.5, and intervals ",
+    "that reach below 0.5 are cut there. XGBoost bars repeat the means of Figure 5a. ", ALT_NO_ADJUSTMENT,
     " Dynamic DeepHit was not refit without these terms and is used as delivered. ADT, androgen-deprivation therapy; AUC(t), ",
     "time-dependent area under the receiver-operating-characteristic curve; AVPC, aggressive-variant prostate cancer; NEPC, ",
     "neuroendocrine prostate cancer."))
 }
-
-# ---- S7 ---------------------------------------------------------------------
 alt_figure_S7 <- function(t) {
   a <- t$auc; cohorts <- c("All patients", "Metastatic, any time", "Metastatic by landmark")
   models <- c("Elastic-net Cox", "XGBoost", "Dynamic DeepHit"); H <- 50; shown <- models[models %in% a$model]
@@ -322,30 +331,27 @@ alt_figure_S11 <- function(t) {
     ggplot2::labs(x = "Years after the landmark", y = "AUC(t)", title = endpoint) + alt_theme()
   curves <- alt_align(lapply(shown, curve), "heights")
   key <- data.frame(label = names(colours), colour = unname(colours), shape = NA)
-  axes <- stats::setNames(lapply(shown, function(endpoint) { ticks <- pretty(c(0, 100 * max(q$probability_hi[q$endpoint == endpoint])), n = 4)
-    alt_axis(range(ticks), ticks, "Five-year probability (%)") }), shown)
-  rows <- c("Q1 (lowest)", "Q2", "Q3", "Q4 (highest)"); left <- 22; gap <- 4
-  forest <- alt_forest(data.frame(block = factor(q$endpoint, shown), label = factor(rows[q$quartile], rows),
-      est = 100 * q$probability, lo = 100 * q$probability_lo, hi = 100 * q$probability_hi,
-      colour = mapply(function(endpoint, i) grDevices::colorRampPalette(alt_pair(endpoint))(4)[i], q$endpoint, q$quartile),
-      counts = alt_events(q$events, q$n), ci = paste0(alt_fixed(100 * q$probability, 1), "%")),
-    ALT_WIDTH, 30, axes, list(list(column = "counts", head = "Events/N", width = 13), list(column = "ci", head = "5-year", width = 10)),
-    label_w = left, block_gap = gap)
+  rows <- c("Q1", "Q2", "Q3", "Q4")
+  quarters <- alt_align(lapply(shown, function(endpoint) { d <- q[q$endpoint == endpoint, ]; d <- d[order(d$quartile), ]
+    alt_probability_bars(data.frame(x = d$quartile, label = paste0(rows[d$quartile], "\n", alt_events(d$events, d$n)),
+      est = 100 * d$probability, lo = 100 * d$probability_lo, hi = 100 * d$probability_hi,
+      colour = grDevices::colorRampPalette(alt_pair(endpoint))(4)[d$quartile]), title = endpoint) }), "heights")
   cases <- vapply(shown, function(endpoint) paste0(endpoint, " ", paste(vapply(names(days), function(day) {
     n <- range(h$cases[h$endpoint == endpoint & h$landmark_days == as.integer(day)]); paste0(n[1], "\u2013", n[2], " (day ", day, ")") }, ""),
     collapse = " and ")), "")
   x <- c(0, 62, 124)
-  page <- alt_page(86, c(list(alt_panel(grid::nullGrob(), 0, 0, ALT_WIDTH, 5, "a", "Discrimination by time after the landmark")),
+  page <- alt_page(97, c(list(alt_panel(grid::nullGrob(), 0, 0, ALT_WIDTH, 5, "a", "Discrimination by time after the landmark")),
     lapply(1:3, function(i) alt_panel(curves[[i]], x[i], ALT_HEAD, 59, 38)),
     list(alt_panel(alt_key_grob(key, ALT_WIDTH), 0, 43, ALT_WIDTH, 4),
-      alt_panel(forest, 0, 51, ALT_WIDTH, 30 + ALT_HEAD, "b", paste("Five-year probability by quarter of the", ALT_SCORE)))))
+      alt_panel(grid::nullGrob(), 0, 51, ALT_WIDTH, 5, "b", paste("Five-year probability by quarter of the", ALT_SCORE))),
+    lapply(1:3, function(i) alt_panel(quarters[[i]], x[i], 51 + ALT_HEAD, 59, 40))))
   list(page = page, caption = paste0("Supplementary Figure 11. Discrimination over follow-up and risk by score quarter at Dana-Farber.\n\n",
     "The platinum-trained federated XGBoost model of Figure 5, applied unchanged. (a) AUC(t) at each horizon behind the mean AUC(t) ",
     "of Figure 5a, for scores at ADT day 0 (grey) and day 180 (dark). Horizons run between the 25th and 75th percentile of event ",
     "times after the landmark; the dashed line marks 0.5. No confidence intervals were computed for single horizons. Events by the ",
     "first and last horizon: ", paste(cases, collapse = "; "), ". (b) Five-year event probability (1 - Kaplan-Meier) from 180 days ",
-    "after the sequencing report, with 95% confidence intervals, in quarters of the score (Q1 lowest to Q4 highest; lighter to ",
-    "darker). Blue marks platinum treatment and indigo NEPC and AVPC. Figure 5f-h shows the same patients in halves. ",
+    "after the sequencing report, with 95% confidence intervals and events/patients, in quarters of the score (Q1 lowest to Q4 ",
+    "highest; lighter to darker). Blue marks platinum treatment and indigo NEPC and AVPC. Figure 5f-h shows the same patients in halves. ",
     ALT_NO_ADJUSTMENT, "\n\nADT, androgen-deprivation therapy; AUC(t), time-dependent area under the ",
     "receiver-operating-characteristic curve; AVPC, aggressive-variant prostate cancer; NEPC, neuroendocrine prostate cancer."))
 }

@@ -1,7 +1,7 @@
 # Data for the alternative manuscript figures. The standard render publishes one checksummed table per panel
 # (ADT_figures/manuscript_data/<section>/<figure>/plot_data); this stage checks those tables, gives every
 # figure the same model, endpoint, landmark and laboratory names, and stores the result. No value is
-# recalculated, except units stated on an axis (days to years, 0-1 to percent, survival to cumulative incidence)
+# recalculated, except units stated on an axis (days to years, 0-1 to percent)
 # and the Wilson intervals of Figure 2b, which come from the published class counts.
 #
 # Two figures also read a notebook export: S7 the two-definition metastatic table from notebook 04
@@ -74,7 +74,8 @@ ALT_FIGURES <- list(
     tables = c(auc = alt_component(1), km_platinum = alt_component(2), km_nepc = alt_component(3), km_avpc = alt_component(4),
       hazard = alt_component(5), probability_platinum = alt_component(6), probability_nepc = alt_component(7),
       probability_avpc = alt_component(8), km_stats = "statistics/source/05_transfer_survival/km/transfer_km_summary_no_dfci__platinum.csv",
-      gradient = "statistics/source/05_transfer_survival/km/transfer_km_gradient_no_dfci__platinum.csv")),
+      gradient = "statistics/source/05_transfer_survival/km/transfer_km_gradient_no_dfci__platinum.csv",
+      horizon = "statistics/source/05_transfer_survival/transfer_auc_t_no_dfci__platinum.csv")),
   figure6 = list(section = "main", source = "06_ihc_validation", file = "06_ihc_validation",
     tables = c(association = "statistics/shown_figure6_compiled_data.csv", roc = "statistics/shown_roc_points.csv")),
   S1 = list(section = "supplement", source = "S1_cohort_overview", file = "S1_cohort_overview",
@@ -174,6 +175,25 @@ alt_tidy_volcano <- function(d, landmark) {
     q_value = d$q_value, y = d$y, capped = -log10(d$q_value) > d$y + 1e-9)
 }
 
+# AUC(t) of the transferred XGBoost score at each horizon of the grid behind its mean AUC(t) (weeks after the
+# landmark, given in days). The published mean must lie within the range of its horizons.
+alt_tidy_horizons <- function(horizon, auc, endpoints, figure) {
+  h <- alt_need(horizon, c("endpoint", "bundle", "landmark_days", "config", "horizon_days", "auc", "n_cases"), paste(figure, "AUC(t) table"))
+  h <- h[h$bundle == "xgboost_federated_model_adt" & h$config == "both" & h$endpoint %in% endpoints, ]
+  mean_auc <- auc[auc$model_family == "xgboost_cox" & auc$endpoint %in% endpoints, ]
+  span <- stats::aggregate(auc ~ endpoint + landmark_days, h, range)
+  at <- match(paste(mean_auc$endpoint, mean_auc$landmark_days), paste(span$endpoint, span$landmark_days))
+  if (nrow(mean_auc) != 2L * length(endpoints) || nrow(span) != nrow(mean_auc) || anyNA(at) ||
+      any(mean_auc$value < span$auc[at, 1] - 1e-9 | mean_auc$value > span$auc[at, 2] + 1e-9))
+    stop(figure, ": the AUC(t) horizons and the mean AUC(t) of Figure 5a come from different runs; rerun run_figure_render.R")
+  data.frame(endpoint = alt_endpoint(h$endpoint), landmark_days = h$landmark_days, years = h$horizon_days / 365.25,
+    auc = h$auc, cases = h$n_cases)
+}
+# AUC(t) at whole years, read between the two nearest horizons; NA outside the grid.
+alt_auc_at_years <- function(h, years = 1:4) do.call(rbind, lapply(split(h, list(h$endpoint, h$landmark_days), drop = TRUE),
+  function(x) data.frame(endpoint = x$endpoint[1], landmark_days = x$landmark_days[1], year = years,
+    auc = stats::approx(x$years, x$auc, years)$y)))
+
 ALT_TIDY <- list(
   figure2 = function(t) {
     # One-vs-rest metrics as counts, so that each has a Wilson interval; they must reproduce the published values.
@@ -227,7 +247,8 @@ ALT_TIDY <- list(
     if (nrow(same) != nrow(shown) || any(same$n.x != same$n.y | same$events.x != same$events.y) ||
         any(abs(same$probability.x - same$probability.y) > 1e-9))
       stop("Figure 5: the five-year table and the standard panels come from different runs; rerun run_figure_render.R")
-    list(auc = alt_tidy_auc(t$auc), km = stack("km_", alt_tidy_km), km_stats = stats,
+    list(auc = alt_tidy_auc(t$auc), horizon = alt_tidy_horizons(t$horizon, t$auc, unique(t$auc$endpoint), "Figure 5"),
+      km = stack("km_", alt_tidy_km), km_stats = stats,
       hazard = data.frame(endpoint = alt_endpoint(t$hazard$endpoint), predictor = t$hazard$predictor,
         landmark_days = t$hazard$landmark_days, n = t$hazard$n, events = t$hazard$events, estimate = t$hazard$hazard_ratio,
         lower = t$hazard$ci_lower, upper = t$hazard$ci_upper, p_value = t$hazard$p_value),
@@ -316,22 +337,13 @@ ALT_TIDY <- list(
       lower = t$gap$ci_lo, upper = t$gap$ci_hi, all_cases = sub('.*"All cases ([^"]*)".*', "\\1", t$gap$strip))),
   S11 = function(t) {
     endpoints <- c("platinum", "nepc_t1_t2_t3", "avpc")
-    # AUC at each horizon of the grid behind the mean AUC(t) of Figure 5a (weeks after the landmark, in days here).
-    h <- alt_need(t$horizon, c("endpoint", "bundle", "landmark_days", "config", "horizon_days", "auc", "n_cases"), "S11 AUC(t) table")
-    h <- h[h$bundle == "xgboost_federated_model_adt" & h$config == "both" & h$endpoint %in% endpoints, ]
-    mean_auc <- t$auc[t$auc$model_family == "xgboost_cox" & t$auc$endpoint %in% endpoints, ]
-    span <- stats::aggregate(auc ~ endpoint + landmark_days, h, range)
-    at <- match(paste(mean_auc$endpoint, mean_auc$landmark_days), paste(span$endpoint, span$landmark_days))
-    if (nrow(mean_auc) != 6L || nrow(span) != 6L || anyNA(at) ||
-        any(mean_auc$value < span$auc[at, 1] - 1e-9 | mean_auc$value > span$auc[at, 2] + 1e-9))
-      stop("S11: the AUC(t) horizons and the mean AUC(t) of Figure 5a come from different runs; rerun run_figure_render.R")
+    horizon <- alt_tidy_horizons(t$horizon, t$auc, endpoints, "S11")
     g <- alt_need(t$gradient, c("endpoint", "model_family", "landmark_days", "stratifier", "clock", "horizon_days", "group", "n",
       "events", "event_free", "lo", "hi"), "S11 five-year table")
     g <- g[g$model_family == "xgboost_cox" & g$landmark_days == 180 & g$clock == "sequencing" & g$horizon_days == 1825 &
       g$endpoint %in% endpoints & g$stratifier == "score_quartile", ]
     if (nrow(g) != 12L || !setequal(g$group, paste0("Q", 1:4))) stop("S11: expected four score quartiles for each of three endpoints")
-    list(horizon = data.frame(endpoint = alt_endpoint(h$endpoint), landmark_days = h$landmark_days, years = h$horizon_days / 365.25,
-        auc = h$auc, cases = h$n_cases),
+    list(horizon = horizon,
       quartile = data.frame(endpoint = alt_endpoint(g$endpoint), quartile = as.integer(sub("Q", "", g$group)), n = g$n,
         events = g$events, probability = 1 - g$event_free, probability_lo = 1 - g$hi, probability_hi = 1 - g$lo))
   })

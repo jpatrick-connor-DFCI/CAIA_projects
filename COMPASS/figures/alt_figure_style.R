@@ -216,67 +216,139 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
   p
 }
 
-# ---- Ranked model features --------------------------------------------------
-# One row per laboratory test. Each mark is one summary of its values before the landmark (shape); an open mark is
-# the missing-value indicator of that summary. Colour gives the laboratory category, and a rule runs from the
-# reference to the furthest mark. `rows` pads a panel so that panels side by side keep one row height.
+# ---- Model inputs -----------------------------------------------------------
+# Names of the summaries of a laboratory test.
 ALT_STAT <- c(mean = "Mean", min = "Minimum", max = "Maximum", last = "Last", delta = "Change", n_observations = "No. of tests")
-ALT_STAT_SHAPE <- c(Mean = 21, Minimum = 25, Maximum = 24, Last = 22, Change = 23, "No. of tests" = 4)
-alt_feature_rows <- function(d, xlab, title = NULL, ref = 0, log = FALSE, limits = NULL, breaks = ggplot2::waiver(),
-                             labels = ggplot2::waiver(), rows = NULL) {
-  far <- tapply(if (log) abs(log(d$value / ref)) else abs(d$value - ref), d$analyte, max)
-  tests <- names(far)[order(-far, names(far))]; d$row <- match(d$analyte, tests)
-  rows <- if (is.null(rows)) length(tests) else rows
-  if (rows < length(tests)) stop("alt_feature_rows: ", length(tests), " tests do not fit ", rows, " rows")
-  span <- do.call(rbind, lapply(split(d, d$row), function(x) data.frame(row = x$row[1], lo = min(ref, x$value),
-    hi = max(ref, x$value), category = x$category[1])))
-  colour <- unname(ALT_LAB[d$category])
-  p <- ggplot2::ggplot(d, ggplot2::aes(x = value, y = row)) +
-    ggplot2::geom_vline(xintercept = ref, colour = ALT_MUTED, linewidth = .2) +
-    ggplot2::geom_segment(data = span, ggplot2::aes(x = lo, xend = hi, yend = row), colour = unname(ALT_LAB[span$category]),
-      linewidth = .5) +
-    ggplot2::geom_point(shape = unname(ALT_STAT_SHAPE[d$statistic]), colour = colour, fill = ifelse(d$missing, "white", colour),
-      size = 1.5, stroke = .45) +
-    ggplot2::scale_y_reverse(breaks = seq_along(tests), labels = tests, limits = c(rows + .6, .4), expand = c(0, 0)) +
-    ggplot2::labs(x = xlab, y = NULL, title = title) + alt_theme() +
-    ggplot2::theme(axis.line.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank())
-  p + if (log) ggplot2::scale_x_log10(limits = limits, breaks = breaks, labels = labels) else
-    ggplot2::scale_x_continuous(limits = limits, breaks = breaks, labels = labels,
-      expand = ggplot2::expansion(mult = c(if (ref == 0 && all(d$value >= 0)) 0 else .04, .05)))
-}
-# Key of the summaries drawn; the open circle stands for every missing-value indicator.
-alt_stat_key <- function(statistic, missing) {
-  present <- intersect(names(ALT_STAT_SHAPE), statistic)
-  key <- data.frame(label = present, colour = ALT_INK, shape = unname(ALT_STAT_SHAPE[present]), fill = ALT_INK)
-  if (any(missing)) key <- rbind(key, data.frame(label = "Open: value missing", colour = ALT_INK, shape = 21, fill = "white"))
-  key
-}
 
-# ---- Cumulative incidence ---------------------------------------------------
-# One minus the Kaplan-Meier estimate, in percent and from zero, so that no axis is cut. `d` has stratum, time
-# (days), survival, lower, upper; `groups` maps strata to labels and colours. The key sits in the empty top left.
-alt_km <- function(d, groups, ylab = "Cumulative incidence (%)", p_value = NULL, xlab = "Years from ADT day 180") {
+# ---- Kaplan-Meier curves ----------------------------------------------------
+# Kaplan-Meier curves in percent. `d` has stratum, time (days), survival, lower, upper; `groups` maps strata to
+# labels and colours. The axis ends at a round value below the curves, low enough that the key fits under the
+# first 4.5 years of them at the bottom left.
+alt_km <- function(d, groups, ylab = "Event-free (%)", p_value = NULL, xlab = "Years from ADT day 180") {
   d <- d[order(d$stratum, d$time), ]; d$years <- d$time / 365.25
-  d$incidence <- 100 * (1 - d$survival); d$low <- 100 * (1 - d$upper); d$high <- 100 * (1 - d$lower)
+  d$free <- 100 * d$survival; d$low <- 100 * d$lower; d$high <- 100 * d$upper
   # The band follows the steps of the curve.
   band <- do.call(rbind, lapply(split(d, d$stratum), function(s) { n <- nrow(s); if (n < 2L) return(s)
     out <- s[rep(seq_len(n), each = 2)[-1], ]; out[c("low", "high")] <- s[rep(seq_len(n), each = 2)[-(2 * n)], c("low", "high")]; out }))
-  # The key sits at the top left: the axis is tall enough that the curves of the first 4.5 years stay below it.
-  early <- d$years <= 4.5; peak <- function(rows) max(d$high[rows], d$incidence[rows], 0, na.rm = TRUE)
-  breaks <- pretty(c(0, max(peak(TRUE), peak(early) / .62)), n = 4); top <- max(breaks)
+  early <- d$years <= 4.5; trough <- function(rows) min(d$low[rows], d$free[rows], 100, na.rm = TRUE)
+  breaks <- pretty(c(max(0, min(trough(TRUE), (trough(early) - 38) / .62)), 100), n = 4)
+  breaks <- breaks[breaks >= 0 & breaks <= 100]; bottom <- min(breaks)
   colours <- stats::setNames(groups$colour, groups$stratum)
   p <- ggplot2::ggplot(d, ggplot2::aes(x = years, group = stratum)) +
     ggplot2::geom_ribbon(data = band, ggplot2::aes(ymin = low, ymax = high, fill = stratum), alpha = .16) +
-    ggplot2::geom_step(ggplot2::aes(y = incidence, colour = stratum), linewidth = .55) +
+    ggplot2::geom_step(ggplot2::aes(y = free, colour = stratum), linewidth = .55) +
     ggplot2::scale_colour_manual(values = colours) + ggplot2::scale_fill_manual(values = colours) +
     ggplot2::scale_x_continuous(breaks = seq(0, 10, 2), expand = ggplot2::expansion(mult = c(0, .02))) +
     ggplot2::scale_y_continuous(breaks = breaks, expand = ggplot2::expansion(mult = c(0, .02))) +
-    ggplot2::coord_cartesian(xlim = c(0, 10), ylim = c(0, top)) + ggplot2::labs(x = xlab, y = ylab) + alt_theme()
+    ggplot2::coord_cartesian(xlim = c(0, 10), ylim = c(bottom, 100)) + ggplot2::labs(x = xlab, y = ylab) + alt_theme()
   lines <- nrow(groups) > 1L
-  if (lines) p <- p + alt_inset_key(groups$label, groups$colour, top = 2 + 3.1 * !is.null(p_value))
+  if (lines) p <- p + alt_inset_key(groups$label, groups$colour)
   if (!is.null(p_value)) p <- p + ggplot2::annotation_custom(grid::textGrob(parse(text = paste0("'Log-rank '*", alt_p(p_value, TRUE))),
-    x = grid::unit(.04, "npc"), y = grid::unit(1, "npc") - alt_mm(2), hjust = 0, gp = alt_gp("small")))
+    x = grid::unit(.04, "npc"), y = grid::unit(.05, "npc") + alt_mm(1 + 3.1 * lines * nrow(groups)), hjust = 0, gp = alt_gp("small")))
   p
+}
+
+# An interval over a bar: a white halo keeps the part inside a dark bar visible.
+alt_interval <- function(mapping) list(ggplot2::geom_linerange(mapping, colour = "white", linewidth = .8),
+  ggplot2::geom_linerange(mapping, colour = ALT_INK, linewidth = .35))
+
+# ---- Displays by kind of result -----------------------------------------------
+# Shade of the sequential ramp for a value between `from` and `to`, and whether text on it should be white.
+alt_shade <- function(x, from, to) { u <- pmin(1, pmax(0, (x - from) / (to - from)))
+  list(fill = grDevices::rgb(grDevices::colorRamp(ALT_SEQUENTIAL)(u), maxColorValue = 255), dark = u > .55) }
+# Discrimination of a few models: bars from chance (0.5) with intervals and the value above. `d` has label
+# (factor), est, lo, hi and colour.
+alt_auc_bars <- function(d, title = NULL, ylab = "Mean AUC(t)") {
+  d$x <- as.integer(d$label)
+  ggplot2::ggplot(d, ggplot2::aes(x, est)) +
+    ggplot2::geom_rect(ggplot2::aes(xmin = x - .26, xmax = x + .26, ymin = .5, ymax = est, fill = colour)) +
+    alt_interval(ggplot2::aes(ymin = lo, ymax = hi)) +
+    ggplot2::geom_text(ggplot2::aes(y = hi, label = alt_fixed(est, 2)), vjust = -.6, size = alt_size("small"), family = FIGURE_FONT,
+      colour = ALT_INK) + ggplot2::scale_fill_identity() +
+    ggplot2::scale_x_continuous(breaks = seq_along(levels(d$label)), labels = levels(d$label), expand = ggplot2::expansion(add = .5)) +
+    ggplot2::scale_y_continuous(breaks = seq(.5, 1, .1), labels = function(x) formatC(x, format = "f", digits = 1), expand = c(0, 0)) +
+    ggplot2::coord_cartesian(ylim = c(.5, 1)) + ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
+    ggplot2::theme(axis.ticks.x = ggplot2::element_blank())
+}
+# Discrimination over follow-up: one circle per row and horizon, shaded by AUC(t) with the value inside, and the
+# mean AUC(t) written at the right. `d` has row (factor), column (factor), auc; `summary` has row and text.
+alt_auc_matrix <- function(d, summary, title = NULL, xlab = "Years after the landmark", head = "Mean (95% CI)", range = c(.5, .9)) {
+  rows <- levels(d$row); columns <- levels(d$column); d$x <- as.integer(d$column); d$y <- length(rows) + 1 - as.integer(d$row)
+  shade <- alt_shade(ifelse(is.na(d$auc), range[1], d$auc), range[1], range[2]); d$fill <- ifelse(is.na(d$auc), "white", shade$fill)
+  d$ink <- ifelse(!is.na(d$auc) & shade$dark, "white", ALT_INK); d$text <- ifelse(is.na(d$auc), "\u2013", alt_fixed(d$auc, 2))
+  at <- length(columns) + 2.1; summary$y <- length(rows) + 1 - match(summary$row, rows)
+  ggplot2::ggplot(d, ggplot2::aes(x, y)) +
+    ggplot2::geom_point(ggplot2::aes(fill = fill), shape = 21, size = 4.9, stroke = .2, colour = ALT_RULE) +
+    ggplot2::geom_text(ggplot2::aes(label = text, colour = ink), size = 5 / ggplot2::.pt, family = FIGURE_FONT) +
+    ggplot2::annotate("text", x = at, y = summary$y, label = summary$text, size = alt_size("small"), family = FIGURE_FONT, colour = ALT_INK) +
+    ggplot2::annotate("text", x = at, y = length(rows) + 1, label = head, size = alt_size("small"), family = FIGURE_FONT, colour = ALT_MUTED) +
+    ggplot2::scale_fill_identity() + ggplot2::scale_colour_identity() +
+    ggplot2::scale_x_continuous(breaks = seq_along(columns), labels = columns, limits = c(.5, length(columns) + 3.6), expand = c(0, 0)) +
+    ggplot2::scale_y_continuous(breaks = seq_along(rows), labels = rev(rows), limits = c(.4, length(rows) + 1.4), expand = c(0, 0)) +
+    ggplot2::labs(x = xlab, y = NULL, title = title) + alt_theme() +
+    ggplot2::theme(axis.line = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank(),
+      axis.text.y = ggplot2::element_text(size = ALT_PT[["text"]]), axis.title.x = ggplot2::element_text(hjust = .27))
+}
+# Ranked feature bars. `d` has label, value and fill; bars start at `ref` (1 on a logarithmic axis for hazard ratios).
+alt_importance_bars <- function(d, xlab, title = NULL, ref = 0, log = FALSE, limits = NULL, breaks = ggplot2::waiver(),
+                                labels = ggplot2::waiver(), rows = nrow(d)) {
+  d <- d[order(-(if (log) abs(log(d$value / ref)) else abs(d$value - ref))), ]; d$row <- seq_len(nrow(d))
+  if (rows < nrow(d)) stop("alt_importance_bars: ", nrow(d), " features do not fit ", rows, " rows")
+  p <- ggplot2::ggplot(d) +
+    ggplot2::geom_rect(ggplot2::aes(ymin = row - .36, ymax = row + .36, xmin = pmin(ref, value), xmax = pmax(ref, value), fill = fill)) +
+    ggplot2::scale_fill_identity() +
+    ggplot2::scale_y_reverse(breaks = d$row, labels = d$label, limits = c(rows + .6, .4), expand = c(0, 0)) +
+    ggplot2::labs(x = xlab, y = NULL, title = title) + alt_theme() +
+    ggplot2::theme(axis.line.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank())
+  if (ref != 0 || log) p <- p + ggplot2::geom_vline(xintercept = ref, colour = ALT_INK, linewidth = ALT_LINE)
+  p + (if (log) ggplot2::scale_x_log10 else ggplot2::scale_x_continuous)(limits = limits, breaks = breaks, labels = labels,
+    expand = if (ref == 0 && !log) ggplot2::expansion(mult = c(0, .04)) else ggplot2::expansion(mult = .02))
+}
+# A small table of values as shaded tiles with the value, its interval and its counts written in each.
+alt_metric_tiles <- function(d, range = c(.75, 1)) {
+  shade <- alt_shade(d$est, range[1], range[2]); d$fill <- shade$fill; d$ink <- ifelse(shade$dark, "white", ALT_INK)
+  d$x <- as.integer(d$column); d$y <- nlevels(d$row) + 1 - as.integer(d$row)
+  ggplot2::ggplot(d, ggplot2::aes(x, y)) + ggplot2::geom_tile(ggplot2::aes(fill = fill), colour = "white", linewidth = .6) +
+    ggplot2::geom_text(ggplot2::aes(label = alt_fixed(est, 2), colour = ink), nudge_y = .2, size = alt_size("text"), family = FIGURE_FONT) +
+    ggplot2::geom_text(ggplot2::aes(label = paste0(alt_fixed(lo, 2), "\u2013", alt_fixed(hi, 2), "\n", counts), colour = ink), nudge_y = -.17, size = 5 / ggplot2::.pt,
+      family = FIGURE_FONT, lineheight = 1) +
+    ggplot2::scale_fill_identity() + ggplot2::scale_colour_identity() +
+    ggplot2::scale_x_continuous(breaks = seq_len(nlevels(d$column)), labels = levels(d$column), position = "top", expand = c(0, 0)) +
+    ggplot2::scale_y_continuous(breaks = seq_len(nlevels(d$row)), labels = rev(levels(d$row)), expand = c(0, 0)) +
+    ggplot2::labs(x = NULL, y = NULL) + alt_theme() +
+    ggplot2::theme(axis.line = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank(),
+      axis.text = ggplot2::element_text(size = ALT_PT[["text"]]))
+}
+# Event probability in a few groups: bars from zero with intervals and the value above. `d` has x, label, est, lo,
+# hi (percent) and colour; `heads` names groups of bars (label and x).
+alt_probability_bars <- function(d, heads = NULL, ylab = "Five-year probability (%)", title = NULL) {
+  ticks <- pretty(c(0, max(d$hi) * 1.3), n = 4); top <- max(ticks)
+  ggplot2::ggplot(d, ggplot2::aes(x, est)) +
+    ggplot2::geom_rect(ggplot2::aes(xmin = x - .4, xmax = x + .4, ymin = 0, ymax = est, fill = colour)) +
+    alt_interval(ggplot2::aes(ymin = lo, ymax = hi)) +
+    ggplot2::geom_text(ggplot2::aes(y = hi, label = paste0(alt_fixed(est, 1), "%")), vjust = -.6, size = 5 / ggplot2::.pt,
+      family = FIGURE_FONT, colour = ALT_INK) +
+    (if (is.null(heads)) NULL else ggplot2::annotate("text", x = heads$x, y = top, label = heads$label, vjust = 1,
+      size = alt_size("small"), family = FIGURE_FONT, colour = ALT_MUTED)) + ggplot2::scale_fill_identity() +
+    ggplot2::scale_x_continuous(breaks = d$x, labels = d$label, expand = ggplot2::expansion(add = .35)) +
+    ggplot2::scale_y_continuous(breaks = ticks, expand = c(0, 0)) + ggplot2::coord_cartesian(ylim = c(0, top)) +
+    ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
+    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(size = 5, lineheight = 1.05))
+}
+
+# Several models for each of several outcomes: one cluster of bars per outcome (`group`), one bar per model (`label`), from 0.5.
+alt_auc_clusters <- function(d, title = NULL, ylab = "Mean AUC(t)") {
+  k <- nlevels(d$label); d$x <- (as.integer(d$group) - 1) * (k + 1) + as.integer(d$label)
+  centres <- (seq_len(nlevels(d$group)) - 1) * (k + 1) + (k + 1) / 2
+  ggplot2::ggplot(d, ggplot2::aes(x, est)) +
+    ggplot2::geom_rect(ggplot2::aes(xmin = x - .42, xmax = x + .42, ymin = .5, ymax = pmax(est, .5), fill = colour)) +
+    alt_interval(ggplot2::aes(ymin = pmax(lo, .5), ymax = hi)) +
+    ggplot2::geom_text(ggplot2::aes(y = hi, label = alt_fixed(est, 2)), vjust = -.6, size = alt_size("small"), family = FIGURE_FONT,
+      colour = ALT_INK) + ggplot2::scale_fill_identity() +
+    ggplot2::scale_x_continuous(breaks = centres, labels = levels(d$group), expand = ggplot2::expansion(add = .6)) +
+    ggplot2::scale_y_continuous(breaks = seq(.5, 1, .1), labels = function(x) formatC(x, format = "f", digits = 1), expand = c(0, 0)) +
+    ggplot2::coord_cartesian(ylim = c(.5, 1)) + ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
+    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(lineheight = 1.05))
 }
 
 # ---- Page -------------------------------------------------------------------

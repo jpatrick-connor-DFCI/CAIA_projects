@@ -531,14 +531,28 @@ The score and its comparators have one name each, set in `alt_figure_data.R`: `A
 
 Values come from the published tables; only the plot changes, apart from the Wilson intervals of Figure 2b.
 
-- **Figure 2b**: one-vs-rest metrics as dot-and-interval rows with 95% Wilson intervals, from the class counts in
-  `statistics/classification_by_class.csv`. Prepare stops unless the counts reproduce the published metrics.
-- **Kaplan-Meier panels** (Figures 3d,f and 5b-d, S1b): drawn as cumulative incidence (1 - Kaplan-Meier) from zero.
-- **Figures 4b-c and S5b-c**: one row per laboratory test, with one mark per summary (mean, minimum, maximum, last,
-  change, number of tests); an open mark is a missing-value indicator.
-- **Figure 5f-h**: five-year probabilities for like-for-like groups (score below and above the median, Gleason score
-  7 or less and 8 or more, no or any TSG alteration), from `km/transfer_km_gradient_no_dfci__platinum.csv`. Prepare
-  stops if its Gleason and TSG rows disagree with the standard panels.
+Each kind of result has its own display, following recent Nature Cancer and Nature Medicine AI papers:
+
+- **Discrimination of several models** (Figures 4a, S5a, S6): bars from 0.5 with 95% intervals and the value above. S6 has
+  one cluster of three models per endpoint, with events/patients under it.
+- **Discrimination over follow-up** (Figure 5a): a circle per endpoint and year after the landmark, shaded by AUC(t) with
+  the value inside, and the mean AUC(t) with its interval at the right. Yearly values are read between the two nearest
+  horizons of `transfer_auc_t_no_dfci__platinum.csv`; S11 draws the whole grid as curves.
+- **Feature importance** (Figures 4b-c, S5b-c): ranked bars of the 12 largest terms (`ALT_TOP`). Elastic-net
+  coefficients run from a hazard ratio of 1 and are coloured by direction; XGBoost gains are coloured by laboratory
+  category.
+- **Time to event** (Figures 3d,f and 5b-d, S1b): Kaplan-Meier curves with intervals, log-rank P and events/patients.
+- **Classification agreement** (Figure 2b): a shaded table of one-vs-rest metrics, each with its 95% Wilson interval
+  and counts, from `statistics/classification_by_class.csv`. Prepare stops unless the counts reproduce the published
+  metrics.
+- **Risk by group** (Figures 5f-h, S11b): bars of five-year probability with intervals and events/patients.
+- **Hazard and odds ratios** (Figures 5e, 6a-b, S3, S8): forest rows with the estimates printed.
+
+Other differences from the standard set:
+
+- **Figure 5f-h**: like-for-like groups (score below and above the median, Gleason score 7 or less and 8 or more, no
+  or any TSG alteration), from `km/transfer_km_gradient_no_dfci__platinum.csv`. Prepare stops if its Gleason and TSG
+  rows disagree with the standard panels.
 - **Figure 6** (with the NE specificity export): panel c shows who was NE-stained and who was NE-positive in the bottom
   and top 20% of scores, and the caption says for each landmark whether the odds ratio among NE-stained patients
   excludes 1. The ROC curves become panels d and e.

@@ -44,17 +44,22 @@ features <- alt_tidy_features(list(en0 = inputs("hazard_ratio"), en180 = inputs(
   xgb180 = inputs("gain")))$elastic_net
 stopifnot(identical(features$statistic[1:3], c("Change", "No. of tests", "Last")), identical(features$missing[1:3], c(TRUE, FALSE, FALSE)),
   identical(features$analyte[1:3], c("WBC", "PSA", "PSA")))
-rows <- alt_feature_rows(features[features$landmark == "ADT day 0", ], "Hazard ratio per SD", ref = 1, log = TRUE)
-stopifnot(length(unique(ggplot2::ggplot_build(rows)$data[[length(rows$layers)]]$y)) == 2)        # two tests, three marks
-stopifnot(fails(alt_feature_rows(features[features$landmark == "ADT day 0", ], "x", ref = 1, rows = 1), "do not fit"))
+bars <- alt_importance_bars(data.frame(label = c("A", "B", "C"), value = c(.9, 1.3, 1.05), fill = ALT_INK), "Hazard ratio", ref = 1, log = TRUE)
+drawn <- ggplot2::ggplot_build(bars)$data[[1]]
+stopifnot(identical(bars$data$label, c("B", "A", "C")), all(10^drawn$xmin <= 1 + 1e-9), all(10^drawn$xmax >= 1 - 1e-9))   # ranked; bars start at 1
+stopifnot(fails(alt_importance_bars(data.frame(label = c("A", "B"), value = 1:2, fill = ALT_INK), "x", rows = 1), "do not fit"))
 
-# Survival is drawn as cumulative incidence from zero, with room for the key above the early curve.
+# Kaplan-Meier curves in percent; the axis ends at a round value that leaves room for the key under the early curve.
 km <- data.frame(stratum = rep(ALT_FIFTHS, each = 3), time = rep(c(0, 730, 2920), 2), survival = c(1, .98, .95, 1, .9, .7),
   lower = c(1, .96, .9, 1, .85, .6), upper = c(1, 1, .99, 1, .95, .8))
 curve <- alt_km(km, alt_quintile_groups(c(100, 100), c(5, 30), unname(ALT_BLUE)), p_value = 1e-4)
-built <- ggplot2::ggplot_build(curve); steps <- built$data[[2]]
-stopifnot(min(steps$y) == 0, abs(max(steps$y) - 30) < 1e-9, curve$coordinates$limits$y[1] == 0,
-  curve$coordinates$limits$y[2] >= 40, curve$coordinates$limits$y[2] * .62 >= 15)       # early peak: 100 x (1 - .85)
+steps <- ggplot2::ggplot_build(curve)$data[[2]]; axis <- curve$coordinates$limits$y
+stopifnot(max(steps$y) == 100, abs(min(steps$y) - 70) < 1e-9, axis[2] == 100, axis[1] <= 60,
+  (85 - axis[1]) / (100 - axis[1]) >= .38)                                                    # early trough: 85%
+
+# AUC(t) at whole years is read between horizons and is missing outside the grid.
+yearly <- alt_auc_at_years(data.frame(endpoint = "Platinum", landmark_days = 0, years = c(.5, 1.5, 2.5), auc = c(.7, .8, .6)))
+stopifnot(isTRUE(all.equal(yearly$auc, c(.75, .7, NA, NA))), alt_shade(c(.5, .9), .5, .9)$dark == c(FALSE, TRUE))
 
 # S11: horizons must bracket the published mean AUC(t), and the score needs four quarters per endpoint.
 endpoints <- c("platinum", "nepc_t1_t2_t3", "avpc"); grid <- expand.grid(endpoint = endpoints, landmark_days = c(0, 180), k = 1:2,
@@ -77,4 +82,16 @@ stopifnot(fails(ALT_TIDY$S11(s11), "four score quartiles"))
 # Every figure has a source entry, a tidy step and a drawing function.
 for (figure in names(ALT_FIGURES)) stopifnot(is.na(ALT_FIGURES[[figure]]$source) || is.function(ALT_TIDY[[figure]]),
   exists(if (startsWith(figure, "S")) paste0("alt_figure_", figure) else paste0("alt_", figure), mode = "function"))
+# Clustered AUC bars: one cluster per outcome, bars start at 0.5 and an interval below 0.5 is cut there.
+local({
+  d <- data.frame(group = factor(rep(c("A", "B"), each = 2)), label = factor(rep(c("m1", "m2"), 2)), est = c(.6, .7, .55, .8),
+    lo = c(.45, .6, .5, .7), hi = c(.7, .8, .6, .9), colour = "#000000")
+  b <- ggplot2::ggplot_build(alt_auc_clusters(d))
+  stopifnot(all(b$data[[1]]$ymin == .5), b$data[[1]]$xmin[3] - b$data[[1]]$xmax[2] > 1, min(b$data[[3]]$ymin) == .5)
+  # Probability bars draw with and without group heads.
+  q <- data.frame(x = 1:4, label = paste0("Q", 1:4), est = c(5, 4, 16, 34), lo = c(2, 1, 9, 22), hi = c(11, 10, 26, 47), colour = "#000000")
+  stopifnot(inherits(ggplot2::ggplot_build(alt_probability_bars(q)), "ggplot_built"),
+    inherits(ggplot2::ggplot_build(alt_probability_bars(q, data.frame(label = "Score", x = 2.5))), "ggplot_built"))
+})
+
 cat("test_alt_figures: OK\n")
