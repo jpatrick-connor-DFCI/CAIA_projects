@@ -45,7 +45,7 @@ FAMILY = "xgboost_cox"
 CONFIG = "both"
 ENDPOINTS = ("platinum", "nepc_t1_t2_t3", "avpc")
 LANDMARKS = (0, 180)
-N_FOLDS, PENALIZER, MIN_EVENTS = 5, 0.01, 10
+N_FOLDS, PENALIZER = 5, 0.01
 N_BOOTSTRAP = 1000
 GLEASON_RANGE = (2, 10)
 
@@ -154,19 +154,19 @@ def _paired(diff: np.ndarray) -> tuple[float, float, float]:
 
 
 def compare_cell(d: pd.DataFrame, inputs, *, n_folds: int = N_FOLDS, penalizer: float = PENALIZER,
-                 min_events: int = MIN_EVENTS, n_bootstrap: int = N_BOOTSTRAP, seed: int = 0) -> list[dict]:
+                 n_bootstrap: int = N_BOOTSTRAP, seed: int = 0) -> list[dict]:
     """Rows for the transferred score, the baseline and the combined model in one analysis cell.
 
     ``delta`` is the transferred score's mean AUC(t) minus the row's;
-    ``gain_over_baseline`` the combined model's minus its baseline's. A cell
-    under ``min_events`` and a model whose fit fails keep rows without
-    estimates and say why in ``note``.
+    ``gain_over_baseline`` the combined model's minus its baseline's. There is
+    no event-count threshold. Keep the counts and reason if an estimate
+    is undefined or a fit fails.
     """
     base = {"n": len(d), "events": int(d["event"].sum())}
     rows = {m: {"model": m, **base} for m in MODELS}
-    if base["events"] < min_events:
+    if not base["events"]:
         for row in rows.values():
-            row["note"] = f"fewer than {min_events} events"
+            row["note"] = "no events"
         return list(rows.values())
     risks = {SCORE: d[SCORE].to_numpy(float)}
     for model, cols in (("baseline", list(inputs)), ("combined", [*inputs, SCORE])):
@@ -181,18 +181,28 @@ def compare_cell(d: pd.DataFrame, inputs, *, n_folds: int = N_FOLDS, penalizer: 
         risks[model] = scored.to_numpy(float)
     t, e = d["duration_days"].to_numpy(float), d["event"].to_numpy(int)
     grid = fet.auc_horizon_grid(t, e)
-    boot = fet.bootstrap_mean_auc(t, e, risks, grid, n_bootstrap, seed) if n_bootstrap else {}
+    # A sparse resample may have no cases by an early horizon, yielding 0/0
+    # in the ROC calculation. _ci and _paired use only finite draws.
+    with np.errstate(invalid="ignore"):
+        boot = fet.bootstrap_mean_auc(t, e, risks, grid, n_bootstrap, seed) if n_bootstrap else {}
     point = {m: fet.mean_auc(t, e, r, grid) for m, r in risks.items()}
     for model in risks:
         row = rows[model]
-        row.update(mean_auc=point[model], harrell_c=fet.harrell_c(t, e, risks[model]))
+        row["mean_auc"] = point[model]
+        try:
+            row["harrell_c"] = fet.harrell_c(t, e, risks[model])
+        except ZeroDivisionError:  # no comparable pairs
+            row["harrell_c"] = np.nan
+        if not np.isfinite(point[model]):
+            row["note"] = "mean AUC(t) unavailable on the follow-up grid"
+            continue
         if n_bootstrap:
             row["lower"], row["upper"] = fet._ci(boot[model])
-        if model != SCORE:
+        if model != SCORE and np.isfinite(point[SCORE]):
             row["delta"] = point[SCORE] - point[model]
             if n_bootstrap:
                 row["delta_lower"], row["delta_upper"], row["p_boot"] = _paired(boot[SCORE] - boot[model])
-    if "combined" in risks and "baseline" in risks:
+    if all(np.isfinite(point.get(m, np.nan)) for m in ("combined", "baseline")):
         row = rows["combined"]
         row["gain_over_baseline"] = point["combined"] - point["baseline"]
         if n_bootstrap:
@@ -202,7 +212,7 @@ def compare_cell(d: pd.DataFrame, inputs, *, n_folds: int = N_FOLDS, penalizer: 
 
 def run(scores_adt: pd.DataFrame, scores_seq: pd.DataFrame, clinical: pd.DataFrame,
         clinical_seq: pd.DataFrame, *, endpoints=ENDPOINTS, landmarks=LANDMARKS, family: str = FAMILY,
-        n_folds: int = N_FOLDS, penalizer: float = PENALIZER, min_events: int = MIN_EVENTS,
+        n_folds: int = N_FOLDS, penalizer: float = PENALIZER,
         n_bootstrap: int = N_BOOTSTRAP, seed: int = 0) -> pd.DataFrame:
     """The S9 table: analysis set x endpoint x landmark x model (transferred score, baseline, combined)."""
     sources = {"adt": (scores_adt, clinical), "sequencing": (scores_seq, clinical_seq)}
@@ -214,14 +224,14 @@ def run(scores_adt: pd.DataFrame, scores_seq: pd.DataFrame, clinical: pd.DataFra
             for landmark in landmarks:
                 d = analysis_frame(name, scores, clin, endpoint, int(landmark), family=family)
                 for row in compare_cell(d, spec["inputs"], n_folds=n_folds, penalizer=penalizer,
-                                        min_events=min_events, n_bootstrap=n_bootstrap, seed=seed):
+                                        n_bootstrap=n_bootstrap, seed=seed):
                     out.append({"analysis_set": name, "clock": spec["clock"], "endpoint": endpoint,
                                 "landmark_days": int(landmark), "label": labels[row["model"]], **row})
     return pd.DataFrame(out).reindex(columns=COLUMNS)
 
 
 def export(out_dir, table: pd.DataFrame, *, n_bootstrap: int, seed: int, n_folds: int = N_FOLDS,
-           penalizer: float = PENALIZER, min_events: int = MIN_EVENTS, **metadata) -> dict:
+           penalizer: float = PENALIZER, **metadata) -> dict:
     """Write the aggregate table, then figure_manifest.json (md5 per file) last.
 
     Pass the settings ``run`` was called with; the figure caption quotes them.
@@ -236,4 +246,4 @@ def export(out_dir, table: pd.DataFrame, *, n_bootstrap: int, seed: int, n_folds
         config=CONFIG, model_family=FAMILY, endpoints=list(dict.fromkeys(table["endpoint"])),
         analysis_sets={k: {"clock": v["clock"], "baseline": v["baseline"]} for k, v in SETS.items()},
         n_bootstrap=int(n_bootstrap), seed=int(seed), n_folds=int(n_folds), penalizer=float(penalizer),
-        min_events=int(min_events), **metadata)
+        min_events=0, **metadata)

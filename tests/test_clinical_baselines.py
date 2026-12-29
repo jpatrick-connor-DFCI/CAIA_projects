@@ -138,13 +138,23 @@ def test_local_models_are_out_of_fold_and_the_score_row_is_the_frozen_score():
     assert "lower" not in rows["compass"]      # no bootstrap requested
 
 
-def test_cells_under_the_event_floor_keep_rows_without_estimates():
-    adt, seq, clin, clin_seq = _inputs(nepc_events=6)
-    table = cb.run(adt, seq, clin, clin_seq, n_bootstrap=0, seed=0)
+def test_sparse_nepc_cells_are_scored_including_paired_gains():
+    adt, seq, clin, clin_seq = _inputs(nepc_events=9)
+    table = cb.run(adt, seq, clin, clin_seq, n_bootstrap=20, seed=0)
     low = table[table.endpoint.eq("nepc_t1_t2_t3")]
-    assert len(low) == 2 * 2 * 3 and low.mean_auc.isna().all() and low.note.eq("fewer than 10 events").all()
-    assert (low.events <= 6).all() and (low.n > 0).all()
+    assert len(low) == 2 * 2 * 3 and low.mean_auc.notna().all()
+    assert low.loc[low.model.eq("combined"), "gain_over_baseline"].notna().all()
+    assert low[["lower", "upper"]].notna().all().all()
+    assert (low.events <= 9).all() and (low.n > 0).all()
     assert table[~table.endpoint.eq("nepc_t1_t2_t3")].mean_auc.notna().all()
+
+
+def test_no_events_retains_counts_without_an_auc():
+    adt, _, clin, _ = _inputs(nepc_events=0)
+    d = cb.analysis_frame("gleason", adt, clin, "nepc_t1_t2_t3", 0)
+    rows = cb.compare_cell(d, ("age", "gleason"))
+    assert len(rows) == 3
+    assert all(r["events"] == 0 and r["note"] == "no events" and "mean_auc" not in r for r in rows)
 
 
 def test_export_writes_the_table_then_a_manifest_the_renderer_accepts(tmp_path):
@@ -155,7 +165,7 @@ def test_export_writes_the_table_then_a_manifest_the_renderer_accepts(tmp_path):
     assert saved == manifest
     assert saved["schema_version"] == 1 and saved["status"] == "complete" and saved["figure"] == "S9_clinical_baselines"
     assert saved["landmarks"] == [0, 180] and saved["config"] == "both" and saved["model_family"] == "xgboost_cox"
-    assert (saved["n_bootstrap"], saved["n_folds"], saved["min_events"]) == (20, 5, 10)
+    assert (saved["n_bootstrap"], saved["n_folds"], saved["min_events"]) == (20, 5, 0)
     path = tmp_path / "out" / cb.TABLE_FILE
     assert saved["files"] == [{"name": cb.TABLE_FILE, "md5": hashlib.md5(path.read_bytes()).hexdigest()}]
     back = pd.read_csv(path)
@@ -177,4 +187,4 @@ def test_notebook_04_exports_the_supplement_after_the_clinical_frames():
     run_r = (ROOT / "COMPASS/figures/figure_run.R").read_text()
     assert f'file.path(FEDERATED_SUPPLEMENT$transfer_no_dfci,"{cb.OUTPUT_SUBDIR}")' in run_r
     supplements = (ROOT / "COMPASS/figures/reviewer_supplements.R").read_text()
-    assert f'figure="{cb.FIGURE}"' in supplements and f'files="{cb.TABLE_FILE}"' in supplements
+    assert f'manifest_figures="{cb.FIGURE}"' in supplements and f'files="{cb.TABLE_FILE}"' in supplements

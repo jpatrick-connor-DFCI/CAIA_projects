@@ -1,6 +1,6 @@
 # Alternative figure set: palette roles, intervals, and the tidy steps that reshape published tables.
 # Run from the repository root: Rscript tests/test_alt_figures.R
-for (alt_file in c("figure_typography", "alt_figure_style", "alt_figure_data", "alt_main_figures", "alt_supplement_figures"))
+for (alt_file in c("figure_typography", "manuscript_data", "alt_figure_style", "alt_figure_data", "alt_main_figures", "alt_supplement_figures"))
   source(file.path("COMPASS/figures", paste0(alt_file, ".R")))
 fails <- function(expr, pattern) { message <- tryCatch({ force(expr); NA_character_ }, error = conditionMessage)
   !is.na(message) && grepl(pattern, message) }
@@ -57,27 +57,29 @@ steps <- ggplot2::ggplot_build(curve)$data[[2]]; axis <- curve$coordinates$limit
 stopifnot(max(steps$y) == 100, abs(min(steps$y) - 70) < 1e-9, axis[2] == 100, axis[1] <= 60,
   (85 - axis[1]) / (100 - axis[1]) >= .38)                                                    # early trough: 85%
 
-# AUC(t) at whole years is read between horizons and is missing outside the grid.
-yearly <- alt_auc_at_years(data.frame(endpoint = "Platinum", landmark_days = 0, years = c(.5, 1.5, 2.5), auc = c(.7, .8, .6)))
-stopifnot(isTRUE(all.equal(yearly$auc, c(.75, .7, NA, NA))), alt_shade(c(.5, .9), .5, .9)$dark == c(FALSE, TRUE))
+# Figure 5a uses the full horizon grid. Its range must bracket each published mean.
+endpoints <- c("platinum", "nepc_t1_t2_t3", "avpc")
+grid <- expand.grid(endpoint = endpoints, landmark_days = c(0, 180), k = 1:2, stringsAsFactors = FALSE)
+horizon <- data.frame(grid[1:2], bundle = "xgboost_federated_model_adt", config = "both", horizon_days = 365 * grid$k,
+  auc = .7 + .1 * (grid$k - 1), n_cases = 10 * grid$k)
+auc <- data.frame(endpoint = rep(endpoints, 2), landmark_days = rep(c(0, 180), each = 3),
+  model_family = "xgboost_cox", value = .75, lo = .65, hi = .85, n_patients = 100, n_events = 20)
+tidy <- alt_tidy_horizons(horizon, auc, endpoints, "Figure 5")
+stopifnot(nrow(tidy) == 12, identical(tidy$auc, horizon$auc))
+auc$value[1] <- .95
+stopifnot(fails(alt_tidy_horizons(horizon, auc, endpoints, "Figure 5"), "different runs"))
 
-# S11: horizons must bracket the published mean AUC(t), and the score needs four quarters per endpoint.
-endpoints <- c("platinum", "nepc_t1_t2_t3", "avpc"); grid <- expand.grid(endpoint = endpoints, landmark_days = c(0, 180), k = 1:2,
-  stringsAsFactors = FALSE)
-s11 <- list(horizon = data.frame(grid[1:2], bundle = "xgboost_federated_model_adt", config = "both", horizon_days = 365 * grid$k,
-    auc = .7 + .1 * (grid$k - 1), n_cases = 10 * grid$k),
-  auc = data.frame(endpoint = rep(endpoints, 2), landmark_days = rep(c(0, 180), each = 3), model_family = "xgboost_cox", value = .75),
-  gradient = data.frame(expand.grid(endpoint = endpoints, group = paste0("Q", 1:4), stringsAsFactors = FALSE), model_family = "xgboost_cox",
-    landmark_days = 180, stratifier = "score_quartile", clock = "sequencing", horizon_days = 1825, n = 100, events = 5, event_free = .9,
-    lo = .8, hi = .95))
-tidy <- ALT_TIDY$S11(s11)
-stopifnot(nrow(tidy$horizon) == 12, nrow(tidy$quartile) == 12, all(abs(tidy$quartile$probability - .1) < 1e-12),
-  all(abs(tidy$quartile$probability_lo - .05) < 1e-12), all(abs(tidy$quartile$probability_hi - .2) < 1e-12),
-  identical(sort(unique(tidy$quartile$quartile)), 1:4))
-s11$auc$value[1] <- .95
-stopifnot(fails(ALT_TIDY$S11(s11), "different runs"))
-s11$auc$value[1] <- .75; s11$gradient <- s11$gradient[-1, ]
-stopifnot(fails(ALT_TIDY$S11(s11), "four score quartiles"))
+# S3 takes data from both published figures. Neither the standalone S2 nor S11 is rendered.
+stopifnot(!any(c("S2", "S11") %in% names(ALT_FIGURES)),
+  identical(names(ALT_FIGURES$S3$extra$tables), c("agreement", "summary")), !"title" %in% names(formals(alt_panel)))
+# Forest rows sorted by the hidden label retain both marks but no row text.
+local({
+  d <- data.frame(label = factor(c("late", "early"), c("early", "late")), est = c(.8, .7),
+    lo = c(.75, .65), hi = c(.85, .75), colour = c(ALT_NAVY, ALT_MUTED))
+  layers <- ggplot2::ggplot_build(alt_forest(d, 90, 30, ALT_AUC_AXIS, list(list(column = "est", head = "AUC", width = 12)), label_w = 0, block_titles = FALSE))$data
+  stopifnot(!any(unlist(lapply(layers, `[[`, "label")) %in% d$label),
+    identical(tail(layers, 3)[[1]]$colour, d$colour), diff(tail(layers, 3)[[1]]$y) > 0)
+})
 
 # Every figure has a source entry, a tidy step and a drawing function.
 for (figure in names(ALT_FIGURES)) stopifnot(is.na(ALT_FIGURES[[figure]]$source) || is.function(ALT_TIDY[[figure]]),
@@ -88,10 +90,45 @@ local({
     lo = c(.45, .6, .5, .7), hi = c(.7, .8, .6, .9), colour = "#000000")
   b <- ggplot2::ggplot_build(alt_auc_clusters(d))
   stopifnot(all(b$data[[1]]$ymin == .5), b$data[[1]]$xmin[3] - b$data[[1]]$xmax[2] > 1, min(b$data[[3]]$ymin) == .5)
+  # The checklist comparison shows intervals below chance.
+  checklist <- ggplot2::ggplot_build(alt_auc_clusters(d, floor = .4))
+  stopifnot(min(checklist$data[[3]]$ymin) == .45, all(checklist$data[[1]]$ymin == .5))
   # Probability bars draw with and without group heads.
   q <- data.frame(x = 1:4, label = paste0("Q", 1:4), est = c(5, 4, 16, 34), lo = c(2, 1, 9, 22), hi = c(11, 10, 26, 47), colour = "#000000")
   stopifnot(inherits(ggplot2::ggplot_build(alt_probability_bars(q)), "ggplot_built"),
     inherits(ggplot2::ggplot_build(alt_probability_bars(q, data.frame(label = "Score", x = 2.5))), "ggplot_built"))
+})
+
+# The publication bundle travels with the PDF, even with the standard source offline.
+local({
+  root <- tempfile("alternative-")
+  on.exit(unlink(root, recursive = TRUE))
+  config <- list(fig_root = file.path(root, "custom"), data_root = file.path(root, "custom_data"),
+    source_root = file.path(root, "standard"))
+  spec <- ALT_FIGURES$S6
+  standard <- file.path(config$source_root, "manuscript_data", spec$section, spec$source)
+  src <- file.path(standard, spec$tables[["auc"]])
+  dir.create(dirname(src), recursive = TRUE)
+  write.csv(auc, src, row.names = FALSE)
+  write.csv(data.frame(file = unname(spec$tables), md5 = alt_md5(src)), file.path(standard, "manifest.csv"), row.names = FALSE)
+  stopifnot(alt_prepare_figure("S6", config), file.rename(standard, paste0(standard, "-offline")))
+  t <- alt_load_figure("S6", config)
+  cache <- alt_table_dir("S6", config)
+  writeLines("Synthetic caption", file.path(cache, "caption.txt"))
+  pdf <- file.path(config$fig_root, spec$section, paste0(spec$file, ".pdf"))
+  dir.create(dirname(pdf), recursive = TRUE)
+  alt_save_page(alt_page(20, list(alt_panel(grid::textGrob("Test"), 0, 0, 20, 20))), pdf)
+  bundle <- alt_publish_manuscript("S6", config, t$manifest)
+  index <- alt_read(file.path(config$fig_root, "manuscript_data", "index.csv"))
+  meta <- jsonlite::fromJSON(file.path(bundle, "provenance.json"))
+  stopifnot(identical(sort(index$role), c("documentation", "plot_data", "statistics")),
+    identical(index$md5, alt_md5(file.path(config$fig_root, "manuscript_data", index$file))),
+    identical(meta$figure_md5, alt_md5(pdf)), !("path" %in% names(meta$sources)),
+    identical(alt_md5(file.path(bundle, "plot_data", "auc.csv")), alt_md5(file.path(cache, "auc.csv"))),
+    identical(alt_md5(file.path(bundle, "statistics", "auc.csv")), t$manifest$sources$md5),
+    identical(readLines(file.path(bundle, "caption.txt")), "Synthetic caption"))
+  writeLines("changed", file.path(cache, "statistics", "auc.csv"))
+  stopifnot(fails(alt_load_figure("S6", config), "changed manuscript inputs"))
 })
 
 cat("test_alt_figures: OK\n")

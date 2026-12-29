@@ -1,7 +1,7 @@
 # Style of the alternative manuscript figures (alt_figure_run.R): one typeface, three text sizes, one colour
 # map and one page grid, all at final print size. Nothing here changes the standard figures.
 #
-# Every figure is drawn at the size it is printed (183 mm wide), so a 7 pt label is 7 pt on the page.
+# Pages are drawn at print size (183 mm wide except S3), so a 7 pt label is 7 pt on the page.
 # Only panel letters are bold. The colours are those of Figure 1 (read from the drawing commands of its PDF)
 # and keep the meaning they have there:
 #   ink        text, axes and model estimates; an open point is ADT day 0, a filled point ADT day 180
@@ -93,7 +93,8 @@ alt_key_grob <- function(marks, W, H = 4, gap = 5, x0 = 0, center = TRUE) {
   grid::gTree(children = do.call(grid::gList, unlist(lapply(grobs, as.list), recursive = FALSE) |>
     Filter(f = grid::is.grob)))
 }
-ALT_LANDMARK_KEY <- data.frame(label = c("ADT day 0", "ADT day 180"), colour = ALT_NAVY, shape = 21,
+ALT_DAY_COLOURS <- c("0" = ALT_MUTED, "180" = ALT_NAVY)
+ALT_LANDMARK_KEY <- data.frame(label = c("Day 0", "Day 180"), colour = unname(ALT_DAY_COLOURS), shape = 21,
   fill = c("white", ALT_NAVY))
 alt_lab_key <- function(present) {
   present <- intersect(names(ALT_LAB), present)
@@ -127,7 +128,7 @@ ALT_AUC_AXIS <- alt_axis(c(.4, 1), seq(.4, 1, .2), "Mean AUC(t)", ref = .5, labe
 
 alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap = 4, group_gap = .55,
                        headers = TRUE, block_titles = TRUE, bottom = 7.2,
-                       italic = character(), bars = NULL) {
+                       italic = character(), bars = NULL, row_marks = FALSE) {
   factorise <- function(x) if (is.factor(x)) droplevels(x) else factor(x, unique(x))
   for (column in c("block", "group", "label")) d[[column]] <- factorise(if (is.null(d[[column]])) "" else d[[column]])
   if (is.null(d$filled)) d$filled <- TRUE
@@ -159,8 +160,11 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
   })) else { y <- rows$y[seq_len(nrow(rows)) %% 2 == 1]; data.frame(lo = y - pitch / 2, hi = y + pitch / 2) }
   bands$hi <- pmin(bands$hi, H - top + .3)
   p <- p + ggplot2::annotate("rect", xmin = 0, xmax = W, ymin = bands$lo, ymax = bands$hi, fill = ALT_BAND)
-  p <- p + put(group_w + 1, rows$y, as.character(rows$label), role = "text")
-  if (group_w > 0) for (g in groups) {
+  # With a colour key, label still determines row order without taking up a text column.
+  if (label_w > 0) p <- p + put(group_w + 1, rows$y, as.character(rows$label), role = "text")
+  if (row_marks) p <- p + ggplot2::annotate("point", x = group_w - 2, y = d$y, shape = 21, size = 1.45,
+    stroke = .45, colour = d$colour, fill = ifelse(d$filled, d$colour, "white"))
+  if (group_w > 0 && !row_marks) for (g in groups) {
     y <- rows$y[rows$group == g]
     p <- p + put(1, mean(range(y)), g, role = "text", face = if (g %in% italic) "italic" else "plain")
   }
@@ -253,9 +257,6 @@ alt_interval <- function(mapping) list(ggplot2::geom_linerange(mapping, colour =
   ggplot2::geom_linerange(mapping, colour = ALT_INK, linewidth = .35))
 
 # ---- Displays by kind of result -----------------------------------------------
-# Shade of the sequential ramp for a value between `from` and `to`, and whether text on it should be white.
-alt_shade <- function(x, from, to) { u <- pmin(1, pmax(0, (x - from) / (to - from)))
-  list(fill = grDevices::rgb(grDevices::colorRamp(ALT_SEQUENTIAL)(u), maxColorValue = 255), dark = u > .55) }
 # Discrimination of a few models: bars from chance (0.5) with intervals and the value above. `d` has label
 # (factor), est, lo, hi and colour.
 alt_auc_bars <- function(d, title = NULL, ylab = "Mean AUC(t)") {
@@ -269,25 +270,6 @@ alt_auc_bars <- function(d, title = NULL, ylab = "Mean AUC(t)") {
     ggplot2::scale_y_continuous(breaks = seq(.5, 1, .1), labels = function(x) formatC(x, format = "f", digits = 1), expand = c(0, 0)) +
     ggplot2::coord_cartesian(ylim = c(.5, 1)) + ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
     ggplot2::theme(axis.ticks.x = ggplot2::element_blank())
-}
-# Discrimination over follow-up: one circle per row and horizon, shaded by AUC(t) with the value inside, and the
-# mean AUC(t) written at the right. `d` has row (factor), column (factor), auc; `summary` has row and text.
-alt_auc_matrix <- function(d, summary, title = NULL, xlab = "Years after the landmark", head = "Mean (95% CI)", range = c(.5, .9)) {
-  rows <- levels(d$row); columns <- levels(d$column); d$x <- as.integer(d$column); d$y <- length(rows) + 1 - as.integer(d$row)
-  shade <- alt_shade(ifelse(is.na(d$auc), range[1], d$auc), range[1], range[2]); d$fill <- ifelse(is.na(d$auc), "white", shade$fill)
-  d$ink <- ifelse(!is.na(d$auc) & shade$dark, "white", ALT_INK); d$text <- ifelse(is.na(d$auc), "\u2013", alt_fixed(d$auc, 2))
-  at <- length(columns) + 2.1; summary$y <- length(rows) + 1 - match(summary$row, rows)
-  ggplot2::ggplot(d, ggplot2::aes(x, y)) +
-    ggplot2::geom_point(ggplot2::aes(fill = fill), shape = 21, size = 4.9, stroke = .2, colour = ALT_RULE) +
-    ggplot2::geom_text(ggplot2::aes(label = text, colour = ink), size = 5 / ggplot2::.pt, family = FIGURE_FONT) +
-    ggplot2::annotate("text", x = at, y = summary$y, label = summary$text, size = alt_size("small"), family = FIGURE_FONT, colour = ALT_INK) +
-    ggplot2::annotate("text", x = at, y = length(rows) + 1, label = head, size = alt_size("small"), family = FIGURE_FONT, colour = ALT_MUTED) +
-    ggplot2::scale_fill_identity() + ggplot2::scale_colour_identity() +
-    ggplot2::scale_x_continuous(breaks = seq_along(columns), labels = columns, limits = c(.5, length(columns) + 3.6), expand = c(0, 0)) +
-    ggplot2::scale_y_continuous(breaks = seq_along(rows), labels = rev(rows), limits = c(.4, length(rows) + 1.4), expand = c(0, 0)) +
-    ggplot2::labs(x = xlab, y = NULL, title = title) + alt_theme() +
-    ggplot2::theme(axis.line = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank(),
-      axis.text.y = ggplot2::element_text(size = ALT_PT[["text"]]), axis.title.x = ggplot2::element_text(hjust = .27))
 }
 # Ranked feature bars. `d` has label, value and fill; bars start at `ref` (1 on a logarithmic axis for hazard ratios).
 alt_importance_bars <- function(d, xlab, title = NULL, ref = 0, log = FALSE, limits = NULL, breaks = ggplot2::waiver(),
@@ -303,21 +285,6 @@ alt_importance_bars <- function(d, xlab, title = NULL, ref = 0, log = FALSE, lim
   if (ref != 0 || log) p <- p + ggplot2::geom_vline(xintercept = ref, colour = ALT_INK, linewidth = ALT_LINE)
   p + (if (log) ggplot2::scale_x_log10 else ggplot2::scale_x_continuous)(limits = limits, breaks = breaks, labels = labels,
     expand = if (ref == 0 && !log) ggplot2::expansion(mult = c(0, .04)) else ggplot2::expansion(mult = .02))
-}
-# A small table of values as shaded tiles with the value, its interval and its counts written in each.
-alt_metric_tiles <- function(d, range = c(.75, 1)) {
-  shade <- alt_shade(d$est, range[1], range[2]); d$fill <- shade$fill; d$ink <- ifelse(shade$dark, "white", ALT_INK)
-  d$x <- as.integer(d$column); d$y <- nlevels(d$row) + 1 - as.integer(d$row)
-  ggplot2::ggplot(d, ggplot2::aes(x, y)) + ggplot2::geom_tile(ggplot2::aes(fill = fill), colour = "white", linewidth = .6) +
-    ggplot2::geom_text(ggplot2::aes(label = alt_fixed(est, 2), colour = ink), nudge_y = .2, size = alt_size("text"), family = FIGURE_FONT) +
-    ggplot2::geom_text(ggplot2::aes(label = paste0(alt_fixed(lo, 2), "\u2013", alt_fixed(hi, 2), "\n", counts), colour = ink), nudge_y = -.17, size = 5 / ggplot2::.pt,
-      family = FIGURE_FONT, lineheight = 1) +
-    ggplot2::scale_fill_identity() + ggplot2::scale_colour_identity() +
-    ggplot2::scale_x_continuous(breaks = seq_len(nlevels(d$column)), labels = levels(d$column), position = "top", expand = c(0, 0)) +
-    ggplot2::scale_y_continuous(breaks = seq_len(nlevels(d$row)), labels = rev(levels(d$row)), expand = c(0, 0)) +
-    ggplot2::labs(x = NULL, y = NULL) + alt_theme() +
-    ggplot2::theme(axis.line = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank(),
-      axis.text = ggplot2::element_text(size = ALT_PT[["text"]]))
 }
 # Event probability in a few groups: bars from zero with intervals and the value above. `d` has x, label, est, lo,
 # hi (percent) and colour; `heads` names groups of bars (label and x).
@@ -337,24 +304,24 @@ alt_probability_bars <- function(d, heads = NULL, ylab = "Five-year probability 
 }
 
 # Several models for each of several outcomes: one cluster of bars per outcome (`group`), one bar per model (`label`), from 0.5.
-alt_auc_clusters <- function(d, title = NULL, ylab = "Mean AUC(t)") {
+alt_auc_clusters <- function(d, title = NULL, ylab = "Mean AUC(t)", floor = .5) {
   k <- nlevels(d$label); d$x <- (as.integer(d$group) - 1) * (k + 1) + as.integer(d$label)
   centres <- (seq_len(nlevels(d$group)) - 1) * (k + 1) + (k + 1) / 2
   ggplot2::ggplot(d, ggplot2::aes(x, est)) +
-    ggplot2::geom_rect(ggplot2::aes(xmin = x - .42, xmax = x + .42, ymin = .5, ymax = pmax(est, .5), fill = colour)) +
-    alt_interval(ggplot2::aes(ymin = pmax(lo, .5), ymax = hi)) +
+    ggplot2::geom_rect(ggplot2::aes(xmin = x - .42, xmax = x + .42, ymin = .5, ymax = pmax(est, floor), fill = colour)) +
+    alt_interval(ggplot2::aes(ymin = pmax(lo, floor), ymax = hi)) +
     ggplot2::geom_text(ggplot2::aes(y = hi, label = alt_fixed(est, 2)), vjust = -.6, size = alt_size("small"), family = FIGURE_FONT,
       colour = ALT_INK) + ggplot2::scale_fill_identity() +
+    (if (floor < .5) ggplot2::geom_hline(yintercept = .5, colour = ALT_MUTED, linewidth = .2, linetype = "22")) +
     ggplot2::scale_x_continuous(breaks = centres, labels = levels(d$group), expand = ggplot2::expansion(add = .6)) +
-    ggplot2::scale_y_continuous(breaks = seq(.5, 1, .1), labels = function(x) formatC(x, format = "f", digits = 1), expand = c(0, 0)) +
-    ggplot2::coord_cartesian(ylim = c(.5, 1)) + ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
+    ggplot2::scale_y_continuous(breaks = seq(floor, 1, .1), labels = function(x) formatC(x, format = "f", digits = 1), expand = c(0, 0)) +
+    ggplot2::coord_cartesian(ylim = c(floor, 1)) + ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
     ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(lineheight = 1.05))
 }
 
 # ---- Page -------------------------------------------------------------------
-# Panels are placed in millimetres from the top left. `tag` and `title` sit above the panel in a 4.5 mm strip.
-alt_panel <- function(plot, x, y, w, h, tag = NULL, title = NULL) list(plot = plot, x = x, y = y, w = w, h = h,
-  tag = tag, title = title)
+# Panels are placed in millimetres from the top left. Only the panel letter sits above the plot.
+alt_panel <- function(plot, x, y, w, h, tag = NULL) list(plot = plot, x = x, y = y, w = w, h = h, tag = tag)
 ALT_HEAD <- 4.5
 # Laid over a page drawn from an export marked synthetic.
 alt_synthetic_mark <- function(height) alt_panel(grid::textGrob("SYNTHETIC LAYOUT TEST - NOT RESULTS", rot = 30,
@@ -371,13 +338,11 @@ alt_page <- function(height, panels, width = ALT_WIDTH) {
   grobs <- unlist(lapply(panels, function(q) {
     if (q$x < 0 || q$y < 0 || q$x + q$w > width + .01 || q$y + q$h > height + .01)
       stop("alt_page: panel ", q$tag, " leaves the page")
-    head <- if (is.null(q$tag) && is.null(q$title)) 0 else ALT_HEAD
+    head <- if (is.null(q$tag)) 0 else ALT_HEAD
     box <- function(y, h) grid::viewport(x = alt_mm(q$x), y = grid::unit(1, "npc") - alt_mm(y), width = alt_mm(q$w),
       height = alt_mm(h), just = c("left", "top"))
     list(
       if (!is.null(q$tag)) grid::textGrob(q$tag, 0, .62, hjust = 0, gp = alt_gp("tag", fontface = "bold"), vp = box(q$y, ALT_HEAD)),
-      if (!is.null(q$title)) grid::textGrob(q$title, alt_mm(if (is.null(q$tag)) 0 else 3.6), .62, hjust = 0, gp = alt_gp("text"),
-        vp = box(q$y, ALT_HEAD)),
       grid::gTree(children = grid::gList(alt_gtable(q$plot)), vp = box(q$y + head, q$h - head)))
   }), recursive = FALSE)
   structure(list(grob = grid::gTree(children = do.call(grid::gList, Filter(Negate(is.null), grobs))),

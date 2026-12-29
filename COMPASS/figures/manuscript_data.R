@@ -4,6 +4,7 @@
 MANUSCRIPT_DATA_SCHEMA <- 1L
 
 manuscript_bundle_root <- function(config) {
+  if(isTRUE(config$alternative)) return(file.path(config$fig_root,"manuscript_data"))
   root <- config$manuscript_fig_root
   if(is.null(root)) root <- figure_arm_root(config$fig_root,"ADT")
   variant <- figure_variant_subdir("ADT")
@@ -148,12 +149,16 @@ manuscript_publish_package <- function(config, figure, files, provenance=list())
     file.path(scratch,"provenance.json"),auto_unbox=TRUE,pretty=TRUE,null="null",digits=NA)
   writeLines(c(paste0("Data accompanying ",figure),"",
     "plot_data/: aggregate source values used to draw each component, before axis transformations and label rounding.",
-    "Components follow construction order; multiple components can form one lettered panel (for example, landmark facets).",
+    if(isTRUE(config$alternative)) "Tables are named by content. A table can supply multiple panels or landmarks." else
+      "Components follow construction order; multiple components can form one lettered panel (for example, landmark facets).",
     "Histogram files contain computed bin boundaries/counts/densities, not individual observations. Distribution summaries describe plotted observations after display filtering.",
-    "statistics/: existing supporting analysis tables, including estimates, uncertainty, P/q values, denominators, cutoffs and diagnostics where available. These can include undisplayed models or sensitivity results from the same figure family. Step-function KM curve tables are omitted (the drawn curves are in plot_data/); KM summaries, hazard ratios and risk tables are kept.",
+    if(isTRUE(config$alternative)) "statistics/ contains the aggregate inputs used to prepare the alternative tables. See provenance.json for their sources and any precision limitations." else
+      "statistics/: existing supporting analysis tables, including estimates, uncertainty, P/q values, denominators, cutoffs and diagnostics where available. These can include undisplayed models or sensitivity results from the same figure family. Step-function KM curve tables are omitted (the drawn curves are in plot_data/); KM summaries, hazard ratios and risk tables are kept.",
     "caption.txt and legend.txt describe the analyses and presentation when available. Source captions retain their original numbering.",
     "columns.csv lists each table's columns/types; manifest.csv records row counts and checksums. Missing estimates remain missing; no new fits, tests, confidence intervals or imputed statistics are produced by this export.",
-    "No patient-level inputs, identifiers, raw scores or clinical text are included. Regenerate via final_figure_data_prep.R followed by run_figure_render.R."),file.path(scratch,"README.txt"))
+    "No patient-level inputs, identifiers, raw scores or clinical text are included.",
+    if(isTRUE(config$alternative)) "Regenerate via alt_final_figure_data_prep.R followed by alt_run_figure_render.R." else
+      "Regenerate via final_figure_data_prep.R followed by run_figure_render.R."),file.path(scratch,"README.txt"))
   for(name in c("columns.csv","provenance.json","README.txt","manifest.csv"))
     manuscript_copy_file(file.path(scratch,name),file.path(folder,name))
   if(!is.null(previous)) for(name in setdiff(previous$file,names(files))) {
@@ -178,7 +183,7 @@ manuscript_bundle_index <- function(config) {
   readr::write_csv(dplyr::bind_rows(entries),file.path(scratch,"index.csv"),na="NA")
   writeLines(c("Manuscript data accompanying the ADT figures", "",
     "index.csv maps exported data and statistics to their figure PDFs. Each figure has a directory with plot_data/, statistics/, captions, a column inventory and provenance.",
-    "The w_avpc_adj subdirectory, when generated, contains the alternate subtype-label set with its own index.",
+    if(!isTRUE(config$alternative)) "The w_avpc_adj subdirectory, when generated, contains the alternate subtype-label set with its own index.",
     "Only successfully rendered groups are updated; other groups remain at their last exported version. Consult each figure's provenance and the hashes in its manifest.",
     "This is an aggregate publication bundle. Analysis inputs and rendering caches remain outside the figure repository."),file.path(scratch,"README.txt"))
   for(name in c("index.csv","README.txt")) manuscript_copy_file(file.path(scratch,name),file.path(root,name))

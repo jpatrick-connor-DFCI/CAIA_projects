@@ -205,7 +205,7 @@ clinical_baseline_theme <- function() ggplot2::theme_classic() + figure_font_the
     plot.tag.position="topleft",plot.tag=ggplot2::element_text(face="bold",hjust=0,vjust=1))
 
 # a / b: Figure 5a-style bars, landmarks on x (labelled with the cell's events/patients), one facet per endpoint,
-# dodged by model. Cells under the event floor are labelled n/e. No title; only the top panel carries the
+# dodged by model. Unavailable estimates are labelled n/e. No title; only the top panel carries the
 # endpoint strips, which head the aligned columns of the whole stack.
 clinical_baseline_auc_panel <- function(d, set, tag, strips=TRUE) {
   spec <- CLINICAL_BASELINE_SETS[[set]]; labels <- clinical_baseline_labels(set)
@@ -276,7 +276,9 @@ clinical_gain_caption <- function(manifest) c(
     "The XGBoost score was trained on platinum at the other three institutions and applied unchanged. ",
     "Baseline and combined Cox models were fitted separately for each endpoint at Dana-Farber with ",manifest$n_folds,
     "-fold cross-validation. Error bars show 95% intervals from ",format(manifest$n_bootstrap,big.mark=","),
-    " patient bootstrap draws stratified by event status and shared across models. Fewer than ",manifest$min_events," events are marked n/e."),
+    " patient bootstrap draws stratified by event status and shared across models. ",
+    if(isTRUE(manifest$min_events > 0)) paste0("Fewer than ",manifest$min_events," events are marked n/e.") else
+      "There is no minimum event count. Unavailable estimates are marked n/e."),
   figure_adjustment_terms_note(),figure_mean_auc_note())
 
 # ---- S10: what drives the transferred XGBoost score ---------------------------

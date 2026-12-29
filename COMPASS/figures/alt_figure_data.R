@@ -83,10 +83,10 @@ ALT_FIGURES <- list(
       span_summary = alt_component(3, "distribution_summary"), to_adt = alt_component(4, "bins_layer_1"),
       to_adt_summary = alt_component(4, "distribution_summary"), to_platinum = alt_component(5, "bins_layer_1"),
       to_platinum_summary = alt_component(5, "distribution_summary"))),
-  S2 = list(section = "supplement", source = "S2_llm_metastatic_vs_adt_intent", file = "S2_llm_metastatic_vs_adt_intent",
-    tables = c(agreement = alt_component(1), summary = "statistics/agreement.csv")),
   S3 = list(section = "supplement", source = "S3_cohort_sensitivity", file = "S3_cohort_sensitivity",
-    tables = c(rate = alt_component(1), hazard = alt_component(3))),
+    tables = c(rate = alt_component(1), hazard = alt_component(3)),
+    extra = list(source = "S2_llm_metastatic_vs_adt_intent",
+      tables = c(agreement = alt_component(1), summary = "statistics/agreement.csv"))),
   S4 = list(section = "supplement", source = "S4_checklist_supplement_platinum", file = "S4_checklist_supplement_platinum",
     tables = c(auc = alt_component(1),
       items = "statistics/source/04_multivariate/federated/checklist_supplement_items__platinum.csv")),
@@ -101,12 +101,7 @@ ALT_FIGURES <- list(
   S9 = list(section = "supplement", source = "S9_clinical_increment_alternate", file = "S9_clinical_increment_alternate",
     tables = c(gleason = alt_component(1), tsg = alt_component(2), gain = alt_component(3))),
   S10 = list(section = "supplement", source = "S10_score_drivers", file = "S10_score_drivers",
-    tables = c(shap = alt_component(1), gap = alt_component(2))),
-  # Drawn from tables published with Figure 5 (`from` is the section they are read from).
-  S11 = list(section = "supplement", from = "main", source = "05_federated_transfer_to_DFCI",
-    file = "S11_transfer_follow_up_and_quartiles", tables = c(auc = alt_component(1),
-      horizon = "statistics/source/05_transfer_survival/transfer_auc_t_no_dfci__platinum.csv",
-      gradient = "statistics/source/05_transfer_survival/km/transfer_km_gradient_no_dfci__platinum.csv")))
+    tables = c(shap = alt_component(1), gap = alt_component(2))))
 
 # "NA" is text in label columns only where a table says so; UTF-8 throughout.
 alt_read <- function(path) utils::read.csv(path, stringsAsFactors = FALSE, check.names = FALSE, encoding = "UTF-8",
@@ -126,7 +121,8 @@ alt_checked_files <- function(figure, root, tables, expected, rerun) {
   if (any(absent)) stop(figure, ": ", root, " lacks ", paste(tables[absent], collapse = ", "), ". Rerun ", rerun, ".")
   md5 <- alt_md5(path); changed <- md5 != expected[tables]
   if (any(changed)) stop(figure, ": checksum mismatch for ", paste(tables[changed], collapse = ", "))
-  data.frame(table = names(tables), path = normalizePath(path), md5 = md5)
+  data.frame(table = names(tables), path = normalizePath(path), md5 = md5,
+    origin = file.path(basename(root), unname(tables)))
 }
 alt_export_manifest <- function(figure, config) {
   export <- ALT_EXPORTS[[figure]]; if (is.null(export)) return(NULL)
@@ -142,14 +138,24 @@ alt_source_files <- function(figure, config) {
   exported <- if (!is.null(manifest)) alt_checked_files(figure, config[[export$root]], export$tables,
     stats::setNames(manifest$files$md5, manifest$files$name), paste("notebook", export$notebook))
   if (is.na(spec$source)) return(exported)
-  root <- file.path(config$source_root, "manuscript_data", if (is.null(spec$from)) spec$section else spec$from, spec$source)
-  manifest_path <- file.path(root, "manifest.csv")
-  if (!file.exists(manifest_path)) return(NULL)
-  published <- utils::read.csv(manifest_path, stringsAsFactors = FALSE)
   if (!is.null(export) && is.null(exported)) message(figure, ": drawn without the notebook ", export$notebook, " rows; no export in ",
     config[[export$root]])
-  rbind(alt_checked_files(figure, root, spec$tables, stats::setNames(published$md5, published$file),
-    "the standard render (run_figure_render.R)"), exported)
+  standard <- function(source) {
+    root <- file.path(config$source_root, "manuscript_data", spec$section, source$source)
+    path <- file.path(root, "manifest.csv")
+    if (!file.exists(path)) return(NULL)
+    published <- utils::read.csv(path, stringsAsFactors = FALSE)
+    alt_checked_files(figure, root, source$tables, stats::setNames(published$md5, published$file),
+      "the standard render (run_figure_render.R)")
+  }
+  files <- standard(spec)
+  if (is.null(files)) return(NULL)
+  if (!is.null(spec$extra)) {
+    extra <- standard(spec$extra)
+    if (is.null(extra)) return(NULL)
+    files <- rbind(files, extra)
+  }
+  rbind(files, exported)
 }
 
 # ---- Tidy tables, one function per figure -----------------------------------
@@ -189,11 +195,6 @@ alt_tidy_horizons <- function(horizon, auc, endpoints, figure) {
   data.frame(endpoint = alt_endpoint(h$endpoint), landmark_days = h$landmark_days, years = h$horizon_days / 365.25,
     auc = h$auc, cases = h$n_cases)
 }
-# AUC(t) at whole years, read between the two nearest horizons; NA outside the grid.
-alt_auc_at_years <- function(h, years = 1:4) do.call(rbind, lapply(split(h, list(h$endpoint, h$landmark_days), drop = TRUE),
-  function(x) data.frame(endpoint = x$endpoint[1], landmark_days = x$landmark_days[1], year = years,
-    auc = stats::approx(x$years, x$auc, years)$y)))
-
 ALT_TIDY <- list(
   figure2 = function(t) {
     # One-vs-rest metrics as counts, so that each has a Wilson interval; they must reproduce the published values.
@@ -288,7 +289,6 @@ ALT_TIDY <- list(
       summary = rbind(cbind(panel = "span", t$span_summary), cbind(panel = "to_adt", t$to_adt_summary),
         cbind(panel = "to_platinum", t$to_platinum_summary)))
   },
-  S2 = function(t) t,
   S3 = function(t) {
     cohort <- function(x) {
       x <- gsub("\\s+", " ", x); x <- sub("Metastatic (ADT intent)", "Metastatic by ADT intent", x, fixed = TRUE)
@@ -296,8 +296,9 @@ ALT_TIDY <- list(
       sub("; no prior castrate", ", no prior castration", x)
     }
     rate <- t$rate[t$rate$available, ]; key <- stats::setNames(cohort(rate$label), rate$cohort)
-    list(rate = data.frame(cohort = cohort(rate$label), endpoint = alt_endpoint(rate$endpoint), n = rate$n_patients,
-        events = rate$n_events, estimate = rate$rate, lower = rate$lo, upper = rate$hi),
+    list(agreement = t$agreement, summary = t$summary,
+      rate = data.frame(cohort = cohort(rate$label), endpoint = alt_endpoint(rate$endpoint), n = rate$n_patients,
+        events = rate$n_events),
       hazard = data.frame(cohort = unname(key[t$hazard$cohort]), analyte = alt_risk_label(t$hazard$analyte),
         statistic = t$hazard$feature_stat, n = t$hazard$n_patients_used, events = t$hazard$n_events_used,
         estimate = t$hazard$hazard_ratio_per_sd, lower = t$hazard$ci_lower, upper = t$hazard$ci_upper, q_value = t$hazard$q_value))
@@ -324,6 +325,8 @@ ALT_TIDY <- list(
     one <- function(d, baseline, short) data.frame(baseline = baseline, endpoint = alt_endpoint(d$endpoint), landmark_days = d$landmark_days,
       model = alt_recode(d$model, c(baseline = paste("Age +", baseline), compass = ALT_SCORE, combined = paste("Age +", short, "+", ALT_SCORE)),
         "model"), n = d$n, events = d$events, estimate = d$mean_auc, lower = d$lower, upper = d$upper)
+    if (any(grepl("^fewer than [0-9]+ events", c(t$gleason$note, t$tsg$note))))
+      warning("S9 source omitted low-event estimates. Rerun the clinical_baselines cell in notebook 04 and refresh standard S9.")
     list(auc = rbind(one(t$gleason, ALT_GLEASON, "Gleason"), one(t$tsg, alt_inline(ALT_TSG), "TSGs")),
       gain = data.frame(baseline = alt_recode(t$gain$analysis_set, c(gleason = ALT_GLEASON, somatic = alt_inline(ALT_TSG)), "analysis set"),
         endpoint = alt_endpoint(t$gain$endpoint), landmark_days = t$gain$landmark_days, n = t$gain$n, events = t$gain$events,
@@ -334,19 +337,7 @@ ALT_TIDY <- list(
       rank = t$shap$rank, label = t$shap$label, estimate = t$shap$mean_abs_shap),
     gap = data.frame(endpoint = alt_endpoint(t$gap$endpoint), group = t$gap$group, n = t$gap$n_group, row_type = t$gap$row_type,
       label = sub("Score gap (total)", "Total score gap", t$gap$label, fixed = TRUE), estimate = t$gap$difference,
-      lower = t$gap$ci_lo, upper = t$gap$ci_hi, all_cases = sub('.*"All cases ([^"]*)".*', "\\1", t$gap$strip))),
-  S11 = function(t) {
-    endpoints <- c("platinum", "nepc_t1_t2_t3", "avpc")
-    horizon <- alt_tidy_horizons(t$horizon, t$auc, endpoints, "S11")
-    g <- alt_need(t$gradient, c("endpoint", "model_family", "landmark_days", "stratifier", "clock", "horizon_days", "group", "n",
-      "events", "event_free", "lo", "hi"), "S11 five-year table")
-    g <- g[g$model_family == "xgboost_cox" & g$landmark_days == 180 & g$clock == "sequencing" & g$horizon_days == 1825 &
-      g$endpoint %in% endpoints & g$stratifier == "score_quartile", ]
-    if (nrow(g) != 12L || !setequal(g$group, paste0("Q", 1:4))) stop("S11: expected four score quartiles for each of three endpoints")
-    list(horizon = horizon,
-      quartile = data.frame(endpoint = alt_endpoint(g$endpoint), quartile = as.integer(sub("Q", "", g$group)), n = g$n,
-        events = g$events, probability = 1 - g$event_free, probability_lo = 1 - g$hi, probability_hi = 1 - g$lo))
-  })
+      lower = t$gap$ci_lo, upper = t$gap$ci_hi, all_cases = sub('.*"All cases ([^"]*)".*', "\\1", t$gap$strip))))
 
 # ---- Prepare and load -------------------------------------------------------
 alt_table_dir <- function(figure, config) file.path(config$data_root, ALT_FIGURES[[figure]]$section,
@@ -355,8 +346,13 @@ alt_table_dir <- function(figure, config) file.path(config$data_root, ALT_FIGURE
 alt_prepare_figure <- function(figure, config) {
   files <- alt_source_files(figure, config)
   if (is.null(files)) return(FALSE)
-  tidy <- ALT_TIDY[[figure]](stats::setNames(lapply(files$path, alt_read), files$table))
   out <- alt_table_dir(figure, config); manifest <- file.path(out, "source.json")
+  # Snapshot only the declared aggregate inputs, so rendering can publish offline.
+  files$snapshot <- file.path("statistics", paste0(files$table, ".csv"))
+  for (i in seq_len(nrow(files))) manuscript_copy_file(files$path[i], file.path(out, files$snapshot[i]))
+  inputs <- stats::setNames(lapply(file.path(out, files$snapshot), alt_read), files$table)
+  for (name in names(inputs)) manuscript_aggregate_table(inputs[[name]], name)
+  tidy <- ALT_TIDY[[figure]](inputs)
   dir.create(out, recursive = TRUE, showWarnings = FALSE)
   unlink(c(manifest, list.files(out, "\\.csv$", full.names = TRUE)))
   for (name in names(tidy)) utils::write.csv(tidy[[name]], file.path(out, paste0(name, ".csv")), row.names = FALSE,
@@ -378,6 +374,26 @@ alt_load_figure <- function(figure, config) {
     stop(figure, ": the prepared tables were edited; rerun alt_final_figure_data_prep.R")
   current <- alt_md5(manifest$sources$path); moved <- !is.na(current) & current != manifest$sources$md5
   if (any(moved)) stop(figure, ": the standard figure data changed since preparation; rerun alt_final_figure_data_prep.R")
+  if (is.null(manifest$sources$snapshot) ||
+      !identical(alt_md5(file.path(out, manifest$sources$snapshot)), manifest$sources$md5))
+    stop(figure, ": missing or changed manuscript inputs; rerun alt_final_figure_data_prep.R")
   tables <- stats::setNames(lapply(file.path(out, manifest$tables$file), alt_read), sub("\\.csv$", "", manifest$tables$file))
   c(tables, list(manifest = manifest))
+}
+
+# Publish the exact CSVs read by the renderer. Leave machine-specific paths in the cache.
+alt_publish_manuscript <- function(figure, config, manifest) {
+  spec <- ALT_FIGURES[[figure]]
+  pdf <- file.path(spec$section, paste0(spec$file, ".pdf"))
+  out <- alt_table_dir(figure, config)
+  plots <- manifest$tables$file
+  sources <- manifest$sources$snapshot
+  files <- c(stats::setNames(file.path(out, plots), file.path("plot_data", plots)),
+    stats::setNames(file.path(out, sources), sources), caption.txt = file.path(out, "caption.txt"))
+  provenance <- list(figure_set = "alternative", figure_md5 = alt_md5(file.path(config$fig_root, pdf)),
+    preparation_signature = alt_md5(file.path(out, "source.json")),
+    sources = manifest$sources[c("snapshot", "origin", "md5")],
+    n_bootstrap = manifest$n_bootstrap, min_events = manifest$min_events, synthetic = manifest$synthetic,
+    source_note = manifest$source_note)
+  manuscript_publish_package(list(fig_root = config$fig_root, alternative = TRUE), pdf, files, provenance)
 }

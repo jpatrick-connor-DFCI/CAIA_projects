@@ -25,16 +25,17 @@ local({
   d$gain_over_baseline <- ifelse(d$model=="combined",d$mean_auc-auc("baseline"),NA)
   d$gain_lower <- d$gain_over_baseline-.03; d$gain_upper <- d$gain_over_baseline+.04
   d$gain_p_boot <- ifelse(is.na(d$gain_over_baseline),NA,.004); d$note <- NA_character_
-  # One cell under the event floor: counts only, drawn as n/e.
+  # A sparse cell with estimates, plus a zero-event cell with counts only.
+  d$events[d$analysis_set=="somatic" & d$endpoint=="nepc_t1_t2_t3"] <- 8
   low <- d$analysis_set=="somatic" & d$endpoint=="nepc_t1_t2_t3" & d$landmark_days==180
   estimates <- c("mean_auc","lower","upper","harrell_c","delta","delta_lower","delta_upper","p_boot",
     "gain_over_baseline","gain_lower","gain_upper","gain_p_boot")
-  d$events[low] <- 8; d[low,estimates] <- NA; d$note[low] <- "fewer than 10 events"
+  d$events[low] <- 0; d[low,estimates] <- NA; d$note[low] <- "no events"
   publish <- function(table=d,figure="S9_clinical_baselines") {
     path <- file.path(input,"clinical_baselines.csv")
     write.csv(table,path,row.names=FALSE,na="")
     jsonlite::write_json(list(schema_version=1L,status="complete",figure=figure,landmarks=c(0,180),config="both",
-      model_family="xgboost_cox",n_bootstrap=1000L,seed=0L,n_folds=5L,penalizer=.01,min_events=10L,
+      model_family="xgboost_cox",n_bootstrap=1000L,seed=0L,n_folds=5L,penalizer=.01,min_events=0L,
       files=data.frame(name=basename(path),md5=unname(tools::md5sum(path)))),
       file.path(input,"figure_manifest.json"),auto_unbox=TRUE)
   }
@@ -73,7 +74,7 @@ local({
     identical(levels(panels[[1]]$data$model_label),c("COMPASS XGBoost","Age + Gleason","Age + Gleason + COMPASS")),
     identical(levels(panels[[2]]$data$model_label),c("COMPASS XGBoost","Age + TSG count","Age + TSG count + COMPASS")),
     # Events/patients under each landmark; no subpanel titles and one set of endpoint strips (panel a).
-    "Day 0\n90/1,800" %in% levels(panels[[1]]$data$landmark),"Day 180\n8/780" %in% levels(panels[[2]]$data$landmark),
+    "Day 0\n90/1,800" %in% levels(panels[[1]]$data$landmark),all(c("Day 0\n8/600","Day 180\n0/780") %in% levels(panels[[2]]$data$landmark)),
     all(vapply(panels,function(p) is.null(p$labels$title),logical(1))),
     !inherits(strip(panels[[1]]),"element_blank"),inherits(strip(panels[[2]]),"element_blank"),
     inherits(strip(panels[[3]]),"element_blank"),
@@ -81,7 +82,7 @@ local({
     identical(panels[[3]]$data$lower,paired$lower),identical(panels[[3]]$data$upper,paired$upper),
     nrow(paired)==12L,sum(is.na(paired$difference))==1L,
     grepl("Supplementary Figure S9.",caption,fixed=TRUE),grepl("1,000 patient bootstrap draws",caption,fixed=TRUE),
-    grepl("5-fold cross-validation",caption,fixed=TRUE),grepl("Fewer than 10 events",caption,fixed=TRUE))
+    grepl("5-fold cross-validation",caption,fixed=TRUE),grepl("no minimum event count",caption,fixed=TRUE))
   # The three panels share column widths, so the endpoint columns line up down the page.
   grobs <- lapply(panels,figure_plot_grob)
   scene <- clinical_gain_scene(prepared$tables)

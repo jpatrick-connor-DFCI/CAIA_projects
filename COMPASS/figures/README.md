@@ -334,8 +334,10 @@ Two analysis sets compare the frozen no-DFCI XGBoost score with a local Cox mode
 Age + Gleason among patients with a valid Gleason score (2–10) before the landmark, and Age + TSG count (TP53, RB1
 and PTEN with any alteration, 0–3) among sequenced patients. Every local model is fit directly to the endpoint it is
 scored on (platinum, NEPC t1–t3, AVPC) with 5-fold cross-validation stratified by event status, and refit with the
-score as one more input. Mean AUC(t) and the paired differences use 1,000 bootstrap draws stratified by event status;
-a cell with fewer than 10 events keeps its counts and is drawn as n/e.
+score as one more input. Mean AUC(t) and the paired differences use 1,000 bootstrap draws stratified by event status.
+S9 has no event-count cutoff. Zero-event groups and undefined fits retain counts and a note. Intervals use finite
+bootstrap draws, paired within each contrast. Older exports contain counts alone for some NEPC groups. To recover
+these estimates, rerun the S9 cell of notebook 04, refresh the standard S9 export, then prepare and render alternate S9.
 
 The cell writes `clinical_baselines.csv` and then `figure_manifest.json` to
 `<COMPASS_FEDERATED_TRANSFER_NO_DFCI>/clinical_baselines/` (`COMPASS_CLINICAL_BASELINES_ROOT` overrides it in both the
@@ -473,25 +475,35 @@ that group's cache under `previous_exports/`.
 
 ## Alternative figure set
 
-A second rendering of Figures 2-6 and S1-S10, plus S11, in one journal style: Arial, 7 pt text with 6 pt tables and
+A second rendering of Figures 2–6, S1 and S3–S10 uses Arial, 7 pt text with 6 pt tables and
 ticks, 5 pt exponents, 8 pt panel letters (the only bold text), sentence case, and the palette of the Figure 1
 schematic. It reads the finished exports of the standard figures and does not change them, so render the standard set
 first:
 
 ```sh
 Rscript COMPASS/notebooks/figures/alt_final_figure_data_prep.R   # checks and copies the source tables
-Rscript COMPASS/notebooks/figures/alt_run_figure_render.R        # draws the PDFs
+Rscript COMPASS/notebooks/figures/alt_run_figure_render.R        # draws the PDFs and publishes manuscript_data/
 ```
 
 | Variable | Default |
 | --- | --- |
 | `COMPASS_ALT_FIGURES` | all; a comma-separated subset such as `figure5,S7` |
 | `COMPASS_ALT_SOURCE_ROOT` | `COMPASS_MANUSCRIPT_FIG_ROOT`, or `<COMPASS_FIG_ROOT>/ADT_figures` (its `manuscript_data/` is read) |
-| `COMPASS_ALT_FIG_ROOT` | `<COMPASS_FIG_ROOT>/ADT_figures_alt`; PDFs only, with tables, captions and provenance in `<root>_data` |
+| `COMPASS_ALT_FIG_ROOT` | `<COMPASS_FIG_ROOT>/ADT_figures_alt` with `main/`, `supplement/` and `manuscript_data/`. The preparation cache stays in `<root>_data`. |
 | `COMPASS_METASTATIC_TRANSFER_UNION_ROOT` | `<transfer no-DFCI>/metastatic_transfer_union` |
 | `COMPASS_NE_SPECIFICITY_ROOT` | `<figure_6_testing>/ne_specificity` |
 
+The alternative render publishes `manuscript_data/index.csv` and a directory for each PDF. Each directory
+contains the named CSVs used for drawing in `plot_data/`, the original aggregate inputs in `statistics/`,
+the caption, column inventory, checksums and provenance. Preparation snapshots the inputs so the render
+can run offline. Rerun preparation once for caches created before manuscript data publication was added.
+Rendering a subset keeps other published figures in the index.
+
 A figure whose source is missing is listed as "Not available" and the others are still drawn.
+The panel letters stand alone. Descriptions belong in the captions. S3 uses the standard S2 agreement table and
+the standard S3 counts and hazard ratios. Its 224 mm page fits agreement and counts side by side above the forest
+plot. The other figures are 183 mm wide. Rendering S3 and Figure 5 archives previous standalone S2 and S11 PDFs,
+respectively, in `<root>_data/retired`. The remaining supplement numbers are unchanged.
 
 The alternative S7 has its own input, written by the cell after the S7 cell in notebook 04 (`union_members` and
 `export_union` in `metastatic_transfer.py`). It shows all patients and two metastatic cohorts:
@@ -535,18 +547,20 @@ Each kind of result has its own display, following recent Nature Cancer and Natu
 
 - **Discrimination of several models** (Figures 4a, S5a, S6): bars from 0.5 with 95% intervals and the value above. S6 has
   one cluster of three models per endpoint, with events/patients under it.
-- **Discrimination over follow-up** (Figure 5a): a circle per endpoint and year after the landmark, shaded by AUC(t) with
-  the value inside, and the mean AUC(t) with its interval at the right. Yearly values are read between the two nearest
-  horizons of `transfer_auc_t_no_dfci__platinum.csv`; S11 draws the whole grid as curves.
-- **Feature importance** (Figures 4b-c, S5b-c): ranked bars of the 12 largest terms (`ALT_TOP`). Elastic-net
-  coefficients run from a hazard ratio of 1 and are coloured by direction; XGBoost gains are coloured by laboratory
-  category.
-- **Time to event** (Figures 3d,f and 5b-d, S1b): Kaplan-Meier curves with intervals, log-rank P and events/patients.
-- **Classification agreement** (Figure 2b): a shaded table of one-vs-rest metrics, each with its 95% Wilson interval
-  and counts, from `statistics/classification_by_class.csv`. Prepare stops unless the counts reproduce the published
-  metrics.
-- **Risk by group** (Figures 5f-h, S11b): bars of five-year probability with intervals and events/patients.
-- **Hazard and odds ratios** (Figures 5e, 6a-b, S3, S8): forest rows with the estimates printed.
+- **Discrimination over follow-up** (Figure 5a) shows both landmark curves over the full available horizon grid
+  for each endpoint. The rows below give mean AUC(t) and 95% intervals.
+- **Feature importance** (Figures 4b–c and S5b–c) uses the same laboratory colours and one key for both models.
+  The 12 largest terms are ranked by absolute log hazard ratio for elastic-net Cox and by split gain for XGBoost.
+- **Time to event** (Figures 3d,f and 5b–d, S1b) uses Kaplan-Meier curves with intervals, log-rank P and events/patients.
+- **Classification agreement** (Figure 2b) shows one-vs-rest estimates and Wilson intervals from the counts in
+  `statistics/classification_by_class.csv`. Preparation checks that the counts reproduce the published metrics.
+  Figure 2d shows the share given platinum as labelled bars with Wilson intervals.
+- **Risk by group** (Figures 5f–h) shows five-year probabilities with intervals and events/patients.
+- **Hazard and odds ratios** (Figures 5e, 6a–b, S3, S8) use forest plots with printed estimates.
+- **Checklist AUC** (S4) uses vertical bars with events/patients per horizon. The scale extends below 0.5 to show
+  the lower bounds of the confidence intervals.
+- **Metastatic cohorts** (S7) use one colour per cohort and one shared key below all three models.
+- **Clinical comparisons** (S9) retain all endpoint rows, including counts for unavailable estimates.
 
 Other differences from the standard set:
 
@@ -556,9 +570,6 @@ Other differences from the standard set:
 - **Figure 6** (with the NE specificity export): panel c shows who was NE-stained and who was NE-positive in the bottom
   and top 20% of scores, and the caption says for each landmark whether the odds ratio among NE-stained patients
   excludes 1. The ROC curves become panels d and e.
-- **S9**: an endpoint with no estimable cell in a panel is left out and named in the caption.
-- **S11** (no standard counterpart): AUC(t) at each horizon behind the mean AUC(t) of Figure 5a, and five-year
-  probability by quarter of the score. Both tables are published with Figure 5.
 
 Code: `alt_figure_run.R` (settings, dispatch), `alt_figure_style.R` (style and layout), `alt_figure_data.R` (sources and
 checksums), `alt_main_figures.R`, `alt_supplement_figures.R`. Test: `Rscript tests/test_alt_figures.R` from the
