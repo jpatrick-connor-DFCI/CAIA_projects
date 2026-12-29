@@ -8,7 +8,7 @@
 #   COMPASS_ALT_FIG_ROOT      output PDFs and manuscript_data/ (default <figures>/ADT_figures_alt)
 #                             preparation cache in <that>_data
 #   COMPASS_METASTATIC_TRANSFER_UNION_ROOT   notebook 04's two-definition metastatic export (S7)
-#   COMPASS_CLINICAL_BASELINES_DETAIL_ROOT   notebook 04's adjusted hazard ratios and risk grid (S9)
+#   COMPASS_CLINICAL_BASELINES_DETAIL_ROOT   notebook 04's adjusted hazard ratios (S9)
 #   COMPASS_NE_SPECIFICITY_ROOT              notebook 05_NE_specificity's odds ratios (Figure 6, tested-only and alteration rows)
 
 for (alt_file in c("figure_typography", "manuscript_data", "alt_figure_style", "alt_figure_data", "alt_main_figures", "alt_supplement_figures"))

@@ -1,8 +1,8 @@
 # Style of the alternative manuscript figures (alt_figure_run.R): one typeface, three text sizes, one colour
 # map and one page grid, all at final print size. Nothing here changes the standard figures.
 #
-# Pages are drawn at print size (183 mm wide except Figures 4, S3 and S5), so a 7 pt label is 7 pt on the page.
-# Only panel letters are bold. The colours are those of Figure 1 (read from the drawing commands of its PDF)
+# Pages are drawn at the size of their PDF (183 mm wide except Figures 4, 5, S3, S5 and S10), so a 7 pt label is 7 pt
+# on the page. Panel letters and axis titles are bold; tick labels and all other text are plain. The colours are those of Figure 1 (read from the drawing commands of its PDF)
 # and keep the meaning they have there:
 #   ink        text, axes and model estimates; an open point is ADT day 0, a filled point ADT day 180
 #   blue       platinum treatment; the lighter blue is the lower-score group, the darker the higher
@@ -14,7 +14,7 @@
 ALT_WIDTH <- 183; ALT_COLUMN <- 89                            # mm, double and single column
 ALT_PT <- c(text = 7, small = 6, tag = 8)                     # points
 ALT_INK <- "#15213A"; ALT_MUTED <- "#5D6880"; ALT_RULE <- "#C9D1DC"; ALT_BAND <- "#EDF2F7"
-ALT_LINE <- .25                                               # mm, axes and ticks
+ALT_LINE <- .5                                                # ggplot linewidth, axes and ticks (about 1 pt)
 ALT_NAVY <- ALT_INK; ALT_NEUTRAL <- "#9AA6B8"; ALT_STEEL <- "#4377A4"; ALT_ORANGE <- "#D58213"; ALT_PALE <- "#BFD4E6"
 ALT_BLUE <- c(low = "#51B9F5", high = "#17699C"); ALT_INDIGO <- c(low = "#7F78DA", high = "#37308F"); ALT_INDIGO_PALE <- "#BDB9EC"
 ALT_SUBTYPE <- c(PRAD = ALT_PALE, AVPC = "#5A53C6", NEPC = "#37308F")
@@ -60,14 +60,14 @@ alt_p <- function(p, prefix = FALSE) vapply(p, function(x) {
 
 # ---- ggplot theme -----------------------------------------------------------
 alt_theme <- function() {
-  text <- function(role, ...) ggplot2::element_text(family = FIGURE_FONT, size = ALT_PT[[role]], colour = ALT_INK,
-    face = "plain", lineheight = 1, ...)
+  text <- function(role, face = "plain", ...) ggplot2::element_text(family = FIGURE_FONT, size = ALT_PT[[role]], colour = ALT_INK,
+    face = face, lineheight = 1, ...)
   line <- ggplot2::element_line(colour = ALT_INK, linewidth = ALT_LINE)
   ggplot2::theme_classic(base_size = ALT_PT[["text"]], base_family = FIGURE_FONT) + ggplot2::theme(
-    text = text("text"), axis.title = text("text"), axis.text = text("small"),
+    text = text("text"), axis.title = text("text", "bold"), axis.text = text("small"),
     axis.line = line, axis.ticks = line, axis.ticks.length = alt_mm(1),
-    axis.title.x = text("text", margin = ggplot2::margin(t = 3)),
-    axis.title.y = text("text", angle = 90, margin = ggplot2::margin(r = 3)),
+    axis.title.x = text("text", "bold", margin = ggplot2::margin(t = 3)),
+    axis.title.y = text("text", "bold", angle = 90, margin = ggplot2::margin(r = 3)),
     legend.position = "none", plot.title = text("text", hjust = 0, margin = ggplot2::margin(b = 3)),
     plot.background = ggplot2::element_blank(), panel.background = ggplot2::element_blank(),
     plot.margin = ggplot2::margin(2, 2, 1, 1))
@@ -116,8 +116,7 @@ alt_inset_key <- function(labels, colours, x = .04, ...) ggplot2::annotation_cus
 # The one form used for every estimate with an interval. Drawn in millimetres on a W x H canvas, so text columns,
 # rows and axes line up across blocks and figures.
 #   d       one row per estimate: block, group, label (factors set the order), est, lo, hi, filled, colour,
-#           plus the columns named in `text`. Optional `from` (a reference value joined to the estimate, as a
-#           dumbbell) and `tick` (a third value, as a short bar).
+#           plus the columns named in `text`.
 #   axes    one axis, or a list named by block: limits, breaks, labels, log, ref, title.
 #   italic  groups set in italics (gene symbols)
 #   text    columns to the right of each block's axis: list(column=, head=, width=, parse=)
@@ -178,19 +177,13 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
     if (!is.null(ax$ref)) p <- p + seg(x_of(ax$ref), floor_y, x_of(ax$ref), ceiling_y, ALT_MUTED, .2, "22")
     p <- p + seg(x0, floor_y, x0 + plot_w, floor_y) + seg(x_of(ax$breaks), floor_y, x_of(ax$breaks), floor_y - .9) +
       put(x_of(ax$breaks), floor_y - 2.2, ax$labels, hjust = .5) +
-      put(x0 + plot_w / 2, floor_y - 5.2, ax$title, hjust = .5, role = "text")
+      put(x0 + plot_w / 2, floor_y - 5.2, ax$title, hjust = .5, role = "text", face = "bold")
     if (!is.null(bars)) for (k in seq_along(bars$columns)) { value <- here[[bars$columns[k]]]
       if (any(value < ax$limits[1] | value > ax$limits[2])) stop("alt_forest: a bar leaves the axis of ", b)
       p <- p + ggplot2::annotate("rect", xmin = x0, xmax = x_of(value), ymin = here$y - pitch * .3, ymax = here$y + pitch * .3,
         fill = bars$colours[k]) }
     drawn <- here[is.finite(here$est), ]
-    marks <- c(drawn$est, here$from, here$tick)
-    if (any(marks < ax$limits[1] | marks > ax$limits[2], na.rm = TRUE)) stop("alt_forest: an estimate falls outside the axis of ", b)
-    link <- drawn[is.finite(drawn$from), ]
-    if (nrow(link)) p <- p + seg(x_of(link$from), link$y, x_of(link$est), link$y, ALT_MUTED, .4) +
-      ggplot2::annotate("point", x = x_of(link$from), y = link$y, shape = 21, size = 1.45, stroke = .45, colour = ALT_NEUTRAL, fill = ALT_NEUTRAL)
-    bar <- here[is.finite(here$tick), ]
-    if (nrow(bar)) p <- p + seg(x_of(bar$tick), bar$y - pitch * .3, x_of(bar$tick), bar$y + pitch * .3, ALT_STEEL, .5)
+    if (any(drawn$est < ax$limits[1] | drawn$est > ax$limits[2])) stop("alt_forest: an estimate falls outside the axis of ", b)
     # An interval that leaves the axis is cut at its edge and ends in an arrow; the printed interval is complete.
     interval <- drawn[is.finite(drawn$lo) & is.finite(drawn$hi), ]
     if (nrow(interval)) {
@@ -262,20 +255,6 @@ alt_interval <- function(mapping) list(ggplot2::geom_linerange(mapping, colour =
   ggplot2::geom_linerange(mapping, colour = ALT_INK, linewidth = .35))
 
 # ---- Displays by kind of result -----------------------------------------------
-# Discrimination of a few models: bars from chance (0.5) with intervals and the value above. `d` has label
-# (factor), est, lo, hi and colour.
-alt_auc_bars <- function(d, title = NULL, ylab = "Mean AUC(t)") {
-  d$x <- as.integer(d$label)
-  ggplot2::ggplot(d, ggplot2::aes(x, est)) +
-    ggplot2::geom_rect(ggplot2::aes(xmin = x - .26, xmax = x + .26, ymin = .5, ymax = est, fill = colour)) +
-    alt_interval(ggplot2::aes(ymin = lo, ymax = hi)) +
-    ggplot2::geom_text(ggplot2::aes(y = hi, label = alt_fixed(est, 2)), vjust = -.6, size = alt_size("small"), family = FIGURE_FONT,
-      colour = ALT_INK) + ggplot2::scale_fill_identity() +
-    ggplot2::scale_x_continuous(breaks = seq_along(levels(d$label)), labels = levels(d$label), expand = ggplot2::expansion(add = .5)) +
-    ggplot2::scale_y_continuous(breaks = seq(.5, 1, .1), labels = function(x) formatC(x, format = "f", digits = 1), expand = c(0, 0)) +
-    ggplot2::coord_cartesian(ylim = c(.5, 1)) + ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
-    ggplot2::theme(axis.ticks.x = ggplot2::element_blank())
-}
 # Ranked lollipops start at 1 for hazard ratios and 0 for split gains.
 alt_importance_lollipops <- function(d, xlab, title = NULL, ref = 0, log = FALSE, limits = NULL, breaks = ggplot2::waiver(),
                                 labels = ggplot2::waiver(), rows = nrow(d)) {
@@ -311,19 +290,34 @@ alt_probability_points <- function(d, heads, ylab) {
 }
 
 # Several models for each of several outcomes: one cluster of bars per outcome (`group`), one bar per model (`label`), from 0.5.
+# With a `head` column, clusters under one heading sit closer together and the heading is written above them; `tick` replaces
+# `group` as the text under a cluster. A bar without an estimate is marked n/e.
 alt_auc_clusters <- function(d, title = NULL, ylab = "Mean AUC(t)", floor = .5) {
   k <- nlevels(d$label); d$x <- (as.integer(d$group) - 1) * (k + 1) + as.integer(d$label)
   centres <- (seq_len(nlevels(d$group)) - 1) * (k + 1) + (k + 1) / 2
-  ggplot2::ggplot(d, ggplot2::aes(x, est)) +
+  headed <- !is.null(d$head); ticks <- if (is.null(d$tick)) levels(d$group) else d$tick[match(levels(d$group), d$group)]
+  if (headed) {
+    of <- as.integer(d$head)[match(levels(d$group), d$group)]; extra <- (of - 1) * .9
+    d$x <- d$x + extra[as.integer(d$group)]; centres <- centres + extra
+    heads <- data.frame(x = as.numeric(tapply(centres, of, mean)), label = levels(d$head))
+  }
+  empty <- d[!is.finite(d$est), ]; d <- d[is.finite(d$est), ]
+  p <- ggplot2::ggplot(d, ggplot2::aes(x, est)) +
     ggplot2::geom_rect(ggplot2::aes(xmin = x - .42, xmax = x + .42, ymin = .5, ymax = pmax(est, floor), fill = colour)) +
     alt_interval(ggplot2::aes(ymin = pmax(lo, floor), ymax = hi)) +
     ggplot2::geom_text(ggplot2::aes(y = hi, label = alt_fixed(est, 2)), vjust = -.6, size = alt_size("small"), family = FIGURE_FONT,
       colour = ALT_INK) + ggplot2::scale_fill_identity() +
     (if (floor < .5) ggplot2::geom_hline(yintercept = .5, colour = ALT_MUTED, linewidth = .2, linetype = "22")) +
-    ggplot2::scale_x_continuous(breaks = centres, labels = levels(d$group), expand = ggplot2::expansion(add = .6)) +
+    ggplot2::scale_x_continuous(breaks = centres, labels = ticks, expand = ggplot2::expansion(add = .6)) +
     ggplot2::scale_y_continuous(breaks = seq(floor, 1, .1), labels = function(x) formatC(x, format = "f", digits = 1), expand = c(0, 0)) +
-    ggplot2::coord_cartesian(ylim = c(floor, 1)) + ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
+    ggplot2::coord_cartesian(ylim = c(floor, 1), clip = if (headed) "off" else "on") +
+    ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
     ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(lineheight = 1.05))
+  if (nrow(empty)) p <- p + ggplot2::annotate("text", x = empty$x, y = floor, label = "n/e", vjust = -.6,
+    size = alt_size("small"), family = FIGURE_FONT, colour = ALT_MUTED)
+  if (headed) p <- p + ggplot2::annotate("text", x = heads$x, y = 1, label = heads$label, vjust = -1.5, size = alt_size("text"),
+      family = FIGURE_FONT, colour = ALT_INK) + ggplot2::theme(plot.margin = ggplot2::margin(15, 2, 1, 1))
+  p
 }
 
 # ---- Page -------------------------------------------------------------------
@@ -331,8 +325,8 @@ alt_auc_clusters <- function(d, title = NULL, ylab = "Mean AUC(t)", floor = .5) 
 alt_panel <- function(plot, x, y, w, h, tag = NULL) list(plot = plot, x = x, y = y, w = w, h = h, tag = tag)
 ALT_HEAD <- 4.5
 # Laid over a page drawn from an export marked synthetic.
-alt_synthetic_mark <- function(height) alt_panel(grid::textGrob("SYNTHETIC LAYOUT TEST - NOT RESULTS", rot = 30,
-  gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = 28, col = paste0(ALT_ORANGE, "66"))), 0, 0, ALT_WIDTH, height)
+alt_synthetic_mark <- function(height, width = ALT_WIDTH) alt_panel(grid::textGrob("SYNTHETIC LAYOUT TEST - NOT RESULTS", rot = 30,
+  gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = 28, col = paste0(ALT_ORANGE, "66"))), 0, 0, width, height)
 alt_gtable <- function(p) if (grid::is.grob(p)) p else ggplot2::ggplotGrob(p)
 # Same left-axis and right-margin widths (stacked panels) or heights (side by side).
 alt_align <- function(plots, dimension = "widths") {

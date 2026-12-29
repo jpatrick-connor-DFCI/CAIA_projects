@@ -10,7 +10,7 @@ stopifnot(identical(ALT_PT, c(text = 7, small = 6, tag = 8)), ALT_WIDTH == 183, 
   identical(alt_pair("Platinum"), unname(ALT_BLUE)), identical(alt_pair("AVPC"), unname(ALT_INDIGO)),
   identical(alt_pair("NEPC tiers 1\u20133"), unname(ALT_INDIGO)),
   !anyDuplicated(ALT_LAB), !anyDuplicated(c(ALT_SUBTYPE, ALT_BLUE)), setequal(names(ALT_LAB), names(ALT_LAB_SHAPE)),
-  alt_theme()$plot.title$face == "plain", alt_theme()$axis.title$face == "plain")
+  alt_theme()$plot.title$face == "plain", alt_theme()$axis.title.x$face == "bold", alt_theme()$axis.title.y$face == "bold")
 
 # Names: one for the score and each comparator; abbreviations survive inside a sentence.
 stopifnot(ALT_SCORE == "XGBoost score", alt_inline(ALT_TSG) == "altered TSGs", alt_inline(ALT_GLEASON) == "gleason score")
@@ -117,7 +117,22 @@ local({
     identical(risk$data[[2]]$y, q$est), risk$layout$panel_params[[1]]$y.range[1] < 0)
 })
 
-# S7: the XGBoost score alone, in four views of the same cohorts. S9: dumbbell, risk grid and adjusted hazard ratios.
+# Figure 4a: one shared plot with a cluster per landmark; bars keep the model order and colours.
+local({
+  a <- expand.grid(model = c("XGBoost", "Age-only Cox", "Dynamic DeepHit", "Elastic-net Cox"), landmark = unname(ALT_LANDMARKS),
+    stringsAsFactors = FALSE)
+  a <- data.frame(a, estimate = .7, lower = .6, upper = .8)
+  bars <- ggplot2::ggplot_build(alt_test_auc(a))$data[[1]]; bars <- bars[order(bars$xmin), ]
+  stopifnot(nrow(bars) == 8, identical(bars$fill, rep(unname(ALT_MODEL_COLOURS[intersect(ALT_MODEL_ORDER, a$model)]), 2)))
+  # Headings sit over groups of clusters, tick text can differ from the group, and a missing estimate is written n/e.
+  d <- data.frame(group = factor(1:4), label = factor("m"), est = c(.6, NA, .7, .8), lo = .55, hi = .9, colour = ALT_NAVY,
+    head = factor(c("A", "A", "B", "B")), tick = c("Day 0", "Day 180", "Day 0", "Day 180"))
+  layers <- ggplot2::ggplot_build(alt_auc_clusters(d))$data
+  text <- unlist(lapply(layers, `[[`, "label"))
+  stopifnot(nrow(layers[[1]]) == 3, sum(text == "n/e") == 1, all(c("A", "B") %in% text))
+})
+
+# S7: the XGBoost score alone, AUC and hazard ratio. S9: bars per clinical baseline and adjusted hazard ratios.
 local({
   grDevices::cairo_pdf(tempfile(fileext = ".pdf"), family = FIGURE_FONT); on.exit(grDevices::dev.off())   # text is measured on the device
   cells <- expand.grid(landmark_days = c(0, 180), endpoint = c("platinum", "nepc_t1_t2_t3", "avpc"), stringsAsFactors = FALSE)
@@ -125,57 +140,35 @@ local({
   auc <- do.call(rbind, lapply(seq_along(cohorts), function(k) data.frame(model_family = "xgboost_cox", cells, cohort = cohorts[k],
     n = 900 / k, events = 60 / k, mean_auc = .8 - .04 * k, lower = .7 - .04 * k, upper = .9 - .04 * k)))
   auc[nrow(auc), c("mean_auc", "lower", "upper")] <- NA                      # under the event floor: counts only
-  met <- auc[auc$cohort != "Full", ]
-  difference <- data.frame(met[c("landmark_days", "endpoint", "cohort", "n", "events")], difference = met$mean_auc - .76,
-    lower = met$mean_auc - .82, upper = met$mean_auc - .72, p_boot = .2)
   hazard <- rbind(data.frame(auc[c("landmark_days", "endpoint", "cohort", "n", "events")], adjusted_for = "none"),
     data.frame(cells, cohort = "Full", n = 900, events = 60, adjusted_for = "metastatic at landmark"))
   hazard <- data.frame(hazard, hazard_ratio = 2, lower = 1.5, upper = c(40, rep(2.7, nrow(hazard) - 1)), p_value = 1e-6, p_interaction = .3)
-  distribution <- data.frame(merge(cells, expand.grid(group = c("Not metastatic at landmark", "Metastatic at landmark"), event = 0:1,
-    stringsAsFactors = FALSE)), n = 50, p05 = -1.5, p25 = -.5, p50 = 0, p75 = .5, p95 = 1.5)
-  distribution[1, c("n", "p05", "p25", "p50", "p75", "p95")] <- list(4, NA, NA, NA, NA, NA)
-  source <- list(auc = rbind(auc, transform(auc, model_family = "elastic_net_cox")), difference = difference, hazard = hazard,
-    distribution = distribution)
+  source <- list(auc = rbind(auc, transform(auc, model_family = "elastic_net_cox")), hazard = hazard)
   t <- ALT_TIDY$S7(source)
-  stopifnot(nrow(t$auc) == 18, !"model" %in% names(t$auc), nrow(t$difference) == 12, sum(t$hazard$adjusted) == 6,
-    identical(sort(unique(t$distribution$group)), c("Metastatic by landmark", "Not metastatic by landmark")))
-  moved <- source; moved$difference$difference[1] <- moved$difference$difference[1] + .01
+  stopifnot(nrow(t$auc) == 18, !"model" %in% names(t$auc), sum(t$hazard$adjusted) == 6)
+  moved <- source; moved$hazard$n[1] <- moved$hazard$n[1] - 1
   stopifnot(fails(ALT_TIDY$S7(moved), "different runs"))
   s7 <- alt_figure_S7(c(t, list(manifest = list(n_bootstrap = 1000, min_events = 10))))
-  boxes <- ggplot2::ggplot_build(alt_score_boxes(t$distribution))$data
-  stopifnot(inherits(s7$page, "alt_page"), s7$page$height < 247, grepl("minus that in all patients", s7$caption),
-    !grepl("elastic-net Cox \\(a\\)", s7$caption), nrow(boxes[[3]]) == 23, sum(grepl("^n/e", boxes[[5]]$label)) == 1)
+  stopifnot(inherits(s7$page, "alt_page"), s7$page$height < 247, !grepl("\\((c|d)\\)", s7$caption),
+    !grepl("elastic-net Cox \\(a\\)", s7$caption))
 
   std <- function(shift) data.frame(merge(cells, data.frame(model = c("compass", "baseline", "combined"), mean_auc = c(.75, .62, .78) + shift)),
-    n = 500, events = 40, lower = .5, upper = .9, note = NA)
-  sets <- c("gleason", "somatic")
-  gain <- data.frame(analysis_set = rep(sets, each = 6), cells, n = 500, events = 40, difference = .16, lower = .05, upper = .25, p_boot = .01)
-  chz <- data.frame(gain[c("analysis_set", "landmark_days", "endpoint", "n", "events")], hazard_ratio = 1.8, lower = 1.3, upper = 2.5, p_lrt = 1e-4)
-  grid <- do.call(rbind, lapply(sets, function(set) merge(data.frame(analysis_set = set, landmark_days = 180, horizon_days = 1825,
-    endpoint = unique(cells$endpoint)), expand.grid(clinical_group = if (set == "gleason") c("\u22647", "8", "9\u201310") else c("0", "1", "2\u20133"),
-      score_third = c("Low", "Middle", "High"), stringsAsFactors = FALSE))))
-  grid <- data.frame(grid, n = 40, events = 6, probability = .05 * match(grid$score_third, c("Low", "Middle", "High")), lower = .02, upper = .3)
-  grid[1, c("n", "probability", "lower", "upper")] <- list(6, NA, NA, NA)
-  source <- list(gleason = std(0), tsg = std(.02), gain = gain, hazard = chz, grid = grid)
+    n = 500, events = 40, lower = .45, upper = .9, note = NA)
+  chz <- data.frame(analysis_set = rep(c("gleason", "somatic"), each = 6), cells, n = 500, events = 40, hazard_ratio = 1.8, lower = 1.3,
+    upper = 2.5, p_lrt = 1e-4)
+  source <- list(gleason = std(0), tsg = std(.02), hazard = chz)
   t <- ALT_TIDY$S9(source)
-  stopifnot(fails(ALT_TIDY$S9(source[c("gleason", "tsg", "gain")]), "clinical_baselines_detail"),
-    fails(ALT_TIDY$S9(replace(source, "hazard", list(transform(chz, n = 499)))), "different runs"),
-    nrow(t$grid) == 54, nrow(t$hazard) == 12)
+  stopifnot(fails(ALT_TIDY$S9(source[c("gleason", "tsg")]), "clinical_baselines_detail"),
+    fails(ALT_TIDY$S9(replace(source, "hazard", list(transform(chz, n = 499)))), "different runs"), nrow(t$hazard) == 12)
   s9 <- alt_figure_S9(t)
-  tiles <- ggplot2::ggplot_build(alt_risk_grid(t$grid[t$grid$baseline == ALT_GLEASON, ], ALT_GLEASON))$data
-  stopifnot(inherits(s9$page, "alt_page"), grepl("5 years after day 180", s9$caption), nrow(tiles[[1]]) == 27,
-    sum(tiles[[1]]$fill == ALT_BAND) == 1, sum(grepl("^n/e", tiles[[2]]$label)) == 1,
-    # The darkest cell of each grid is the endpoint's colour: blue for platinum, indigo otherwise.
-    all(c(ALT_BLUE[["high"]], ALT_INDIGO[["high"]]) %in% toupper(tiles[[1]]$fill)))
-  # A dumbbell joins `from` to the estimate and marks `tick`; all three must lie on the axis.
-  d <- data.frame(label = c("a", "b"), est = c(.8, .7), lo = NA, hi = NA, from = c(.6, .65), tick = c(.75, NA), v = "x")
-  columns <- list(list(column = "v", head = "V", width = 8))
-  layers <- ggplot2::ggplot_build(alt_forest(d, 90, 30, ALT_AUC_AXIS, columns, block_titles = FALSE))$data
-  colours <- unlist(lapply(layers, function(x) if (is.null(x$colour) || is.null(x$xend)) NULL else unique(x$colour)))
-  stopifnot(ALT_STEEL %in% colours, fails(alt_forest(transform(d, from = .2), 90, 30, ALT_AUC_AXIS, columns), "outside the axis"))
+  stopifnot(inherits(s9$page, "alt_page"), s9$page$height < 247)
+  for (name in unique(t$auc$baseline)) {
+    bars <- ggplot2::ggplot_build(alt_baseline_bars(t$auc[t$auc$baseline == name, ]))$data[[1]]
+    stopifnot(nrow(bars) == 18, setequal(bars$fill, ALT_BASELINE_COLOURS), all(bars$ymin == .5))
+  }
 })
-stopifnot(identical(names(ALT_EXPORTS), c("S7", "S9", "figure6")), length(ALT_EXPORTS$S7$tables) == 4,
-  identical(unname(ALT_EXPORTS$S9$tables), c("clinical_adjusted_hazard.csv", "clinical_risk_grid.csv")))
+stopifnot(identical(names(ALT_EXPORTS), c("S7", "S9", "figure6")), length(ALT_EXPORTS$S7$tables) == 2,
+  identical(unname(ALT_EXPORTS$S9$tables), "clinical_adjusted_hazard.csv"))
 
 # The publication bundle travels with the PDF, even with the standard source offline.
 local({

@@ -5,7 +5,7 @@
 # and the Wilson intervals of Figure 2b, which come from the published class counts.
 #
 # Three figures also read a notebook export: S7 the two-definition metastatic tables from notebook 04
-# (metastatic_transfer_union/), S9 its adjusted hazard ratios and risk grid (clinical_baselines_detail/), and
+# (metastatic_transfer_union/), S9 its adjusted hazard ratios (clinical_baselines_detail/), and
 # Figure 6 the tested-only and alteration odds ratios from notebook 05_NE_specificity (ne_specificity/).
 # Without the last, Figure 6 keeps the standard rows alone; S7 and S9 need theirs.
 
@@ -100,7 +100,7 @@ ALT_FIGURES <- list(
   S8 = list(section = "supplement", source = "S8_nepc_tier_specificity", file = "S8_nepc_tier_specificity",
     tables = c(hazard = alt_component(1), auc = alt_component(2))),
   S9 = list(section = "supplement", source = "S9_clinical_increment_alternate", file = "S9_clinical_increment_alternate",
-    tables = c(gleason = alt_component(1), tsg = alt_component(2), gain = alt_component(3))),
+    tables = c(gleason = alt_component(1), tsg = alt_component(2))),
   S10 = list(section = "supplement", source = "S10_score_drivers", file = "S10_score_drivers",
     tables = c(shap = alt_component(1), gap = alt_component(2))))
 
@@ -112,10 +112,9 @@ alt_md5 <- function(path) unname(tools::md5sum(path))
 # Notebook exports: a folder with its own figure_manifest.json, written last.
 ALT_EXPORTS <- list(
   S7 = list(root = "metastatic_union_root", figure = "S7_metastatic_transfer_union", notebook = "04_federated_transfer",
-    tables = c(auc = "metastatic_mean_auc.csv", difference = "metastatic_difference.csv",
-      distribution = "metastatic_score_distribution.csv", hazard = "metastatic_hazard.csv")),
+    tables = c(auc = "metastatic_mean_auc.csv", hazard = "metastatic_hazard.csv")),
   S9 = list(root = "clinical_detail_root", figure = "S9_clinical_baselines_detail", notebook = "04_federated_transfer",
-    tables = c(hazard = "clinical_adjusted_hazard.csv", grid = "clinical_risk_grid.csv")),
+    tables = c(hazard = "clinical_adjusted_hazard.csv")),
   figure6 = list(root = "ne_specificity_root", figure = "06_ne_specificity", tables = c(specificity = "odds_ratios.csv"),
     notebook = "05_NE_specificity"))
 
@@ -315,22 +314,18 @@ ALT_TIDY <- list(
       item = alt_threshold(t$items$display_item), needed = t$items$M, of = t$items$N)),
   S5 = function(t) c(list(auc = alt_tidy_test_auc(t$auc)), alt_tidy_features(t)),
   S6 = function(t) list(auc = alt_tidy_auc(t$auc)),
-  # The XGBoost score only. The paired differences must be those of the mean AUC(t) rows.
+  # The XGBoost score only. Both tables must count the same patients.
   S7 = function(t) {
     cohort <- function(x) alt_recode(x, c(Full = "All patients", "Metastatic any" = "Metastatic, any time",
       "Metastatic at landmark" = "Metastatic by landmark", "Not metastatic at landmark" = "Not metastatic by landmark"), "metastatic cohort")
-    a <- t$auc[t$auc$model_family == "xgboost_cox", ]; d <- t$difference; h <- t$hazard; q <- t$distribution
-    cell <- function(x, cohort = x$cohort) paste(x$endpoint, x$landmark_days, cohort)
-    implied <- a$mean_auc[match(cell(d), cell(a))] - a$mean_auc[match(cell(d, "Full"), cell(a))]
-    if (!identical(is.finite(d$difference), is.finite(implied)) || any(abs(d$difference - implied) > 1e-6, na.rm = TRUE))
-      stop("S7: the paired differences and the mean AUC(t) table come from different runs; rerun the S7 cells of notebook 04")
+    a <- t$auc[t$auc$model_family == "xgboost_cox", ]; h <- t$hazard
+    cell <- function(x) paste(x$endpoint, x$landmark_days, x$cohort, x$n, x$events)
+    if (!all(cell(h[h$adjusted_for == "none", ]) %in% cell(a)))
+      stop("S7: the hazard ratios and the mean AUC(t) table come from different runs; rerun the S7 cells of notebook 04")
     key <- function(x) data.frame(landmark_days = x$landmark_days, endpoint = alt_endpoint(x$endpoint))
     list(auc = cbind(key(a), cohort = cohort(a$cohort), n = a$n, events = a$events, estimate = a$mean_auc, lower = a$lower, upper = a$upper),
-      difference = cbind(key(d), cohort = cohort(d$cohort), n = d$n, events = d$events, estimate = d$difference, lower = d$lower,
-        upper = d$upper, p_boot = d$p_boot),
       hazard = cbind(key(h), cohort = cohort(h$cohort), adjusted = h$adjusted_for != "none", n = h$n, events = h$events,
-        estimate = h$hazard_ratio, lower = h$lower, upper = h$upper, p_value = h$p_value, p_interaction = h$p_interaction),
-      distribution = cbind(key(q), group = cohort(q$group), event = q$event == 1, n = q$n, q[grep("^p[0-9]+$", names(q))]))
+        estimate = h$hazard_ratio, lower = h$lower, upper = h$upper, p_value = h$p_value, p_interaction = h$p_interaction))
   },
   S8 = function(t) {
     outcome <- c(t1_t2_t3 = "Tiers 1\u20133", t2_t3_no_t1 = "Tiers 2\u20133, never tier 1", t3_no_t1_t2 = "Tier 3, never tier 1 or 2")
@@ -346,23 +341,16 @@ ALT_TIDY <- list(
       warning("S9 source omitted low-event estimates. Rerun the clinical_baselines cell in notebook 04 and refresh standard S9.")
     if (is.null(t$hazard)) stop("S9: no clinical_baselines_detail export; rerun the S9 cell of notebook 04")
     baseline <- function(x) alt_recode(x, c(gleason = ALT_GLEASON, somatic = alt_inline(ALT_TSG)), "analysis set")
-    # The detail tables are cut from the same analysis cells as the mean AUC(t) rows.
+    # The hazard ratios are from the same analysis cells as the mean AUC(t) rows.
     cells <- function(d, set, n, events) paste(set, d$endpoint, d$landmark_days, n, events)
     if (!all(cells(t$hazard, t$hazard$analysis_set, t$hazard$n, t$hazard$events) %in%
-        cells(t$gain, t$gain$analysis_set, t$gain$n, t$gain$events)))
+        c(cells(t$gleason, "gleason", t$gleason$n, t$gleason$events), cells(t$tsg, "somatic", t$tsg$n, t$tsg$events))))
       stop("S9: the detail export and the standard figure come from different runs; rerun the S9 cell of notebook 04, ",
         "then final_figure_data_prep.R and run_figure_render.R")
     list(hazard = data.frame(baseline = baseline(t$hazard$analysis_set), endpoint = alt_endpoint(t$hazard$endpoint),
         landmark_days = t$hazard$landmark_days, n = t$hazard$n, events = t$hazard$events, estimate = t$hazard$hazard_ratio,
         lower = t$hazard$lower, upper = t$hazard$upper, p_value = t$hazard$p_lrt),
-      grid = data.frame(baseline = baseline(t$grid$analysis_set), endpoint = alt_endpoint(t$grid$endpoint),
-        landmark_days = t$grid$landmark_days, horizon_days = t$grid$horizon_days, group = t$grid$clinical_group,
-        third = t$grid$score_third, n = t$grid$n, events = t$grid$events, probability = t$grid$probability,
-        lower = t$grid$lower, upper = t$grid$upper),
-      auc = rbind(one(t$gleason, ALT_GLEASON, "Gleason"), one(t$tsg, alt_inline(ALT_TSG), "TSGs")),
-      gain = data.frame(baseline = alt_recode(t$gain$analysis_set, c(gleason = ALT_GLEASON, somatic = alt_inline(ALT_TSG)), "analysis set"),
-        endpoint = alt_endpoint(t$gain$endpoint), landmark_days = t$gain$landmark_days, n = t$gain$n, events = t$gain$events,
-        estimate = t$gain$difference, lower = t$gain$lower, upper = t$gain$upper, p_boot = t$gain$p_boot))
+      auc = rbind(one(t$gleason, ALT_GLEASON, "Gleason"), one(t$tsg, alt_inline(ALT_TSG), "TSGs")))
   },
   S10 = function(t) list(
     shap = data.frame(endpoint = alt_endpoint(t$shap$endpoint), flagged = t$shap$n_flagged_cases, cases = t$shap$n_cases,

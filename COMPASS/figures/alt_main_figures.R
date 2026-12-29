@@ -45,11 +45,11 @@ alt_figure2 <- function(t) {
   # Shares too narrow for their label are written above the bar.
   k$inside <- k$fraction > .1; k$text <- paste0(alt_fixed(100 * k$fraction, 1), "%")
   c_panel <- ggplot2::ggplot(k, ggplot2::aes(fraction, row)) +
-    ggplot2::geom_col(ggplot2::aes(fill = subtype), width = .42, colour = "white", linewidth = .3) +
+    ggplot2::geom_col(ggplot2::aes(fill = subtype), width = .504, colour = "white", linewidth = .3) +
     ggplot2::geom_text(data = k[k$inside, ], ggplot2::aes(x = mid, label = text), 
       colour = ifelse(k$subtype[k$inside] == "PRAD", ALT_INK, "white"), size = alt_size("small"), family = FIGURE_FONT) +
     ggplot2::geom_text(data = k[!k$inside, ], ggplot2::aes(x = ifelse(subtype == "NEPC", .968, .955), label = text,
-      hjust = ifelse(subtype == "NEPC", 0, 1)), nudge_y = .32, size = alt_size("small"), family = FIGURE_FONT, colour = ALT_INK) +
+      hjust = ifelse(subtype == "NEPC", 0, 1)), nudge_y = .345, size = alt_size("small"), family = FIGURE_FONT, colour = ALT_INK) +
     ggplot2::scale_fill_manual(values = ALT_SUBTYPE) +
     ggplot2::scale_x_continuous(breaks = seq(0, 1, .25), labels = function(x) paste0(100 * x, "%"), expand = ggplot2::expansion(mult = c(0, .02))) +
     ggplot2::coord_cartesian(clip = "off") + ggplot2::labs(x = "Patients", y = NULL) + alt_theme() +
@@ -59,7 +59,7 @@ alt_figure2 <- function(t) {
   p$group <- factor(p$group, rev(p$group))
   p$text <- paste0(alt_fixed(100 * p$estimate, 1), "%  (", alt_events(p$events, p$n), ")")
   d <- ggplot2::ggplot(p, ggplot2::aes(estimate, group)) +
-    ggplot2::geom_col(width = .44, fill = ALT_BLUE[["high"]]) +
+    ggplot2::geom_col(width = .528, fill = ALT_BLUE[["high"]]) +
     ggplot2::geom_errorbar(ggplot2::aes(xmin = lower, xmax = upper), orientation = "y", width = .16, linewidth = .85, colour = "white") +
     ggplot2::geom_errorbar(ggplot2::aes(xmin = lower, xmax = upper), orientation = "y", width = .16, linewidth = .35, colour = ALT_INK) +
     ggplot2::geom_text(ggplot2::aes(x = upper + .018, label = text), hjust = 0, size = alt_size("small"),
@@ -72,14 +72,14 @@ alt_figure2 <- function(t) {
   odds <- grid::textGrob(parse(text = paste0("'Odds ratio ", alt_fixed(t$enrichment$OR, 1), ", '*", alt_p(t$enrichment$p_value, TRUE))),
     gp = alt_gp("text"))
   key <- data.frame(label = names(ALT_SUBTYPE), colour = unname(ALT_SUBTYPE), shape = 22)
-  page <- alt_page(107, list(
+  page <- alt_page(114, list(
     alt_panel(a, 0, 0, 77, 63.5, "a"),
     alt_panel(b, 83, 0, 100, 59, "b"),
     alt_panel(alt_key_grob(transform(key, shape = 21), 100), 83, 59.5, 100, 4),
-    alt_panel(c_panel, 0, 66, 84, 35, "c"),
-    alt_panel(alt_key_grob(key, 84), 0, 102, 84, 4),
-    alt_panel(d, 91, 66, 92, 35, "d"),
-    alt_panel(odds, 91, 102, 92, 4)))
+    alt_panel(c_panel, 0, 66, 84, 42, "c"),
+    alt_panel(alt_key_grob(key, 84), 0, 109, 84, 4),
+    alt_panel(d, 91, 66, 92, 42, "d"),
+    alt_panel(odds, 91, 109, 92, 4)))
   list(page = page, caption = paste0("Figure 2. Large language model (LLM) classification of prostate cancer subtypes in the ",
     "DFCI analysis cohort.\n\n(a) LLM labels against manual chart review among ", sum(m$n), " reviewed patients; cells give ",
     "patients and shading the share of each chart-review row. (b) One-vs-rest accuracy, precision, recall and specificity by subtype. ",
@@ -110,14 +110,22 @@ alt_volcano <- function(d, landmark, ylab = TRUE) {
     ggrepel::geom_text_repel(ggplot2::aes(label = text), size = alt_size("text"), family = FIGURE_FONT, colour = ALT_INK,
       segment.size = .15, segment.colour = ALT_MUTED, min.segment.length = .1, box.padding = .22, point.padding = .12,
       max.overlaps = Inf, seed = 1, force = 2, nudge_x = shift, nudge_y = lift, max.time = 3, max.iter = 50000) +
-    ggplot2::geom_point(ggplot2::aes(fill = category, shape = category), colour = "white", size = 1.7, stroke = .2) +
+    ggplot2::geom_point(ggplot2::aes(fill = category, shape = category), colour = "white", size = 2.125, stroke = .2) +
     ggplot2::scale_fill_manual(values = ALT_LAB) + ggplot2::scale_shape_manual(values = ALT_LAB_SHAPE) +
     ggplot2::scale_x_log10(limits = c(1, 1.8), breaks = c(1, 1.2, 1.4, 1.6, 1.8), expand = ggplot2::expansion(mult = c(.01, .03))) +
     ggplot2::scale_y_continuous(limits = c(0, 33), breaks = c(0, 10, 20, 30), labels = c("0", "10", "20", "\u226530"),
       expand = ggplot2::expansion(mult = c(0, 0))) +
     ggplot2::coord_cartesian(clip = "off") +
-    ggplot2::labs(x = paste("Hazard ratio per SD in the risk direction at", landmark), y = if (ylab) expression(-log[10]*" "*italic(q)) else NULL) + alt_theme()
+    ggplot2::labs(x = "Hazard ratio per SD (log scale)", y = if (ylab) expression(bold(-log[10]*"("*q*")")) else NULL,
+      title = landmark) + alt_theme()
 }
+# What the horizontal axis of both volcano plots means, as in the standard figure: an arrow away from 1.
+alt_direction_guide <- function(x = c(.22, .78)) grid::gTree(children = grid::gList(
+  grid::segmentsGrob(x[1], alt_mm(5.2), x[2], alt_mm(5.2), arrow = grid::arrow(length = alt_mm(1.6), type = "closed"),
+    gp = grid::gpar(col = ALT_INK, fill = ALT_INK, lwd = 1.1)),
+  grid::segmentsGrob(x[1], alt_mm(4.4), x[1], alt_mm(6), gp = grid::gpar(col = ALT_INK, lwd = 1.1)),
+  grid::textGrob("1", grid::unit(x[1], "npc") - alt_mm(1.8), alt_mm(5.2), gp = alt_gp("text")),
+  grid::textGrob("Larger association with platinum hazard in the labeled direction", .5, alt_mm(1.8), gp = alt_gp("text"))))
 alt_trajectory <- function(d, ylab) {
   d$status <- ifelse(d$stratum == 1, "Platinum", "No platinum"); d$months <- d$t_mid / 30.4375
   colours <- c("No platinum" = ALT_NEUTRAL, Platinum = ALT_BLUE[["high"]])
@@ -131,7 +139,7 @@ alt_trajectory <- function(d, ylab) {
 }
 alt_figure3 <- function(t) {
   trajectory <- function(lab, unit) alt_trajectory(t$trajectory[t$trajectory$lab == lab, ],
-    parse(text = sprintf("'Mean '*log[10]*'(1 + %s)'", unit)))
+    parse(text = sprintf("bold('Mean '*log[10]*'(1 + %s)')", unit)))
   # PSA and testosterone are androgen-axis values, so their groups take that colour: lighter bottom, darker top 20%.
   km <- function(lab) { s <- t$km_stats[t$km_stats$lab == lab, ]
     alt_km(t$km[t$km$lab == lab, ], alt_quintile_groups(c(s$n_bottom, s$n_top), c(s$events_bottom, s$events_top), unname(ALT_INDIGO)),
@@ -139,21 +147,22 @@ alt_figure3 <- function(t) {
   align <- function(...) alt_align(lapply(list(...), function(plot)
     plot + ggplot2::theme(axis.text = ggplot2::element_text(size = ALT_PT[["text"]]))))
   left <- align(alt_volcano(t$volcano, "ADT day 0"), trajectory("PSA", "PSA"), trajectory("Testosterone", "testosterone"))
-  right <- align(alt_volcano(t$volcano, "ADT day 180"), km("PSA"), km("Testosterone"))
+  right <- align(alt_volcano(t$volcano, "ADT day 180", ylab = FALSE), km("PSA"), km("Testosterone"))
   status <- data.frame(label = c("No platinum", "Platinum"), colour = c(ALT_NEUTRAL, ALT_BLUE[["high"]]), shape = NA)
   W <- 89; x2 <- 94
   # Split 5% of the original 66 mm top row evenly between the two lower rows.
   top <- 66 * .95; lower <- 44 + (66 - top) / 2
-  y2 <- top + 8; y3 <- y2 + lower + 2
-  page <- alt_page(168, list(
+  y2 <- top + 16; y3 <- y2 + lower + 2
+  page <- alt_page(176, list(
     alt_panel(left[[1]], 0, 0, W, top, "a"),
     alt_panel(right[[1]], x2, 0, W, top, "b"),
     alt_panel(alt_key_grob(alt_lab_key(t$volcano$category), ALT_WIDTH, role = "text"), 0, top + .5, ALT_WIDTH, 4),
+    alt_panel(alt_direction_guide(), 0, top + 5.5, ALT_WIDTH, 8),
     alt_panel(left[[2]], 0, y2, W, lower, "c"),
     alt_panel(right[[2]], x2, y2, W, lower, "d"),
     alt_panel(left[[3]], 0, y3, W, lower, "e"),
     alt_panel(right[[3]], x2, y3, W, lower, "f"),
-    alt_panel(alt_key_grob(status, W, role = "text"), 0, 164, W, 4)))
+    alt_panel(alt_key_grob(status, W, role = "text"), 0, 172, W, 4)))
   n <- table(t$volcano$landmark)
   list(page = page, caption = paste0("Figure 3. Pooled laboratory associations with platinum treatment across four sites.\n\n",
     "(a,b) Federated univariable Cox associations of pre-landmark mean laboratory values at ADT day 0 (a; ", n[["ADT day 0"]],
@@ -191,23 +200,22 @@ alt_feature_panels <- function(t) {
   list(en = list(left[[1]], right[[1]]), gain = list(left[[2]], right[[2]]), rows = c(en = rows(en), gain = rows(gain)),
     categories = c(en$category, gain$category))
 }
-# Bars from chance for each landmark: age-only baselines in grey, laboratory models in blue, XGBoost (the model
-# carried to Figures 5 and 6) dark.
-alt_test_auc <- function(t) {
-  a <- t$auc; names <- sub("^(Age-only|Elastic-net|Dynamic) ", "\\1\n", ALT_MODEL_ORDER)
-  a$label <- factor(names[match(a$model, ALT_MODEL_ORDER)], names[ALT_MODEL_ORDER %in% a$model])
-  a$colour <- ifelse(grepl("^Age", a$model), ALT_NEUTRAL, ifelse(a$model == "XGBoost", ALT_NAVY, ALT_STEEL))
-  alt_align(lapply(unname(ALT_LANDMARKS), function(day) alt_auc_bars(data.frame(label = a$label, est = a$estimate, lo = a$lower,
-    hi = a$upper, colour = a$colour)[a$landmark == day, ], day)), "heights")
-}
-alt_model_figure <- function(t, auc_h = 36, pitch = 3.1) {
-  width <- 160; gap <- 5; W <- (width - gap) / 2; x2 <- W + gap
-  f <- alt_feature_panels(t); y <- auc_h + 3; auc <- alt_test_auc(t)
-  h <- ALT_HEAD + 14 + pitch * f$rows; y2 <- y + h[["en"]] + 2; y3 <- y2 + h[["gain"]] + .8
+# Bars from chance, one cluster per landmark: age-only baselines in grey, XGBoost (the model carried to Figures 5 and 6)
+# dark, and the other models in the colours of S6.
+ALT_MODEL_COLOURS <- c("Age-only Cox" = ALT_NEUTRAL, "Age-only XGBoost" = ALT_RULE, "Elastic-net Cox" = ALT_STEEL,
+  XGBoost = ALT_NAVY, "Dynamic DeepHit" = ALT_PALE)
+alt_test_auc <- function(a) alt_auc_clusters(data.frame(group = factor(a$landmark, unname(ALT_LANDMARKS)),
+  label = alt_order(a$model, ALT_MODEL_ORDER), est = a$estimate, lo = a$lower, hi = a$upper,
+  colour = alt_recode(a$model, ALT_MODEL_COLOURS, "model")))
+alt_model_figure <- function(t, auc_h = 38, pitch = 3.1) {
+  width <- 160; gap <- 3; W <- (width - gap) / 2; x2 <- W + gap
+  f <- alt_feature_panels(t); models <- levels(alt_order(t$auc$model, ALT_MODEL_ORDER))
+  h <- ALT_HEAD + 11.5 + pitch * f$rows; y <- auc_h + 5; y2 <- y + h[["en"]] + .5; y3 <- y2 + h[["gain"]] + .3
   category <- alt_lab_key(f$categories); category$shape <- 21
-  alt_page(y3 + 4.5, list(
-    alt_panel(auc[[1]], 0, 0, W, auc_h, "a"),
-    alt_panel(auc[[2]], x2, ALT_HEAD, W, auc_h - ALT_HEAD),
+  model <- data.frame(label = models, colour = unname(ALT_MODEL_COLOURS[models]), shape = 22)
+  alt_page(y3 + 4, list(
+    alt_panel(alt_test_auc(t$auc), 0, 0, width, auc_h, "a"),
+    alt_panel(alt_key_grob(model, width), 0, auc_h + .2, width, 4),
     alt_panel(f$en[[1]], 0, y, W, h[["en"]], "b"),
     alt_panel(f$en[[2]], x2, y + ALT_HEAD, W, h[["en"]] - ALT_HEAD),
     alt_panel(f$gain[[1]], 0, y2, W, h[["gain"]], "c"),
@@ -223,7 +231,7 @@ ALT_MODEL_NOTE <- paste("Models were trained on pooled Dana-Farber, Fred Hutch, 
   "CBC, complete blood count; CMP, comprehensive metabolic panel; LFT, liver function test; SD, standard deviation.")
 alt_figure4 <- function(t) list(page = alt_model_figure(t), caption = paste0(
   "Figure 4. Federated multivariable laboratory models of platinum treatment.\n\n(a) Mean AUC(t) in held-out test patients at ADT ",
-  "days 0 and 180, for models trained on all four sites and age-only baselines (grey); XGBoost, the model carried forward, is dark. ",
+  "days 0 and 180, for models trained on all four sites and an age-only baseline (grey); XGBoost, the model carried forward, is dark. ",
   "Bars start at 0.5 (no discrimination), lines are 95% confidence intervals and the value is written above. (b) The ", ALT_TOP,
   " largest elastic-net Cox coefficients at each landmark, as hazard ratios per SD on a logarithmic axis: above 1, higher platinum ",
   "hazard given the other features. (c) The ", ALT_TOP, " largest XGBoost split gains. ", ALT_FEATURE_NOTE, "\n\n", ALT_NO_ADJUSTMENT,
@@ -237,7 +245,7 @@ alt_transfer_auc <- function(a) {
     colour = unname(ALT_DAY_COLOURS[as.character(a$landmark_days)])))
 }
 alt_figure5 <- function(t) {
-  discrimination <- alt_transfer_auc(t$auc)
+  W <- 1.15 * ALT_WIDTH; discrimination <- alt_transfer_auc(t$auc)
   auc_key <- data.frame(label = unname(ALT_LANDMARKS), colour = unname(ALT_DAY_COLOURS), shape = 22)
   shown <- c("Platinum", "NEPC tiers 1\u20133", "AVPC")
   # Curves take the colour of their endpoint, as in Figure 1e: blue for platinum, indigo for NEPC and AVPC.
@@ -251,9 +259,9 @@ alt_figure5 <- function(t) {
       label = factor(h$landmark_days, c(0, 180)), colour = ALT_DAY_COLOURS[as.character(h$landmark_days)],
       est = h$estimate, lo = h$lower, hi = h$upper,
       filled = h$landmark_days == 180, ci = alt_ci(h$estimate, h$lower, h$upper), p = alt_p(h$p_value)),
-    ALT_WIDTH, 35.5, alt_axis(c(.75, 6), c(1, 2, 4), "Hazard ratio", ref = 1, log = TRUE),
+    W, 39.5, alt_axis(c(.75, 6), c(1, 2, 4), "Hazard ratio", ref = 1, log = TRUE),
     list(list(column = "ci", head = "HR (95% CI)", width = 16.8), list(column = "p", head = "italic(P)", width = 13.4, parse = TRUE, parse_head = TRUE)),
-    group_w = 30, label_w = 0, block_gap = 3.5, group_gap = .4)
+    group_w = 32, label_w = 0, block_gap = 4.5, group_gap = .4)
   # Every stratifier splits all patients in two, so the three contrasts are like for like.
   p <- t$probability; strata <- c(score_half = ALT_SCORE, gleason_group = ALT_GLEASON, trio_group = ALT_TSG)
   short <- c("Lower half" = "Lower", "Upper half" = "Upper"); p$name <- ifelse(p$group %in% names(short), short[p$group], p$group)
@@ -263,13 +271,13 @@ alt_figure5 <- function(t) {
     alt_probability_points(data.frame(x = d$x, label = paste0(d$name, "\n", alt_events(d$events, d$n)), est = 100 * d$probability,
       lo = 100 * d$probability_lo, hi = 100 * d$probability_hi, colour = alt_pair(endpoint)[1 + (d$tier == "high")]), heads,
       ylab = paste("5-year", sub(" .*", "", endpoint), "risk (%)")) }), "heights")
-  x <- c(0, 62, 124)
-  page <- alt_page(171, c(list(alt_panel(discrimination, 0, 0, ALT_WIDTH, 39, "a"),
-      alt_panel(alt_key_grob(auc_key, ALT_WIDTH), 0, 39.5, ALT_WIDTH, 4)),
-    lapply(1:3, function(i) alt_panel(km[[i]], x[i], 45, 59, 42, letters[i + 1])),
-    list(alt_panel(e, 0, 89, ALT_WIDTH, 40, "e"),
-      alt_panel(alt_key_grob(ALT_LANDMARK_KEY, ALT_WIDTH), 0, 89, ALT_WIDTH, 4)),
-    lapply(1:3, function(i) alt_panel(points[[i]], x[i], 130, 59, 41, letters[i + 5]))))
+  gap <- 3; w <- (W - 2 * gap) / 3; x <- (0:2) * (w + gap)
+  page <- alt_page(175, c(list(alt_panel(discrimination, 0, 0, W, 39, "a"),
+      alt_panel(alt_key_grob(auc_key, W), 0, 39.5, W, 4)),
+    lapply(1:3, function(i) alt_panel(km[[i]], x[i], 45, w, 42, letters[i + 1])),
+    list(alt_panel(e, 0, 89, W, 44, "e"),
+      alt_panel(alt_key_grob(ALT_LANDMARK_KEY, W), 0, 89, W, 4)),
+    lapply(1:3, function(i) alt_panel(points[[i]], x[i], 134, w, 41, letters[i + 5]))), width = W)
   list(page = page, caption = paste0("Figure 5. Transfer of the platinum-trained federated XGBoost model to Dana-Farber.\n\n",
     "The model was trained at Fred Hutch, Johns Hopkins and Memorial Sloan Kettering and applied unchanged. (a) Mean AUC(t) ",
     "for each endpoint at ADT day 0 and day 180. Bars start at 0.5 and vertical lines show 95% confidence intervals. ",
