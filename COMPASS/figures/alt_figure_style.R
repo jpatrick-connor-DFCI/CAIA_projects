@@ -2,11 +2,11 @@
 # map and one page grid, all at final print size. Nothing here changes the standard figures.
 #
 # Every page is ALT_WIDTH wide, so text, marks and lines keep one relative size when the figures are placed at one
-# width. At 183 mm (double column) the 7, 6 and 5 pt text prints at 6.1, 5.2 and 4.4 pt. Text roles:
-#   tag 8 bold    panel letters
-#   text 7 bold   panel, block and strip titles, axis titles
-#   text 7        row and feature names, and names of groups of rows
-#   small 6       ticks, values, counts, column heads and keys (5 pt exponents)
+# width. At 183 mm (double column) the 8.5, 7.5 and 6 pt text prints at 7.4, 6.5 and 5.2 pt. Text roles:
+#   tag 10 bold   panel letters
+#   text 8.5 bold panel, block and strip titles, axis titles
+#   text 8.5      row and feature names, and names of groups of rows
+#   small 7.5     ticks, values, counts, column heads and keys (6 pt exponents)
 # The colours are those of Figure 1 (read from the drawing commands of its PDF) and keep the meaning they have there:
 #   ink        text, axes and model estimates; an open point is ADT day 0, a filled point ADT day 180
 #   blue       platinum treatment; the lighter blue is the lower-score group, the darker the higher
@@ -18,12 +18,13 @@
 
 ALT_WIDTH <- 210; ALT_GAP <- 4                                # mm, page and space between panels
 ALT_COLUMN <- (ALT_WIDTH - ALT_GAP) / 2; ALT_THIRD <- (ALT_WIDTH - 2 * ALT_GAP) / 3   # panel in a row of two and three
-ALT_BARS <- 44                                                # mm, height of a row of AUC bars with its letter
-ALT_PT <- c(text = 7, small = 6, tag = 8)                     # points
+ALT_BARS <- 50                                                # mm, height of a row of AUC bars with its letter
+ALT_PT <- c(text = 8.5, small = 7.5, tag = 10); ALT_EXPONENT <- 6   # points
+ALT_STEP <- 3.9                                               # mm, between lines of a key inside a panel
 ALT_INK <- "#15213A"; ALT_MUTED <- "#5D6880"; ALT_RULE <- "#C9D1DC"; ALT_BAND <- "#EDF2F7"
 ALT_LINE <- .5                                                # ggplot linewidth, axes and ticks (about 1 pt)
 ALT_THIN <- .2; ALT_CI <- .4; ALT_CURVE <- .55                # reference lines, intervals and stems, curves
-ALT_POINT <- 1.45; ALT_DOT <- 1.8                             # estimate with an interval, end of a lollipop
+ALT_POINT <- 1.7; ALT_DOT <- 2                             # estimate with an interval, end of a lollipop
 ALT_NAVY <- ALT_INK; ALT_NEUTRAL <- "#9AA6B8"; ALT_STEEL <- "#4377A4"; ALT_ORANGE <- "#D58213"; ALT_PALE <- "#BFD4E6"
 ALT_BLUE <- c(low = "#51B9F5", high = "#17699C"); ALT_INDIGO <- c(low = "#7F78DA", high = "#37308F"); ALT_INDIGO_PALE <- "#BDB9EC"
 ALT_SUBTYPE <- c(PRAD = ALT_PALE, AVPC = "#5A53C6", NEPC = "#37308F")
@@ -94,7 +95,7 @@ alt_key_grob <- function(marks, W, H = 4, gap = 5, x0 = 0, center = TRUE, role =
   text <- lapply(marks$label, function(s) if (isTRUE(marks$parse[1])) parse(text = s) else s)
   label_w <- vapply(text, function(s) grid::convertWidth(grid::grobWidth(
     grid::textGrob(s, gp = alt_gp(role))), "mm", valueOnly = TRUE), numeric(1))
-  w <- 4 + label_w; at <- x0 + cumsum(c(0, head(w + gap, -1)))
+  w <- 4.3 + label_w; at <- x0 + cumsum(c(0, head(w + gap, -1)))
   if (center) at <- at + (W - x0 - sum(w) - gap * (length(w) - 1)) / 2
   grobs <- lapply(seq_along(at), function(i) {
     is_line <- is.na(marks$shape[i])
@@ -102,14 +103,23 @@ alt_key_grob <- function(marks, W, H = 4, gap = 5, x0 = 0, center = TRUE, role =
     grid::gList(
       if (is_line) grid::segmentsGrob(alt_mm(at[i]), alt_mm(H / 2), alt_mm(at[i] + 3), alt_mm(H / 2),
         gp = grid::gpar(col = marks$colour[i], lwd = 1.6, lineend = "butt")) else
-        grid::pointsGrob(alt_mm(at[i] + 1.7), alt_mm(H / 2), pch = marks$shape[i], size = alt_mm(1.7),
+        grid::pointsGrob(alt_mm(at[i] + 1.7), alt_mm(H / 2), pch = marks$shape[i], size = alt_mm(2),
           gp = grid::gpar(col = marks$colour[i], fill = fill, lwd = .8)),
-      grid::textGrob(text[[i]], alt_mm(at[i] + 4), alt_mm(H / 2), hjust = 0, gp = alt_gp(role)))
+      grid::textGrob(text[[i]], alt_mm(at[i] + 4.3), alt_mm(H / 2), hjust = 0, gp = alt_gp(role)))
   })
   grid::gTree(children = do.call(grid::gList, unlist(lapply(grobs, as.list), recursive = FALSE) |>
     Filter(f = grid::is.grob)))
 }
 ALT_DAY_COLOURS <- c("0" = ALT_MUTED, "180" = ALT_NAVY)
+# Hazard-ratio points are circles when the test passes 0.05 and diamonds when it does not.
+ALT_TEST_SHAPES <- c(significant = 21, not = 23)
+# The same key with the two test shapes after it; `marks` has plain labels. The shapes are grey, or white where grey is a group.
+alt_test_key <- function(marks, fill = ALT_NEUTRAL, test = "italic(P)") {
+  if (is.null(marks$fill)) marks$fill <- marks$colour
+  rbind(data.frame(marks[c("label", "colour", "shape", "fill")], parse = TRUE) |> transform(label = paste0("'", label, "'")),
+    data.frame(label = paste0(test, c("*' < 0.05'", "*' \u2265 0.05'")), colour = if (fill == "white") ALT_NAVY else fill,
+      shape = unname(ALT_TEST_SHAPES), fill = fill, parse = TRUE))
+}
 ALT_LANDMARK_KEY <- data.frame(label = c("Day 0", "Day 180"), colour = unname(ALT_DAY_COLOURS), shape = 21,
   fill = c("white", ALT_NAVY))
 alt_lab_key <- function(present) {
@@ -117,7 +127,7 @@ alt_lab_key <- function(present) {
   data.frame(label = present, colour = unname(ALT_LAB[present]), shape = unname(ALT_LAB_SHAPE[present]))
 }
 # Line key: one line per label, stacked down from `top` (mm below the top edge) or up from `y` (npc).
-alt_line_key <- function(labels, colours, x = grid::unit(.04, "npc"), y = .05, step = 3.1, top = NULL, role = "small") {
+alt_line_key <- function(labels, colours, x = grid::unit(.04, "npc"), y = .05, step = ALT_STEP, top = NULL, role = "small") {
   n <- length(labels)
   grid::gTree(children = do.call(grid::gList, unlist(lapply(seq_len(n), function(i) {
     at <- if (is.null(top)) grid::unit(y, "npc") + alt_mm(step * (n - i) + 1) else grid::unit(1, "npc") - alt_mm(top + step * (i - 1))
@@ -132,6 +142,7 @@ alt_inset_key <- function(labels, colours, x = .04, ...) ggplot2::annotation_cus
 # The one form used for every estimate with an interval. Drawn in millimetres on a W x H canvas, so text columns,
 # rows and axes line up across blocks and figures.
 #   d       one row per estimate: block, group, label (factors set the order), est, lo, hi, filled, colour,
+#           significant (a circle, otherwise a diamond; circles without the column),
 #           plus the columns named in `text`.
 #   axes    one axis, or a list named by block: limits, breaks, labels, log, ref, title.
 #   italic  groups set in italics (gene symbols)
@@ -143,22 +154,24 @@ alt_axis <- function(limits, breaks, title, ref = NULL, log = FALSE, labels = NU
 ALT_AUC_AXIS <- alt_axis(c(.4, 1), seq(.4, 1, .2), "Mean AUC(t)", ref = .5, labels = c("0.4", "0.6", "0.8", "1.0"))
 
 alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap = 4, group_gap = .55,
-                       headers = TRUE, block_titles = TRUE, bottom = 7.2,
+                       headers = TRUE, block_titles = TRUE, bottom = 8.7,
                        italic = character(), bars = NULL) {
   factorise <- function(x) if (is.factor(x)) droplevels(x) else factor(x, unique(x))
   for (column in c("block", "group", "label")) d[[column]] <- factorise(if (is.null(d[[column]])) "" else d[[column]])
   if (is.null(d$filled)) d$filled <- TRUE
   if (is.null(d$colour)) d$colour <- ALT_NAVY
+  if (is.null(d$significant)) d$significant <- TRUE
+  if (anyNA(d$significant[is.finite(d$est)])) stop("alt_forest: an estimate has no P value to set its shape")
   blocks <- levels(d$block); groups <- levels(d$group)
   # By position from here on: a panel without blocks has one block named "".
   per_block <- function(x, shared) unname(if (shared) rep(list(x), length(blocks)) else x[blocks])
   axes <- per_block(axes, !is.null(axes$limits)); text <- per_block(text, !is.null(text[[1]]$column))
   if (anyDuplicated(d[c("block", "group", "label")])) stop("alt_forest: repeated block/group/label row")
   rows <- unique(d[c("group", "label")]); rows <- rows[order(rows$group, rows$label), ]
-  top <- 3.6 * block_titles + 3.6 * headers + .6
+  top <- 4.6 * block_titles + 4.4 * headers + .6
   slots <- seq_len(nrow(rows)) - 1 + group_gap * (as.integer(rows$group) - 1)
   pitch <- (H - top - bottom) / (max(slots) + 1)
-  if (pitch < 2.5) stop(sprintf("alt_forest: rows are %.1f mm apart; give the panel more height", pitch))
+  if (pitch < 3.1) stop(sprintf("alt_forest: rows are %.1f mm apart; give the panel more height", pitch))
   rows$y <- H - top - (slots + .5) * pitch
   d$y <- rows$y[match(paste(d$group, d$label, sep = "\r"), paste(rows$group, rows$label, sep = "\r"))]
   left <- group_w + label_w; block_w <- (W - 1 - left - block_gap * (length(blocks) - 1)) / length(blocks)
@@ -189,11 +202,11 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
     scale <- if (ax$log) log else identity
     x_of <- function(v) x0 + (scale(v) - scale(ax$limits[1])) / diff(scale(ax$limits)) * plot_w
     floor_y <- bottom - .4; ceiling_y <- H - top
-    if (block_titles) p <- p + put(x0, H - 1.6, b, role = "text", face = "bold")
+    if (block_titles) p <- p + put(x0, H - 1.9, b, role = "text", face = "bold")
     if (!is.null(ax$ref)) p <- p + seg(x_of(ax$ref), floor_y, x_of(ax$ref), ceiling_y, ALT_MUTED, ALT_THIN, "22")
     p <- p + seg(x0, floor_y, x0 + plot_w, floor_y) + seg(x_of(ax$breaks), floor_y, x_of(ax$breaks), floor_y - .9) +
-      put(x_of(ax$breaks), floor_y - 2.2, ax$labels, hjust = .5) +
-      put(x0 + plot_w / 2, floor_y - 5.2, ax$title, hjust = .5, role = "text", face = "bold")
+      put(x_of(ax$breaks), floor_y - 2.6, ax$labels, hjust = .5) +
+      put(x0 + plot_w / 2, floor_y - 6.4, ax$title, hjust = .5, role = "text", face = "bold")
     if (!is.null(bars)) for (k in seq_along(bars$columns)) { value <- here[[bars$columns[k]]]
       if (any(value < ax$limits[1] | value > ax$limits[2])) stop("alt_forest: a bar leaves the axis of ", b)
       p <- p + ggplot2::annotate("rect", xmin = x0, xmax = x_of(value), ymin = here$y - pitch * .3, ymax = here$y + pitch * .3,
@@ -211,21 +224,22 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
       cut <- interval$y[interval$lo < ax$limits[1]]; if (length(cut)) p <- p + arrow(cut, x0 + 1, x0)
       cut <- interval$y[interval$hi > ax$limits[2]]; if (length(cut)) p <- p + arrow(cut, x0 + plot_w - 1, x0 + plot_w)
     }
-    if (nrow(drawn)) p <- p + ggplot2::annotate("point", x = x_of(drawn$est), y = drawn$y, shape = 21, size = ALT_POINT,
+    if (nrow(drawn)) p <- p + ggplot2::annotate("point", x = x_of(drawn$est), y = drawn$y,
+      shape = unname(ALT_TEST_SHAPES[ifelse(drawn$significant, "significant", "not")]), size = ALT_POINT,
       stroke = .45, colour = drawn$colour, fill = ifelse(drawn$filled, drawn$colour, "white"))
     at <- x0 + plot_w + 1.5
     for (column in columns) {
-      if (headers) p <- p + put(at + column$width, H - top + 1.9, column$head, hjust = 1, parse = isTRUE(column$parse_head), colour = ALT_MUTED)
+      if (headers) p <- p + put(at + column$width, H - top + 2.3, column$head, hjust = 1, parse = isTRUE(column$parse_head), colour = ALT_MUTED)
       value <- here[[column$column]]
       if (isTRUE(column$parse)) {
         # alt_p() strings. Plotmath sits at a height that depends on the graphics device, so the exponent is
-        # drawn as its own text: 5 pt, raised, with the mantissa ending where it starts (Arial advance widths).
+        # drawn as its own text: smaller, raised, with the mantissa ending where it starts (Arial advance widths).
         exponent <- ifelse(grepl("^", value, fixed = TRUE), gsub("^.*\\^'|'$", "", value), "")
         value <- gsub("'", "", sub("\\^.*$", "", value))
-        shift <- ifelse(nzchar(exponent), (.584 + .556 * (nchar(exponent) - 1)) * 5 * 25.4 / 72 + .1, 0)
+        shift <- ifelse(nzchar(exponent), (.584 + .556 * (nchar(exponent) - 1)) * ALT_EXPONENT * 25.4 / 72 + .1, 0)
         raised <- nzchar(exponent)
-        if (any(raised)) p <- p + ggplot2::annotate("text", x = at + column$width, y = here$y[raised] + .75, label = exponent[raised],
-          hjust = 1, vjust = .5, size = 5 / ggplot2::.pt, family = FIGURE_FONT, colour = ALT_INK)
+        if (any(raised)) p <- p + ggplot2::annotate("text", x = at + column$width, y = here$y[raised] + .95, label = exponent[raised],
+          hjust = 1, vjust = .5, size = ALT_EXPONENT / ggplot2::.pt, family = FIGURE_FONT, colour = ALT_INK)
       } else shift <- 0
       p <- p + put(at + column$width - shift, here$y, value, hjust = 1)
       at <- at + column$width
@@ -241,15 +255,15 @@ ALT_STAT <- c(mean = "Mean", min = "Minimum", max = "Maximum", last = "Last", de
 # ---- Kaplan-Meier curves ----------------------------------------------------
 # Kaplan-Meier curves in percent. `d` has stratum, time (days), survival, lower, upper; `groups` maps strata to
 # labels and colours. The axis ends at a round value below the curves, low enough that the key fits under the
-# first 4.5 years of them at the bottom left.
+# first 6.5 years of them at the bottom left.
 alt_km <- function(d, groups, ylab = "Event-free (%)", p_value = NULL, xlab = "Years from ADT day 180") {
   d <- d[order(d$stratum, d$time), ]; d$years <- d$time / 365.25
   d$free <- 100 * d$survival; d$low <- 100 * d$lower; d$high <- 100 * d$upper
   # The band follows the steps of the curve.
   band <- do.call(rbind, lapply(split(d, d$stratum), function(s) { n <- nrow(s); if (n < 2L) return(s)
     out <- s[rep(seq_len(n), each = 2)[-1], ]; out[c("low", "high")] <- s[rep(seq_len(n), each = 2)[-(2 * n)], c("low", "high")]; out }))
-  early <- d$years <= 4.5; trough <- function(rows) min(d$low[rows], d$free[rows], 100, na.rm = TRUE)
-  breaks <- pretty(c(max(0, min(trough(TRUE), (trough(early) - 38) / .62)), 100), n = 4)
+  early <- d$years <= 6.5; trough <- function(rows) min(d$low[rows], d$free[rows], 100, na.rm = TRUE)
+  breaks <- pretty(c(max(0, min(trough(TRUE), (trough(early) - 44) / .56)), 100), n = 4)
   breaks <- breaks[breaks >= 0 & breaks <= 100]; bottom <- min(breaks)
   colours <- stats::setNames(groups$colour, groups$stratum)
   p <- ggplot2::ggplot(d, ggplot2::aes(x = years, group = stratum)) +
@@ -262,7 +276,7 @@ alt_km <- function(d, groups, ylab = "Event-free (%)", p_value = NULL, xlab = "Y
   lines <- nrow(groups) > 1L
   if (lines) p <- p + alt_inset_key(groups$label, groups$colour)
   if (!is.null(p_value)) p <- p + ggplot2::annotation_custom(grid::textGrob(parse(text = paste0("'Log-rank '*", alt_p(p_value, TRUE))),
-    x = grid::unit(.04, "npc"), y = grid::unit(.05, "npc") + alt_mm(1 + 3.1 * lines * nrow(groups)), hjust = 0, gp = alt_gp("small")))
+    x = grid::unit(.04, "npc"), y = grid::unit(.05, "npc") + alt_mm(1 + ALT_STEP * lines * nrow(groups)), hjust = 0, gp = alt_gp("small")))
   p
 }
 
@@ -289,16 +303,16 @@ alt_importance_lollipops <- function(d, xlab, title = NULL, ref = 0, log = FALSE
 }
 # Five-year probabilities and vertical confidence intervals, paired by predictor.
 alt_probability_points <- function(d, heads, ylab) {
-  ticks <- pretty(c(0, max(d$hi) * 1.3), n = 4); top <- max(ticks)
+  ticks <- pretty(c(0, max(d$hi) * 1.4), n = 4); top <- max(ticks)
   ggplot2::ggplot(d, ggplot2::aes(x, est)) +
     ggplot2::geom_errorbar(ggplot2::aes(ymin = lo, ymax = hi, colour = colour), width = .34, linewidth = ALT_CI) +
     ggplot2::geom_point(ggplot2::aes(colour = colour), shape = 16, size = ALT_DOT) +
     ggplot2::geom_text(ggplot2::aes(y = hi, label = paste0(alt_fixed(est, 1), "%")), vjust = -.75,
       size = alt_size("small"), family = FIGURE_FONT, colour = ALT_INK) +
-    ggplot2::annotate("text", x = heads$x, y = top, label = heads$label, vjust = 1,
+    ggplot2::annotate("text", x = heads$x, y = top, label = heads$label, vjust = 1, lineheight = .95,
       size = alt_size("small"), family = FIGURE_FONT, colour = ALT_MUTED) +
     ggplot2::scale_colour_identity() +
-    ggplot2::scale_x_continuous(breaks = d$x, labels = d$label, expand = ggplot2::expansion(add = .75)) +
+    ggplot2::scale_x_continuous(breaks = d$x, labels = d$label, expand = ggplot2::expansion(add = .7)) +
     ggplot2::scale_y_continuous(breaks = ticks, expand = ggplot2::expansion(mult = c(.045, 0))) +
     ggplot2::coord_cartesian(ylim = c(0, top)) +
     ggplot2::labs(x = NULL, y = ylab) + alt_theme() +
@@ -326,20 +340,20 @@ alt_auc_clusters <- function(d, title = NULL, ylab = "Mean AUC(t)", floor = .5) 
     (if (floor < .5) ggplot2::geom_hline(yintercept = .5, colour = ALT_MUTED, linewidth = ALT_THIN, linetype = "22")) +
     ggplot2::scale_x_continuous(breaks = centres, labels = ticks, expand = ggplot2::expansion(add = .6)) +
     ggplot2::scale_y_continuous(breaks = seq(floor, 1, .1), labels = function(x) formatC(x, format = "f", digits = 1), expand = c(0, 0)) +
-    ggplot2::coord_cartesian(ylim = c(floor, 1), clip = if (headed) "off" else "on") +
+    ggplot2::coord_cartesian(ylim = c(floor, 1), clip = "off") +   # a value above a high interval may pass 1.0
     ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
     ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(lineheight = 1.05))
   if (nrow(empty)) p <- p + ggplot2::annotate("text", x = empty$x, y = floor, label = "n/e", vjust = -.6,
     size = alt_size("small"), family = FIGURE_FONT, colour = ALT_MUTED)
   if (headed) p <- p + ggplot2::annotate("text", x = heads$x, y = 1, label = heads$label, vjust = -1.5, size = alt_size("text"),
-      family = FIGURE_FONT, colour = ALT_INK, fontface = "bold") + ggplot2::theme(plot.margin = ggplot2::margin(15, 2, 1, 1))
+      family = FIGURE_FONT, colour = ALT_INK, fontface = "bold") + ggplot2::theme(plot.margin = ggplot2::margin(18, 2, 1, 1))
   p
 }
 
 # ---- Page -------------------------------------------------------------------
 # Panels are placed in millimetres from the top left. Only the panel letter sits above the plot.
 alt_panel <- function(plot, x, y, w, h, tag = NULL) list(plot = plot, x = x, y = y, w = w, h = h, tag = tag)
-ALT_HEAD <- 4.5
+ALT_HEAD <- 5
 # Laid over a page drawn from an export marked synthetic.
 alt_synthetic_mark <- function(height, width = ALT_WIDTH) alt_panel(grid::textGrob("SYNTHETIC LAYOUT TEST - NOT RESULTS", rot = 30,
   gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = 28, col = paste0(ALT_ORANGE, "66"))), 0, 0, width, height)

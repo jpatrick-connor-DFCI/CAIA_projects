@@ -6,7 +6,7 @@ fails <- function(expr, pattern) { message <- tryCatch({ force(expr); NA_charact
   !is.na(message) && grepl(pattern, message) }
 
 # Type: three sizes; a colour has one meaning.
-stopifnot(identical(ALT_PT, c(text = 7, small = 6, tag = 8)), ALT_WIDTH == 210, ALT_COLUMN == 103,
+stopifnot(identical(ALT_PT, c(text = 8.5, small = 7.5, tag = 10)), ALT_WIDTH == 210, ALT_COLUMN == 103,
   identical(alt_pair("Platinum"), unname(ALT_BLUE)), identical(alt_pair("AVPC"), unname(ALT_INDIGO)),
   identical(alt_pair("NEPC tiers 1\u20133"), unname(ALT_INDIGO)),
   !anyDuplicated(ALT_LAB), !anyDuplicated(c(ALT_SUBTYPE, ALT_BLUE)), setequal(names(ALT_LAB), names(ALT_LAB_SHAPE)),
@@ -95,7 +95,10 @@ local({
     lo = c(.75, .65), hi = c(.85, .75), colour = c(ALT_NAVY, ALT_MUTED))
   layers <- ggplot2::ggplot_build(alt_forest(d, 90, 30, ALT_AUC_AXIS, list(list(column = "est", head = "AUC", width = 12)), label_w = 0, block_titles = FALSE))$data
   stopifnot(!any(unlist(lapply(layers, `[[`, "label")) %in% d$label),
-    identical(tail(layers, 3)[[1]]$colour, d$colour), diff(tail(layers, 3)[[1]]$y) > 0)
+    identical(tail(layers, 3)[[1]]$colour, d$colour), diff(tail(layers, 3)[[1]]$y) > 0, all(tail(layers, 3)[[1]]$shape == 21))
+  # A circle passes the test, a diamond does not, and an estimate without a P value has no shape.
+  forest <- function(keep) alt_forest(data.frame(d, significant = keep), 90, 30, ALT_AUC_AXIS, list(list(column = "est", head = "AUC", width = 12)), label_w = 0, block_titles = FALSE)
+  stopifnot(identical(tail(ggplot2::ggplot_build(forest(c(TRUE, FALSE)))$data, 3)[[1]]$shape, c(21, 23)), fails(forest(c(TRUE, NA)), "no P value"))
 })
 
 # Every figure has a source entry, a tidy step and a drawing function.
@@ -106,6 +109,7 @@ local({
   d <- data.frame(group = factor(rep(c("A", "B"), each = 2)), label = factor(rep(c("m1", "m2"), 2)), est = c(.6, .7, .55, .8),
     lo = c(.45, .6, .5, .7), hi = c(.7, .8, .6, .9), colour = "#000000")
   b <- ggplot2::ggplot_build(alt_auc_clusters(d))
+  stopifnot(alt_auc_clusters(d)$coordinates$clip == "off")   # value labels near 1.0 are not cut
   stopifnot(all(b$data[[1]]$ymin == .5), b$data[[1]]$xmin[3] - b$data[[1]]$xmax[2] > 1, min(b$data[[3]]$ymin) == .5)
   # The checklist comparison shows intervals below chance.
   checklist <- ggplot2::ggplot_build(alt_auc_clusters(d, floor = .4))
@@ -145,7 +149,7 @@ local({
   hazard <- data.frame(hazard, hazard_ratio = 2, lower = 1.5, upper = c(40, rep(2.7, nrow(hazard) - 1)), p_value = 1e-6, p_interaction = .3)
   source <- list(auc = rbind(auc, transform(auc, model_family = "elastic_net_cox")), hazard = hazard)
   t <- ALT_TIDY$S7(source)
-  stopifnot(nrow(t$auc) == 18, !"model" %in% names(t$auc), sum(t$hazard$adjusted) == 6)
+  stopifnot(nrow(t$auc) == 18, !"model" %in% names(t$auc), nrow(t$hazard) == 18, !"adjusted" %in% names(t$hazard))
   moved <- source; moved$hazard$n[1] <- moved$hazard$n[1] - 1
   stopifnot(fails(ALT_TIDY$S7(moved), "different runs"))
   s7 <- alt_figure_S7(c(t, list(manifest = list(n_bootstrap = 1000, min_events = 10))))

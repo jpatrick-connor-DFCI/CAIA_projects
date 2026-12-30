@@ -322,9 +322,10 @@ ALT_TIDY <- list(
     cell <- function(x) paste(x$endpoint, x$landmark_days, x$cohort, x$n, x$events)
     if (!all(cell(h[h$adjusted_for == "none", ]) %in% cell(a)))
       stop("S7: the hazard ratios and the mean AUC(t) table come from different runs; rerun the S7 cells of notebook 04")
+    h <- h[h$adjusted_for == "none", ]                                       # the adjusted rows stay in the export, undrawn
     key <- function(x) data.frame(landmark_days = x$landmark_days, endpoint = alt_endpoint(x$endpoint))
     list(auc = cbind(key(a), cohort = cohort(a$cohort), n = a$n, events = a$events, estimate = a$mean_auc, lower = a$lower, upper = a$upper),
-      hazard = cbind(key(h), cohort = cohort(h$cohort), adjusted = h$adjusted_for != "none", n = h$n, events = h$events,
+      hazard = cbind(key(h), cohort = cohort(h$cohort), n = h$n, events = h$events,
         estimate = h$hazard_ratio, lower = h$lower, upper = h$upper, p_value = h$p_value, p_interaction = h$p_interaction))
   },
   S8 = function(t) {

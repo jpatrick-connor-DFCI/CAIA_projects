@@ -476,10 +476,10 @@ that group's cache under `previous_exports/`.
 ## Alternative figure set
 
 A second rendering of Figures 2–6, S1 and S3–S10 uses Arial, sentence case, 1 pt axis
-lines and the palette of the Figure 1 schematic. Panel letters are 8 pt bold; panel, endpoint and axis titles 7 pt bold;
-row and feature names 7 pt; ticks, values, counts and keys 6 pt; exponents 5 pt. Every page is 210 mm wide, so text and
-marks keep one relative size when the figures are placed at one width (at 183 mm the 6 pt text prints at 5.2 pt and the
-exponents at 4.4 pt). Page width, panel widths, line weights and marker sizes are the `ALT_*` constants of
+lines and the palette of the Figure 1 schematic. Panel letters are 10 pt bold; panel, endpoint and axis titles 8.5 pt bold;
+row and feature names 8.5 pt; ticks, values, counts and keys 7.5 pt; exponents 6 pt. Every page is 210 mm wide, so text and
+marks keep one relative size when the figures are placed at one width (at 183 mm the 7.5 pt text prints at 6.5 pt and the
+exponents at 5.2 pt). Page width, panel widths, line weights and marker sizes are the `ALT_*` constants of
 `alt_figure_style.R`. It reads the finished exports of the standard figures and does not change them, so render the standard set
 first:
 
@@ -523,7 +523,7 @@ Its two panels read two tables in that folder:
 | Panel | Table | Content |
 | --- | --- | --- |
 | a | `metastatic_mean_auc.csv` | Mean AUC(t) by cohort (XGBoost rows) |
-| b | `metastatic_hazard.csv` | Hazard ratio per SD of the score: all patients, all patients adjusted for metastasis by the landmark (the score × metastasis interaction P is in the table only), and within each metastatic cohort |
+| b | `metastatic_hazard.csv` | Hazard ratio per SD of the score: all patients and within each metastatic cohort. The table also has all patients adjusted for metastasis by the landmark and the score × metastasis interaction P; neither is drawn |
 
 Notebook 04 also writes `metastatic_difference.csv` (paired change from all patients) and
 `metastatic_score_distribution.csv`; no figure draws them.
@@ -585,7 +585,8 @@ Each kind of result has its own display, following recent Nature Cancer and Natu
   Figure 2d shows the share given platinum as labelled bars with Wilson intervals.
 - **Risk by group** (Figures 5f–h) shows five-year probabilities as points with vertical 95% intervals and events/patients below.
 - **Hazard and odds ratios** (Figures 5e, 6a–b, S3, S7b, S8a, S9c) use forest plots with printed estimates.
-  In Figures 5e and 6a–b, open and filled circles distinguish day 0 and day 180. Figure 6c labels the days directly.
+  In the hazard-ratio plots a circle marks P < 0.05 and a diamond P ≥ 0.05 (q in S3).
+  In Figures 5e, 6a–b, S8a and S9c, open and filled points distinguish day 0 and day 180; the odds ratios of 6a–b are all circles. Figure 6c labels the days directly.
 - **Checklist AUC** (S4) uses vertical bars with events/patients per horizon. The scale extends below 0.5 to show
   the lower bounds of the confidence intervals.
 - **Metastatic cohorts** (S7) use one colour per cohort in both forests (a, b) with one key under them.
