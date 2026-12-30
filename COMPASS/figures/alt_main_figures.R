@@ -35,7 +35,7 @@ alt_figure2 <- function(t) {
       est = s$estimate, lo = s$lower, hi = s$upper, counts = alt_events(s$events, s$n),
       ci = alt_ci(s$estimate, s$lower, s$upper)),
     104, 72, alt_axis(c(.5, 1), seq(.5, 1, .1), "One-vs-rest estimate"),
-    list(list(column = "counts", head = "n/N", width = 14.5), list(column = "ci", head = "Estimate (95% CI)", width = 31)),
+    list(list(column = "counts", head = "n/N"), list(column = "ci", head = "Estimate (95% CI)")),
     group_w = 19, label_w = 0, block_titles = FALSE)
   k <- t$composition; k$subtype <- factor(k$subtype, rev(names(ALT_SUBTYPE)))
   totals <- tapply(k$n, k$platinum, sum)
@@ -55,7 +55,7 @@ alt_figure2 <- function(t) {
     ggplot2::scale_x_continuous(breaks = seq(0, 1, .25), labels = function(x) paste0(100 * x, "%"), expand = ggplot2::expansion(mult = c(0, .02))) +
     ggplot2::coord_cartesian(clip = "off") + ggplot2::labs(x = "Patients", y = NULL) + alt_theme() + alt_named_rows()
   p <- t$platinum; p <- p[match(c("AVPC or NEPC", "PRAD"), p$group), ]
-  p$group <- factor(p$group, rev(p$group))
+  p$group <- sub("or NEPC", "or\nNEPC", p$group); p$group <- factor(p$group, rev(p$group))
   p$text <- paste0(alt_fixed(100 * p$estimate, 1), "%  (", alt_events(p$events, p$n), ")")
   d <- ggplot2::ggplot(p, ggplot2::aes(estimate, group)) +
     ggplot2::geom_col(width = .528, fill = ALT_BLUE[["high"]]) +
@@ -265,7 +265,7 @@ alt_figure5 <- function(t) {
       est = h$estimate, lo = h$lower, hi = h$upper,
       filled = h$landmark_days == 180, significant = h$p_value < .05, ci = alt_ci(h$estimate, h$lower, h$upper), p = alt_p(h$p_value)),
     W, 61, alt_axis(c(.9, 5), c(1, 2, 4), "Hazard ratio", ref = 1, log = TRUE),
-    list(list(column = "ci", head = "HR (95% CI)", width = 25.5), list(column = "p", head = "italic(P)", width = 19.5, parse = TRUE, parse_head = TRUE)),
+    list(list(column = "ci", head = "HR (95% CI)"), list(column = "p", head = "italic(P)", parse = TRUE, parse_head = TRUE)),
     group_w = 16, label_w = 0, block_gap = 2, group_gap = .3)
   # Every stratifier splits all patients in two, so the three contrasts are like for like.
   p <- t$probability; strata <- c(score_half = ALT_SCORE, gleason_group = ALT_GLEASON, trio_group = ALT_TSG)
@@ -326,12 +326,12 @@ alt_roc <- function(t, outcome) {
 alt_staining <- function(d, W, H) {
   share <- function(k, n) paste0(alt_events(k, n), "\n(", alt_fixed(100 * k / n, 1), "%)")
   ticks <- pretty(c(0, 100 * max(d$stained / d$n)), n = 3)
-  alt_forest(data.frame(group = factor(d$landmark_days, c(0, 180), c("Day 0", "Day 180")), label = factor(d$group, ALT_FIFTHS),
+  alt_forest(data.frame(group = factor(d$landmark_days, c(0, 180), unname(ALT_LANDMARKS)), label = factor(d$group, ALT_FIFTHS),
       est = NA_real_, lo = NA_real_, hi = NA_real_, stained_pct = 100 * d$stained / d$n, positive_pct = 100 * d$positive / d$n,
       stained = share(d$stained, d$n), positive = share(d$positive, d$stained)),
     W, H, alt_axis(range(ticks), ticks, "NE-stained (%)"),
-    list(list(column = "stained", head = "Stained", width = 16.5), list(column = "positive", head = "Positive", width = 15.5)),
-    group_w = 14.5, label_w = 22.5, block_titles = FALSE, group_gap = .3,
+    list(list(column = "stained", head = "Stained"), list(column = "positive", head = "Positive")),
+    label_w = 22.3, block_titles = FALSE, group_gap = .25, group_above = TRUE,
     bars = list(columns = c("stained_pct", "positive_pct"), colours = c(ALT_INDIGO_PALE, ALT_SUBTYPE[["NEPC"]])))
 }
 # What the NE-stained rows say about testing, for the caption: an interval that holds 1 cannot be told from testing.
@@ -357,7 +357,7 @@ alt_or_axis <- function(est) {
   if (limits[2] > 2.6) breaks <- setdiff(breaks, c(.75, 1.25))
   alt_axis(limits, breaks, paste("Odds ratio per SD of", ALT_SCORE), ref = 1, log = TRUE, labels = ifelse(breaks %% 1 == 0, sprintf("%.1f", breaks), breaks))
 }
-alt_or_forest <- function(d, rows, height, axis) {
+alt_or_forest <- function(d, rows, height, axis, group_w = 33) {
   percent <- function(n, N, pct) ifelse(is.finite(pct), paste0(alt_events(n, N), " (", alt_fixed(pct, 1), "%)"), "n/e")
   alt_forest(data.frame(group = factor(alt_recode(paste(d$population, d$outcome), rows, "Figure 6 row"), rows),
       label = factor(d$landmark_days, c(0, 180)), colour = ALT_DAY_COLOURS[as.character(d$landmark_days)],
@@ -365,10 +365,10 @@ alt_or_forest <- function(d, rows, height, axis) {
       filled = d$landmark_days == 180, significant = d$p_lrt < .05, counts = alt_events(d$events, d$n), high = percent(d$high_n, d$high_N, d$high_pct),
       low = percent(d$low_n, d$low_N, d$low_pct), ci = alt_ci(d$odds_ratio, d$or_low, d$or_high), p = alt_p(d$p_lrt)),
     ALT_WIDTH, height, axis,
-    list(list(column = "ci", head = "OR (95% CI)", width = ALT_COL[["ci"]]), list(column = "p", head = "italic(P)", width = ALT_COL[["p"]], parse = TRUE, parse_head = TRUE),
-      list(column = "counts", head = "Events/N", width = ALT_COL[["counts"]]), list(column = "low", head = "Bottom 20%", width = 28),
-      list(column = "high", head = "Top 20%", width = 28)),
-    group_w = 32, label_w = 0, block_titles = FALSE, group_gap = .4, italic = c("TP53", "RB1", "PTEN"))
+    list(list(column = "ci", head = "OR (95% CI)"), list(column = "p", head = "italic(P)", parse = TRUE, parse_head = TRUE),
+      list(column = "counts", head = "Events/N"), list(column = "low", head = "Bottom 20%"),
+      list(column = "high", head = "Top 20%")),
+    group_w = group_w, label_w = 0, block_titles = FALSE, group_gap = .4, italic = c("TP53", "RB1", "PTEN"))
 }
 alt_figure6 <- function(t) {
   d <- t$association; ihc <- d[d$clock == "adt", ]; genes <- d[d$clock == "sequencing", ]; full <- nrow(genes) > 0
@@ -382,7 +382,7 @@ alt_figure6 <- function(t) {
   a_h <- 76 + ALT_HEAD; b_h <- 55 + ALT_HEAD; b_y <- a_h + 7; y <- if (full) b_y + b_h + 7 else a_h + 7
   panels <- if (full) c(list(
     alt_panel(alt_or_forest(ihc, ALT_IHC_ROWS, a_h - ALT_HEAD, axis), 0, 0, ALT_WIDTH, a_h, "a"), test_key(a_h + .5),
-    alt_panel(alt_or_forest(genes, ALT_GENE_ROWS, b_h - ALT_HEAD, axis), 0, b_y, ALT_WIDTH, b_h, "b"), test_key(b_y + b_h + .5),
+    alt_panel(alt_or_forest(genes, ALT_GENE_ROWS, b_h - ALT_HEAD, axis, 23), 0, b_y, ALT_WIDTH, b_h, "b"), test_key(b_y + b_h + .5),
     alt_panel(alt_staining(t$staining, 85, 60.5), 0, y, 85, 60.5 + ALT_HEAD, "c"),
     alt_key_panel(stain, 0, y + 60.5 + ALT_HEAD + .5, 85)),
     roc("ihc_tested", 89, y, "d"), roc("ne_ihc_positive", 140, y, "e")) else c(list(

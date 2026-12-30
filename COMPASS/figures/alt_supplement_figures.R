@@ -1,7 +1,7 @@
 # Alternative supplementary figures S1-S10; same contract as alt_main_figures.R.
 
 alt_two_landmarks <- function(days) alt_order(alt_landmark(days), unname(ALT_LANDMARKS))
-ALT_AUC_COLUMNS <- list(list(column = "counts", head = "Events/N", width = ALT_COL[["counts"]]), list(column = "ci", head = "AUC(t) (95% CI)", width = 27.5))
+ALT_AUC_COLUMNS <- list(list(column = "counts", head = "Events/N"), list(column = "ci", head = "AUC(t) (95% CI)"))
 
 # ---- S1 ---------------------------------------------------------------------
 alt_figure_S1 <- function(t) {
@@ -73,8 +73,8 @@ alt_figure_S3 <- function(t) {
       ci = alt_ci(h$estimate, h$lower, h$upper), q = alt_p(h$q_value)), W, c_h,
     alt_axis(range(.85, 1.8, h$lower, h$upper, finite = TRUE), c(1, 1.2, 1.5, 1.8),
       "Hazard ratio per SD", ref = 1, log = TRUE),
-    list(list(column = "ci", head = "HR (95% CI)", width = ALT_COL[["ci"]]), list(column = "q", head = "italic(q)", width = ALT_COL[["p"]], parse = TRUE, parse_head = TRUE)),
-    group_w = 28, label_w = 17.5, block_gap = 5, group_gap = .3)
+    list(list(column = "ci", head = "HR (95% CI)"), list(column = "q", head = "italic(q)", parse = TRUE, parse_head = TRUE)),
+    group_w = 28, label_w = 17.5, block_gap = 4, group_gap = .3)
   key <- data.frame(label = names(colours), colour = unname(colours), shape = 22)
   sig <- data.frame(label = c("italic(q)*' < 0.05'", "'Not significant'"), colour = c(ALT_NAVY, ALT_NEUTRAL), shape = unname(ALT_TEST_SHAPES), parse = TRUE)
   page <- alt_page(80 + c_h, list(alt_panel(a, 0, 0, 53, 62, "a"),
@@ -184,12 +184,12 @@ alt_figure_S7 <- function(t) {
   forest <- function(d, H, axis, columns, ...) alt_forest(data.frame(
       block = alt_two_landmarks(d$landmark_days), group = alt_order(d$endpoint, ALT_ENDPOINT_ORDER), label = factor(d$cohort, cohorts),
       est = d$estimate, lo = d$lower, hi = d$upper, colour = alt_recode(d$cohort, colours, "metastatic cohort"), ...),
-    ALT_WIDTH, H, axis, columns, group_w = 28, label_w = 0, block_gap = 6)
+    ALT_WIDTH, H, axis, columns, group_w = 28, label_w = 0, block_gap = 4)
   a <- t$auc; h <- t$hazard
   panels <- list(
     forest(a, 72, ALT_AUC_AXIS, ALT_AUC_COLUMNS, counts = alt_events(a$events, a$n), ci = alt_ci(a$estimate, a$lower, a$upper)),
-    forest(h, 72, alt_hr_axis(h$estimate), list(list(column = "ci", head = "HR (95% CI)", width = ALT_COL[["ci"]]),
-        list(column = "p", head = "italic(P)", width = ALT_COL[["p"]], parse = TRUE, parse_head = TRUE)),
+    forest(h, 72, alt_hr_axis(h$estimate), list(list(column = "ci", head = "HR (95% CI)"),
+        list(column = "p", head = "italic(P)", parse = TRUE, parse_head = TRUE)),
       significant = h$p_value < .05, ci = alt_ci(h$estimate, h$lower, h$upper), p = alt_p(h$p_value)))
   high <- 72 + ALT_HEAD; y <- c(0, high + 9); height <- y[2] + high + 6
   panels <- lapply(seq_along(panels), function(i) alt_panel(panels[[i]], 0, y[i], ALT_WIDTH, high, letters[i]))
@@ -223,8 +223,8 @@ alt_figure_S8 <- function(t) {
       lo = h$lower, hi = h$upper, filled = h$landmark_days == 180, significant = h$p_value < .05,
       colour = unname(ALT_DAY_COLOURS[as.character(h$landmark_days)]), counts = alt_events(h$events, h$n), ci = alt_ci(h$estimate, h$lower, h$upper), p = alt_p(h$p_value)),
     wide, high, alt_axis(c(.9, 8), c(1, 2, 4, 8), "Hazard ratio per SD", ref = 1, log = TRUE),
-    list(list(column = "counts", head = "Events/N", width = ALT_COL[["counts"]]), list(column = "ci", head = "HR (95% CI)", width = ALT_COL[["ci"]]),
-      list(column = "p", head = "italic(P)", width = ALT_COL[["p"]], parse = TRUE, parse_head = TRUE)),
+    list(list(column = "counts", head = "Events/N"), list(column = "ci", head = "HR (95% CI)"),
+      list(column = "p", head = "italic(P)", parse = TRUE, parse_head = TRUE)),
     group_w = 28, label_w = 0, block_titles = FALSE)
   d <- t$auc; tick <- function(x) sub("never tier", "never\ntier", short(x), fixed = TRUE)
   b <- alt_auc_clusters(data.frame(group = factor(tick(d$outcome), tick(outcomes)), label = factor(d$landmark_days, c(0, 180)),
@@ -271,9 +271,9 @@ alt_figure_S9 <- function(t) {
   hazard <- alt_forest(data.frame(block = factor(head(h$baseline), head(baselines)), group = factor(h$endpoint, shown),
       label = factor(h$landmark_days, c(0, 180)), est = h$estimate, lo = h$lower, hi = h$upper, filled = h$landmark_days == 180,
       significant = h$p_value < .05, colour = unname(ALT_DAY_COLOURS[as.character(h$landmark_days)]), ci = alt_ci(h$estimate, h$lower, h$upper), p = alt_p(h$p_value)),
-    ALT_WIDTH, c_h, alt_hr_axis(h$estimate), list(list(column = "ci", head = "HR (95% CI)", width = ALT_COL[["ci"]]),
-      list(column = "p", head = "italic(P)", width = ALT_COL[["p"]], parse = TRUE, parse_head = TRUE)),
-    group_w = 28, label_w = 0, block_gap = 5)
+    ALT_WIDTH, c_h, alt_hr_axis(h$estimate), list(list(column = "ci", head = "HR (95% CI)"),
+      list(column = "p", head = "italic(P)", parse = TRUE, parse_head = TRUE)),
+    group_w = 28, label_w = 0, block_gap = 4)
   bar_h <- ALT_BARS + 8; y <- c(0, 1, 2) * (bar_h + 9)
   page <- alt_page(y[3] + c_h + ALT_HEAD + 6, list(
     alt_panel(bars[[1]], 0, y[1], ALT_WIDTH, bar_h, "a"), alt_key_panel(key("Gleason score"), 0, y[1] + bar_h + .5, ALT_WIDTH),

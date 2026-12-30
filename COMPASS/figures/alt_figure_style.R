@@ -42,8 +42,9 @@ alt_gp <- function(role = "text", ...) grid::gpar(fontfamily = FIGURE_FONT, font
   lineheight = 1, ...)
 
 alt_text_width <- function(s, role = "small", ...) grid::convertWidth(grid::grobWidth(grid::textGrob(s, gp = alt_gp(role, ...))), "mm", valueOnly = TRUE)
-# Widths (mm) of the value columns of a forest: ratio with its interval, P value, events/patients.
-ALT_COL <- c(ci = 26.5, p = 19.5, counts = 17.5)
+# Space (mm) before the first and each later value column of a forest. A column is as wide as its longest entry, and the
+# axis takes the rest.
+ALT_COLUMN_GAP <- c(first = 1.8, later = 1.3)
 
 # ---- Text formats -----------------------------------------------------------
 # Values that round to zero lose their sign: "0.00", not "-0.00".
@@ -68,7 +69,7 @@ alt_p <- function(p, prefix = FALSE) vapply(p, function(x) {
   if (x >= .001) value <- paste0("'", formatC(signif(x, 2), format = "fg", digits = 2, flag = "#"), "'") else {
     exponent <- floor(log10(x)); mantissa <- round(x / 10^exponent, 1)
     if (mantissa >= 10) { mantissa <- 1; exponent <- exponent + 1 }
-    value <- sprintf("'%.1f \u00d7 10'^'\u2212%d'", mantissa, abs(exponent))
+    value <- sprintf("'%.1f\u00d710'^'\u2212%d'", mantissa, abs(exponent))
   }
   if (prefix) paste0("italic(P)*' = '*", value) else value
 }, character(1), USE.NAMES = FALSE)
@@ -158,17 +159,25 @@ alt_inset_key <- function(labels, colours, x = .04, ...) ggplot2::annotation_cus
 #           plus the columns named in `text`.
 #   axes    one axis, or a list named by block: limits, breaks, labels, log, ref, title.
 #   italic  groups set in italics (gene symbols)
-#   text    columns to the right of each block's axis: list(column=, head=, width=, parse=)
+#   text    columns to the right of each block's axis, sized to their entries: list(column=, head=, parse=, parse_head=)
 #   group_w, label_w  widths of the group names and row names, both to the left of the axes, level with their rows
+#   group_above  group names in bold above their rows, not beside them (group_w is then 0)
 #   bars    list(columns=, colours=): bars from the start of the axis, drawn in that order (longest first), for
 #           counts that nest; rows then need no estimate
 alt_axis <- function(limits, breaks, title, ref = NULL, log = FALSE, labels = NULL) list(limits = limits,
   breaks = breaks, title = title, ref = ref, log = log, labels = if (is.null(labels)) format(breaks, trim = TRUE) else labels)
 ALT_AUC_AXIS <- alt_axis(c(.4, 1), seq(.4, 1, .2), "Mean AUC(t)", ref = .5, labels = c("0.4", "0.6", "0.8", "1.0"))
 
+# alt_p() strings in the parts a forest draws. Plotmath sits at a height that depends on the graphics device, so the
+# exponent is its own text: smaller, raised, with the mantissa ending where it starts (`shift` mm, Arial advance widths).
+alt_p_parts <- function(value) {
+  exponent <- ifelse(grepl("^", value, fixed = TRUE), gsub("^.*\\^'|'$", "", value), "")
+  list(value = gsub("'", "", sub("\\^.*$", "", value)), exponent = exponent,
+    shift = ifelse(nzchar(exponent), (.584 + .556 * (nchar(exponent) - 1)) * ALT_EXPONENT * 25.4 / 72 + .1, 0))
+}
 alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap = 4, group_gap = .55,
                        headers = TRUE, block_titles = TRUE, bottom = 10.6,
-                       italic = character(), bars = NULL) {
+                       italic = character(), bars = NULL, group_above = FALSE) {
   factorise <- function(x) if (is.factor(x)) droplevels(x) else factor(x, unique(x))
   for (column in c("block", "group", "label")) d[[column]] <- factorise(if (is.null(d[[column]])) "" else d[[column]])
   if (is.null(d$filled)) d$filled <- TRUE
@@ -180,14 +189,23 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
   per_block <- function(x, shared) unname(if (shared) rep(list(x), length(blocks)) else x[blocks])
   axes <- per_block(axes, !is.null(axes$limits)); text <- per_block(text, !is.null(text[[1]]$column))
   if (anyDuplicated(d[c("block", "group", "label")])) stop("alt_forest: repeated block/group/label row")
+  heading <- if (group_above) .55 else 0                                       # height of a group name, in rows
   rows <- unique(d[c("group", "label")]); rows <- rows[order(rows$group, rows$label), ]
   top <- 5.5 * block_titles + 5.2 * headers + .8
-  slots <- seq_len(nrow(rows)) - 1 + group_gap * (as.integer(rows$group) - 1)
+  slots <- seq_len(nrow(rows)) - 1 + group_gap * (as.integer(rows$group) - 1) + heading * as.integer(rows$group)
   pitch <- (H - top - bottom) / (max(slots) + 1)
   if (pitch < 3.6) stop(sprintf("alt_forest: rows are %.1f mm apart; give the panel more height", pitch))
   rows$y <- H - top - (slots + .5) * pitch
   d$y <- rows$y[match(paste(d$group, d$label, sep = "\r"), paste(rows$group, rows$label, sep = "\r"))]
   left <- group_w + label_w; block_w <- (W - 1 - left - block_gap * (length(blocks) - 1)) / length(blocks)
+  # Widths are taken over all blocks, so that their axes stay the same length.
+  widths <- lapply(text, function(columns) vapply(seq_along(columns), function(k) {
+    column <- columns[[k]]
+    values <- as.character(d[[column$column]])
+    entry <- if (isTRUE(column$parse)) alt_p_parts(values) else list(value = values, shift = 0)
+    head <- if (!headers) 0 else alt_text_width(if (isTRUE(column$parse_head)) parse(text = column$head) else column$head)
+    max(head, vapply(entry$value, alt_text_width, numeric(1)) + entry$shift) + ALT_COLUMN_GAP[[min(k, 2)]]
+  }, numeric(1)))
   p <- ggplot2::ggplot() + ggplot2::coord_cartesian(xlim = c(0, W), ylim = c(0, H), expand = FALSE, clip = "off") +
     ggplot2::theme_void() + ggplot2::theme(plot.margin = ggplot2::margin(0, 0, 0, 0))
   put <- function(x, y, label, hjust = 0, role = "small", parse = FALSE, vjust = .5, colour = ALT_INK, face = "plain")
@@ -198,20 +216,21 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
       linetype = linetype)
   # Alternate groups (or rows, without groups) carry a faint band that ties the text columns to their marks.
   bands <- if (length(groups) > 1L) do.call(rbind, lapply(groups[seq_along(groups) %% 2 == 1], function(g) {
-    y <- rows$y[rows$group == g]; data.frame(lo = min(y) - pitch * (.5 + group_gap / 2.4), hi = max(y) + pitch * (.5 + group_gap / 2.4))
+    y <- rows$y[rows$group == g]; data.frame(lo = min(y) - pitch * (.5 + group_gap / 2.4), hi = max(y) + pitch * (.5 + heading + group_gap / 2.4))
   })) else { y <- rows$y[seq_len(nrow(rows)) %% 2 == 1]; data.frame(lo = y - pitch / 2, hi = y + pitch / 2) }
   bands$hi <- pmin(bands$hi, H - top + .3)
   p <- p + ggplot2::annotate("rect", xmin = 0, xmax = W, ymin = bands$lo, ymax = bands$hi, fill = ALT_BAND)
   # With a colour key, label still determines row order without taking up a text column.
   if (label_w > 0) p <- p + put(left - label_w + 1, rows$y, as.character(rows$label), role = "text")
+  if (group_above) for (g in groups)
+    p <- p + put(1, max(rows$y[rows$group == g]) + pitch * (.5 + heading / 2), g, role = "text", face = "bold")
   if (group_w > 0) for (g in groups) {
     y <- rows$y[rows$group == g]
     p <- p + put(1, mean(range(y)), g, role = "text", face = if (g %in% italic) "italic" else "plain")
   }
   for (j in seq_along(blocks)) {
     b <- blocks[j]; ax <- axes[[j]]; columns <- text[[j]]; here <- d[d$block == b, ]
-    x0 <- left + (j - 1) * (block_w + block_gap); text_w <- sum(vapply(columns, `[[`, numeric(1), "width"))
-    plot_w <- block_w - text_w - 1.5
+    x0 <- left + (j - 1) * (block_w + block_gap); plot_w <- block_w - sum(widths[[j]])
     scale <- if (ax$log) log else identity
     x_of <- function(v) x0 + (scale(v) - scale(ax$limits[1])) / diff(scale(ax$limits)) * plot_w
     floor_y <- bottom - .4; ceiling_y <- H - top
@@ -240,22 +259,18 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
     if (nrow(drawn)) p <- p + ggplot2::annotate("point", x = x_of(drawn$est), y = drawn$y,
       shape = unname(ALT_TEST_SHAPES[ifelse(drawn$significant, "significant", "not")]), size = ALT_POINT,
       stroke = .45, colour = drawn$colour, fill = ifelse(drawn$filled, drawn$colour, "white"))
-    at <- x0 + plot_w + 1.5
-    for (column in columns) {
-      if (headers) p <- p + put(at + column$width, H - top + 2.8, column$head, hjust = 1, parse = isTRUE(column$parse_head), colour = ALT_MUTED)
+    at <- x0 + plot_w
+    for (k in seq_along(columns)) {
+      column <- columns[[k]]; at <- at + widths[[j]][k]
+      if (headers) p <- p + put(at, H - top + 2.8, column$head, hjust = 1, parse = isTRUE(column$parse_head), colour = ALT_MUTED)
       value <- here[[column$column]]
       if (isTRUE(column$parse)) {
-        # alt_p() strings. Plotmath sits at a height that depends on the graphics device, so the exponent is
-        # drawn as its own text: smaller, raised, with the mantissa ending where it starts (Arial advance widths).
-        exponent <- ifelse(grepl("^", value, fixed = TRUE), gsub("^.*\\^'|'$", "", value), "")
-        value <- gsub("'", "", sub("\\^.*$", "", value))
-        shift <- ifelse(nzchar(exponent), (.584 + .556 * (nchar(exponent) - 1)) * ALT_EXPONENT * 25.4 / 72 + .1, 0)
+        entry <- alt_p_parts(value); value <- entry$value; exponent <- entry$exponent; shift <- entry$shift
         raised <- nzchar(exponent)
-        if (any(raised)) p <- p + ggplot2::annotate("text", x = at + column$width, y = here$y[raised] + 1.2, label = exponent[raised],
+        if (any(raised)) p <- p + ggplot2::annotate("text", x = at, y = here$y[raised] + 1.2, label = exponent[raised],
           hjust = 1, vjust = .5, size = ALT_EXPONENT / ggplot2::.pt, family = FIGURE_FONT, colour = ALT_INK)
       } else shift <- 0
-      p <- p + put(at + column$width - shift, here$y, value, hjust = 1)
-      at <- at + column$width
+      p <- p + put(at - shift, here$y, value, hjust = 1)
     }
   }
   p

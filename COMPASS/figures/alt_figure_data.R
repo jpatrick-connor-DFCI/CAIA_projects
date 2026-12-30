@@ -49,7 +49,7 @@ alt_threshold <- function(x) {
   x <- gsub(">=", "\u2265", gsub("<=", "\u2264", x, fixed = TRUE), fixed = TRUE)
   x <- gsub(" abs.", "", x, fixed = TRUE)
   x <- sub("([0-9.]+) %", "\\1%", x)
-  sub("([0-9.]+) 10\u00b3", "\\1 \u00d7 10\u00b3", x)
+  sub("([0-9.]+) 10\u00b3", "\\1\u00d710\u00b3", x)
 }
 alt_need <- function(d, columns, what) {
   missing <- setdiff(columns, names(d))
