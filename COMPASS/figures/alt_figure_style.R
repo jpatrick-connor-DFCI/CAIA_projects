@@ -20,7 +20,7 @@
 ALT_WIDTH <- 190.5; ALT_GAP <- 4; ALT_PAGE_MAX <- 228.6       # mm, page width, space between panels, greatest page height
 ALT_COLUMN <- (ALT_WIDTH - ALT_GAP) / 2; ALT_THIRD <- (ALT_WIDTH - 2 * ALT_GAP) / 3   # panel in a row of two and three
 ALT_BARS <- 53                                                # mm, height of a row of AUC bars with its letter
-ALT_PT <- c(text = 10, small = 9, tag = 12); ALT_EXPONENT <- 7   # points
+ALT_PT <- c(text = 9, small = 8, tag = 11); ALT_EXPONENT <- 6   # points
 ALT_STEP <- 4.7                                               # mm, between lines of a key
 ALT_INK <- "#15213A"; ALT_MUTED <- "#5D6880"; ALT_RULE <- "#C9D1DC"; ALT_BAND <- "#EDF2F7"
 ALT_LINE <- .5                                                # ggplot linewidth, axes and ticks (about 1 pt)

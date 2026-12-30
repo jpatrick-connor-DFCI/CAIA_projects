@@ -6,7 +6,7 @@ fails <- function(expr, pattern) { message <- tryCatch({ force(expr); NA_charact
   !is.na(message) && grepl(pattern, message) }
 
 # Type: three sizes; a colour has one meaning.
-stopifnot(identical(ALT_PT, c(text = 10, small = 9, tag = 12)), ALT_WIDTH == 7.5 * 25.4, ALT_PAGE_MAX == 9 * 25.4, ALT_COLUMN == 93.25,
+stopifnot(identical(ALT_PT, c(text = 9, small = 8, tag = 11)), ALT_WIDTH == 7.5 * 25.4, ALT_PAGE_MAX == 9 * 25.4, ALT_COLUMN == 93.25,
   identical(alt_pair("Platinum"), unname(ALT_BLUE)), identical(alt_pair("AVPC"), unname(ALT_INDIGO)),
   identical(alt_pair("NEPC tiers 1\u20133"), unname(ALT_INDIGO)),
   !anyDuplicated(ALT_LAB), !anyDuplicated(c(ALT_SUBTYPE, ALT_BLUE)), setequal(names(ALT_LAB), names(ALT_LAB_SHAPE)),
