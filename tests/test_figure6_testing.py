@@ -337,10 +337,11 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
     import federated_clinical_comparison as fcc
     ids = np.arange(100001, 100041)
     calls = {g: np.isin(np.arange(40) % 7, hits).astype(int) for g, hits in (("TP53", (0, 3)), ("RB1", (0, 5)), ("PTEN", (3, 6)))}
+    other = {f"OTHER{k}": (np.arange(40) % k == 0).astype(int) for k in (2, 3, 5)}   # counted in the adjustment
     pd.DataFrame({"DFCI_MRN": ids, "TEST_TYPE": "ONCOPANEL_CLINICAL", "REPORT_DT": "2020-02-01", "PANEL_VERSION": "3",
                   "SAMPLE_COLLECTION_DT": "2020-01-15", "SAMPLE_ACCESSION_NBR": [f"S{i}" for i in ids],
-                  **{g + "_SNV": v for g, v in calls.items()}}).to_parquet(tmp_path / "somatic.parquet", index=False)
-    pd.DataFrame({"FEATURE": [g + "_SNV" for g in calls]}).to_csv(tmp_path / "manifest.csv", index=False)
+                  **{g + "_SNV": v for g, v in {**calls, **other}.items()}}).to_parquet(tmp_path / "somatic.parquet", index=False)
+    pd.DataFrame({"FEATURE": [g + "_SNV" for g in [*calls, *other]]}).to_csv(tmp_path / "manifest.csv", index=False)
     monkeypatch.setattr(fcc.sg, "DEFAULT_SOMATIC_PATH", tmp_path / "somatic.parquet")
     monkeypatch.setattr(fcc.sg, "DEFAULT_SOMATIC_MANIFEST_PATH", tmp_path / "manifest.csv")
     km = raw_scores(40).drop(columns="config").assign(clock="sequencing")
@@ -433,7 +434,11 @@ def test_notebook_executes_and_exports_candidate_without_phi_in_aggregates(tmp_p
     both = sum(calls.values())
     assert genes.events.to_dict() == {**{g + "_ANY": v.sum() for g, v in calls.items()}, "two_of_three": (both >= 2).sum()}
     z = (np.arange(40) - 19.5) / np.arange(40).std()
-    assert genes.odds_ratio["TP53_ANY"] == pytest.approx(f.fit_continuous(calls["TP53"], z)["odds_ratio"])
+    from COMPASS.text_interpretability.ihc_testing_bias import score_or
+    direct = score_or(pd.DataFrame({"y": calls["TP53"], "risk_z": z, "other": np.log1p(sum(other.values()))}), "y", ["other"])
+    assert genes.odds_ratio["TP53_ANY"] == pytest.approx(direct["odds_ratio"])
+    assert genes.odds_ratio["TP53_ANY"] != pytest.approx(f.fit_continuous(calls["TP53"], z)["odds_ratio"])
+    assert genes.adjusted_for.eq(ns.ADJUSTED_FOR).all() and specificity[specificity.clock.eq("adt")].adjusted_for.eq("none").all()
     saved = json.loads((out / "ne_specificity" / "figure_manifest.json").read_text())
     assert saved["figure"] == ns.FIGURE and saved["status"] == "complete"
     # The main figure's exports are untouched by the later sections.

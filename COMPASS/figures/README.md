@@ -477,9 +477,10 @@ that group's cache under `previous_exports/`.
 
 A second rendering of Figures 2–6 and the supplement uses Arial, sentence case, 1 pt axis
 lines and the palette of the Figure 1 schematic. Panel letters are 10.5 pt bold; panel, endpoint and axis titles 8.5 pt bold;
-row and feature names 8.5 pt; tick labels and keys 8 pt; values and counts 7.5 pt; exponents 5.5 pt. Every page is 190.5 mm (7.5 in) wide and at
+numeric tick labels and keys 8 pt; row and feature names 7.5 pt; names under a horizontal axis 7 pt; values and counts 7.5 pt; exponents 5.5 pt. Every page is 190.5 mm (7.5 in) wide and at
 most 228.6 mm (9 in) high: the text area of a letter-size Word page with 0.5 in side and 1 in top and bottom margins, so
-insert the figures at 100%. Each lettered panel has its own key, except Figure 3a,b and 3c,d, which share one key per pair, and Figure 5f–h, where the axis names the groups. Page width, panel widths, line weights and marker sizes are the `ALT_*` constants of
+insert the figures at 100%. Rows sit as close as their text allows: panel letters share a line with titles and column heads
+(`alt_letter`), and keys sit directly under their plots (`ALT_KEY_GAP`, `ALT_KEY_ROW`). Each lettered panel has its own key, except Figure 3a,b and 3c,d, which share one key per pair, and Figure 5f–h, where the axis names the groups. Page width, panel widths, line weights and marker sizes are the `ALT_*` constants of
 `alt_figure_style.R`. It reads the finished exports of the standard figures and does not change them, so render the standard set
 first:
 
@@ -508,6 +509,7 @@ The panel letters stand alone. Descriptions belong in the captions. S2 uses the 
 the standard S3 platinum counts and hazard ratios (the NEPC counts are not shown). Agreement and counts sit side by side above the forest
 plot.
 
+The main figures are published as `main/fig_<n>.pdf` (2–6), with their data in `manuscript_data/main/fig_<n>/`.
 The supplement is published as Extended Data Figs. 1–9: `supplement/extended_data_fig_<n>.pdf`, with its data in
 `manuscript_data/supplement/extended_data_fig_<n>/`. The code, `COMPASS_ALT_FIGURES` and this section call them S1–S9. From S2 on, each number is one lower than in the standard set, because the standard S2 and
 S3 are one figure here: S2 is the standard S3, and so on to S9, the standard S10. "Standard S9" below always means the
@@ -515,7 +517,7 @@ standard set's number, as do the cells and toggles (`s7_alternative`, `s9_altern
 moves the PDF and data published under its earlier names to `<root>_data/retired`; nothing is deleted.
 
 The alternative S6 has its own input, written by the cell after the S7 cell in notebook 04 (`union_members`,
-`score_detail` and `export_union` in `metastatic_transfer.py`). It shows the XGBoost score only (elastic-net Cox and
+`score_detail` and `export_union` in `metastatic_transfer.py`). It shows the COMPASS score only (elastic-net Cox and
 dynamic DeepHit stay in the standard S7 and in the export), in all patients and two metastatic cohorts:
 
 - **Metastatic, any time**: LLM or ADT-intent metastatic anywhere in the record.
@@ -549,7 +551,8 @@ The alternative Figure 6 adds rows from the "NE specificity" section of `manuscr
 
 - **NE-positive IHC among IHC-tested and among NE-stained patients**, per SD of the score in all scored patients.
 - ***TP53*, *RB1*, *PTEN*, and two or more of the three**, in patients with an OncoPanel report. These landmarks count
-  from the sequencing report, not ADT start, and the odds ratios are not adjusted for the number of other altered genes.
+  from the sequencing report, not ADT start, and the odds ratios are adjusted for log(1 + number of other
+  altered genes), a proxy for genome instability. An older export without this adjustment stops the build.
 
 Without that export the figure is drawn with its original rows and a message. The standard Figure 6 is unchanged.
 
@@ -567,7 +570,7 @@ Colours are those of Figure 1, and each has one meaning (`alt_figure_style.R`):
 | Orange `#D58213` | Missed cases (S9) |
 | Six hues, each with its own point shape | Laboratory category: androgen axis, CBC, LFT, CMP, vitals, other |
 
-The score and its comparators have one name each, set in `alt_figure_data.R`: `ALT_SCORE` ("XGBoost score"),
+The score and its comparators have one name each, set in `alt_figure_data.R`: `ALT_SCORE` ("COMPASS score", the score of the transferred XGBoost model; "XGBoost" stays where models are compared: Figure 4, S4, S5),
 `ALT_GLEASON` ("Gleason score") and `ALT_TSG` ("Altered TSGs").
 
 ### Panels that differ from the standard set

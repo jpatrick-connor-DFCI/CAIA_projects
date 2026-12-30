@@ -6,15 +6,16 @@
 #
 # Supplementary numbers are those of this set: S1 as in the standard set, then one lower than the standard number (S2 is
 # the standard S3 with the standard S2 as its first panel). `source` keeps the standard name.
-# S1-S9 are the short keys used in code; the published files are extended_data_fig_1 to extended_data_fig_9.
+# figure2-figure6 and S1-S9 are the short keys used in code; the published files are fig_<n> and extended_data_fig_<n>.
 #
 # Three figures also read a notebook export: S6 the two-definition metastatic tables from notebook 04
 # (metastatic_transfer_union/), S8 its adjusted hazard ratios (clinical_baselines_detail/), and
 # Figure 6 the tested-only and alteration odds ratios from notebook 05_NE_specificity (ne_specificity/).
 # Without the last, Figure 6 keeps the standard rows alone; S6 and S8 need theirs.
 
-# One name each for the score and its two clinical comparators, in every figure.
-ALT_SCORE <- "XGBoost score"; ALT_GLEASON <- "Gleason score"; ALT_TSG <- "Altered TSGs"
+# One name each for the score and its two clinical comparators, in every figure. The score is that of the transferred
+# XGBoost model; "XGBoost" names the model itself where models are compared (Figure 4, S4, S5).
+ALT_SCORE <- "COMPASS score"; ALT_GLEASON <- "Gleason score"; ALT_TSG <- "Altered TSGs"
 # A label as it reads inside a sentence: first letter lower case, abbreviations kept.
 alt_inline <- function(x) paste0(tolower(substr(x, 1, 1)), substring(x, 2))
 
@@ -65,23 +66,23 @@ alt_need <- function(d, columns, what) {
 # ---- Source tables ----------------------------------------------------------
 alt_component <- function(i, suffix = "values") sprintf("plot_data/component_%02d_%s.csv", i, suffix)
 ALT_FIGURES <- list(
-  figure2 = list(section = "main", source = "02_llm_phenotyping", file = "02_llm_phenotyping",
+  figure2 = list(section = "main", source = "02_llm_phenotyping", file = "fig_2",
     tables = c(confusion = alt_component(1), metrics = alt_component(2), composition = alt_component(3),
       platinum = alt_component(4), enrichment = "statistics/enrichment.csv", counts = "statistics/classification_by_class.csv")),
-  figure3 = list(section = "main", source = "03_federated_lab_associations", file = "03_federated_lab_associations",
+  figure3 = list(section = "main", source = "03_federated_lab_associations", file = "fig_3",
     tables = c(day0 = alt_component(1, "layer_7"), day180 = alt_component(2, "layer_7"), psa_mean = alt_component(3),
       psa_km = alt_component(4), testosterone_mean = alt_component(5), testosterone_km = alt_component(6),
       km_stats = "statistics/source/03_univariate/federated/km/federated_km_quintile_summary__platinum.csv")),
-  figure4 = list(section = "main", source = "04_federated_predictions", file = "04_federated_predictions",
+  figure4 = list(section = "main", source = "04_federated_predictions", file = "fig_4",
     tables = c(auc = alt_component(1), en0 = alt_component(2), en180 = alt_component(3), xgb0 = alt_component(4),
       xgb180 = alt_component(5))),
-  figure5 = list(section = "main", source = "05_federated_transfer_to_DFCI", file = "05_federated_transfer_to_DFCI",
+  figure5 = list(section = "main", source = "05_federated_transfer_to_DFCI", file = "fig_5",
     tables = c(auc = alt_component(1), km_platinum = alt_component(2), km_nepc = alt_component(3), km_avpc = alt_component(4),
       hazard = alt_component(5), probability_platinum = alt_component(6), probability_nepc = alt_component(7),
       probability_avpc = alt_component(8), km_stats = "statistics/source/05_transfer_survival/km/transfer_km_summary_no_dfci__platinum.csv",
       gradient = "statistics/source/05_transfer_survival/km/transfer_km_gradient_no_dfci__platinum.csv",
       horizon = "statistics/source/05_transfer_survival/transfer_auc_t_no_dfci__platinum.csv")),
-  figure6 = list(section = "main", source = "06_ihc_validation", file = "06_ihc_validation",
+  figure6 = list(section = "main", source = "06_ihc_validation", file = "fig_6",
     tables = c(association = "statistics/shown_figure6_compiled_data.csv", roc = "statistics/shown_roc_points.csv")),
   S1 = list(section = "supplement", source = "S1_cohort_overview", file = "extended_data_fig_1",
     tables = c(selection = alt_component(1), km = alt_component(2), span = alt_component(3, "bins_layer_1"),
@@ -188,7 +189,7 @@ alt_tidy_volcano <- function(d, landmark) {
     q_value = d$q_value, y = d$y, capped = -log10(d$q_value) > d$y + 1e-9)
 }
 
-# AUC(t) of the transferred XGBoost score at each horizon of the grid behind its mean AUC(t) (weeks after the
+# AUC(t) of the transferred COMPASS score at each horizon of the grid behind its mean AUC(t) (weeks after the
 # landmark, given in days). The published mean must lie within the range of its horizons.
 alt_tidy_horizons <- function(horizon, auc, endpoints, figure) {
   h <- alt_need(horizon, c("endpoint", "bundle", "landmark_days", "config", "horizon_days", "auc", "n_cases"), paste(figure, "AUC(t) table"))
@@ -265,6 +266,10 @@ ALT_TIDY <- list(
   figure6 = function(t) {
     if (is.null(t$specificity)) return(list(association = cbind(clock = "adt", t$association), roc = t$roc))
     d <- t$specificity; shown <- d[d$population == "all_scored", ]
+    # Panel b is adjusted for the number of other altered genes; older exports are not, and must not carry its caption.
+    if (is.null(d$adjusted_for) || any(d$adjusted_for[d$clock == "sequencing"] != "other_altered_genes"))
+      stop("Figure 6: the alteration odds ratios are not adjusted for other altered genes; rerun the last section of ",
+        "notebook 05_NE_specificity, then alt_final_figure_data_prep.R")
     # The same analysis is in both sources; a difference means they come from different runs of the notebook.
     at <- match(paste(t$association$outcome, t$association$landmark_days), paste(shown$outcome, shown$landmark_days))
     same <- c("n", "events", "odds_ratio", "or_low", "or_high", "p_lrt")
@@ -318,7 +323,7 @@ ALT_TIDY <- list(
       item = alt_threshold(t$items$display_item), needed = t$items$M, of = t$items$N)),
   S4 = function(t) c(list(auc = alt_tidy_test_auc(t$auc)), alt_tidy_features(t)),
   S5 = function(t) list(auc = alt_tidy_auc(t$auc)),
-  # The XGBoost score only. Both tables must count the same patients.
+  # The COMPASS score only. Both tables must count the same patients.
   S6 = function(t) {
     cohort <- function(x) alt_recode(x, c(Full = "All patients", "Metastatic any" = "Metastatic, any time",
       "Metastatic at landmark" = "Metastatic by landmark", "Not metastatic at landmark" = "Not metastatic by landmark"), "metastatic cohort")
@@ -406,7 +411,7 @@ alt_load_figure <- function(figure, config) {
   c(tables, list(manifest = manifest))
 }
 
-# Earlier file names of a figure in this set, before the supplement was numbered without a gap.
+# Earlier file names of a figure in this set; names that start with S were in the supplement.
 ALT_RETIRED <- list(S1 = "S1_cohort_overview",
   S2 = c("S2_cohort_sensitivity", "S2_llm_metastatic_vs_adt_intent", "S3_cohort_sensitivity"),
   S3 = c("S3_checklist_supplement_platinum", "S4_checklist_supplement_platinum"),
@@ -414,12 +419,14 @@ ALT_RETIRED <- list(S1 = "S1_cohort_overview",
   S5 = c("S5_transfer_model_comparison", "S6_transfer_model_comparison"),
   S6 = c("S6_metastatic_transfer", "S7_metastatic_transfer"), S7 = c("S7_nepc_tier_specificity", "S8_nepc_tier_specificity"),
   S8 = c("S8_clinical_increment_alternate", "S9_clinical_increment_alternate"), S9 = c("S9_score_drivers", "S10_score_drivers"),
-  figure5 = "S11_transfer_follow_up_and_quartiles")
+  figure2 = "02_llm_phenotyping", figure3 = "03_federated_lab_associations", figure4 = "04_federated_predictions",
+  figure5 = c("05_federated_transfer_to_DFCI", "S11_transfer_follow_up_and_quartiles"), figure6 = "06_ihc_validation")
 # Move those PDFs and their published data out of the active set, into <root>_data/retired. Nothing is deleted.
 alt_retire <- function(figure, config) {
   archive <- file.path(config$data_root, "retired")
   for (name in ALT_RETIRED[[figure]]) {
-    old <- file.path(config$fig_root, c("supplement", "manuscript_data/supplement"), paste0(name, c(".pdf", "")))
+    section <- if (startsWith(name, "S")) "supplement" else "main"
+    old <- file.path(config$fig_root, c(section, file.path("manuscript_data", section)), paste0(name, c(".pdf", "")))
     for (path in old[file.exists(old)]) {
       dir.create(archive, recursive = TRUE, showWarnings = FALSE)
       mark <- alt_md5(if (dir.exists(path)) file.path(path, "manifest.csv") else path)

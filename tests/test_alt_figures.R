@@ -5,15 +5,15 @@ for (alt_file in c("figure_typography", "manuscript_data", "alt_figure_style", "
 fails <- function(expr, pattern) { message <- tryCatch({ force(expr); NA_character_ }, error = conditionMessage)
   !is.na(message) && grepl(pattern, message) }
 
-# Type: three sizes; a colour has one meaning.
-stopifnot(identical(ALT_PT, c(text = 8.5, key = 8, small = 7.5, tag = 10.5)), ALT_WIDTH == 7.5 * 25.4, ALT_PAGE_MAX == 9 * 25.4, ALT_COLUMN == 93.25,
+# Type: fixed sizes; a colour has one meaning.
+stopifnot(identical(ALT_PT, c(text = 8.5, key = 8, small = 7.5, row = 7.5, category = 7, tag = 10.5)), ALT_WIDTH == 7.5 * 25.4, ALT_PAGE_MAX == 9 * 25.4, ALT_COLUMN == 93.25,
   identical(alt_pair("Platinum"), unname(ALT_BLUE)), identical(alt_pair("AVPC"), unname(ALT_INDIGO)),
   identical(alt_pair("NEPC tiers 1\u20133"), unname(ALT_INDIGO)),
   !anyDuplicated(ALT_LAB), !anyDuplicated(c(ALT_SUBTYPE, ALT_BLUE)), setequal(names(ALT_LAB), names(ALT_LAB_SHAPE)),
   alt_theme()$plot.title$face == "bold", alt_theme()$strip.text$face == "bold", alt_theme()$axis.title.x$face == "bold", alt_theme()$axis.title.y$face == "bold")
 
 # Names: one for the score and each comparator; abbreviations survive inside a sentence.
-stopifnot(ALT_SCORE == "XGBoost score", alt_inline(ALT_TSG) == "altered TSGs", alt_inline(ALT_GLEASON) == "gleason score")
+stopifnot(ALT_SCORE == "COMPASS score", alt_inline(ALT_TSG) == "altered TSGs", alt_inline(ALT_GLEASON) == "gleason score")
 
 # Wilson interval: 18 of 20 is 0.699 to 0.972; the ends stay inside 0 to 1.
 w <- alt_wilson(c(18, 0, 20), 20)
@@ -89,6 +89,7 @@ stopifnot(fails(alt_tidy_horizons(horizon, auc, endpoints, "Figure 5"), "differe
 # The supplement runs S1 to S9 without a gap; files are extended_data_fig_<n>, sources keep the standard number.
 stopifnot(identical(grep("^S", names(ALT_FIGURES), value = TRUE), paste0("S", 1:9)),
   identical(unname(vapply(ALT_FIGURES[paste0("S", 1:9)], `[[`, "", "file")), paste0("extended_data_fig_", 1:9)),
+  identical(unname(vapply(ALT_FIGURES[paste0("figure", 2:6)], `[[`, "", "file")), paste0("fig_", 2:6)),
   startsWith(ALT_FIGURES$S9$source, "S10_"), all(names(ALT_RETIRED) %in% names(ALT_FIGURES)),
   !any(unlist(ALT_RETIRED) %in% vapply(ALT_FIGURES, `[[`, "", "file")),
   identical(names(ALT_FIGURES$S2$extra$tables), c("agreement", "summary")), !"title" %in% names(formals(alt_panel)))
@@ -112,6 +113,13 @@ local({
     or_high = c(1.8, 1.4), p_lrt = c(.049, .05), events = 20, n = 100, high_n = 8, high_N = 20, high_pct = 40, low_n = 2, low_N = 20, low_pct = 10)
   shapes <- unlist(lapply(ggplot2::ggplot_build(alt_or_forest(or, ALT_GENE_ROWS["sequenced TP53_ANY"], 40, alt_or_axis(or$odds_ratio)))$data, `[[`, "shape"))
   stopifnot(identical(as.numeric(intersect(shapes, c(21, 23))), c(21, 23)))
+})
+# Figure 6b is captioned as adjusted, so an export without the adjustment stops.
+local({
+  old <- list(specificity = data.frame(clock = c("adt", "sequencing"), population = c("all_scored", "sequenced")))
+  unadjusted <- old; unadjusted$specificity$adjusted_for <- "none"
+  stopifnot(fails(ALT_TIDY$figure6(old), "not adjusted for other altered genes"),
+    fails(ALT_TIDY$figure6(unadjusted), "not adjusted for other altered genes"))
 })
 # A key that is too wide for its panel takes a second line, then stops.
 local({
@@ -158,7 +166,7 @@ local({
   stopifnot(nrow(layers[[1]]) == 3, sum(text == "n/e") == 1, all(c("A", "B") %in% text))
 })
 
-# S6: the XGBoost score alone, AUC and hazard ratio. S8: bars per clinical baseline and adjusted hazard ratios.
+# S6: the COMPASS score alone, AUC and hazard ratio. S8: bars per clinical baseline and adjusted hazard ratios.
 local({
   grDevices::cairo_pdf(tempfile(fileext = ".pdf"), family = FIGURE_FONT); on.exit(grDevices::dev.off())   # text is measured on the device
   cells <- expand.grid(landmark_days = c(0, 180), endpoint = c("platinum", "nepc_t1_t2_t3", "avpc"), stringsAsFactors = FALSE)
@@ -230,21 +238,21 @@ local({
 
 
 # Files under an earlier number are archived with their data, also when the same data was archived before.
-local({
+for (case in list(c("S9", "supplement"), c("figure5", "main"))) local({
   root <- tempfile("retired-"); on.exit(unlink(root, recursive = TRUE))
   config <- list(fig_root = file.path(root, "set"), data_root = file.path(root, "set_data"))
-  name <- ALT_RETIRED$S9[1]; pdf <- file.path(config$fig_root, "supplement", paste0(name, ".pdf"))
-  data <- file.path(config$fig_root, "manuscript_data/supplement", name)
+  name <- ALT_RETIRED[[case[1]]][1]; pdf <- file.path(config$fig_root, case[2], paste0(name, ".pdf"))
+  data <- file.path(config$fig_root, "manuscript_data", case[2], name)
   for (k in 1:2) {
     dir.create(dirname(pdf), recursive = TRUE, showWarnings = FALSE); dir.create(data, recursive = TRUE)
     writeLines("x", pdf); writeLines("y", file.path(data, "manifest.csv"))
-    alt_retire("S9", config); stopifnot(!file.exists(pdf), !dir.exists(data))
+    alt_retire(case[1], config); stopifnot(!file.exists(pdf), !dir.exists(data))
   }
   kept <- list.files(file.path(config$data_root, "retired"))
   stopifnot(length(kept) == 3, sum(grepl("[.]pdf$", kept)) == 1)
 })
 
-# The XGBoost score keeps one colour wherever it is compared, and no figure sets its own page width or type size.
+# The COMPASS score keeps one colour wherever it is compared, and no figure sets its own page width or type size.
 stopifnot(ALT_BASELINE_COLOURS[["score"]] == ALT_MODEL_COLOURS[["XGBoost"]])
 source_text <- unlist(lapply(c("alt_main_figures.R", "alt_supplement_figures.R"), function(f) readLines(file.path("COMPASS/figures", f))))
 stopifnot(!any(grepl("\\)\\), width = |element_text\\(size = [0-9]|fontsize = [0-9]", source_text)))

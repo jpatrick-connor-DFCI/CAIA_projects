@@ -1,12 +1,13 @@
-# Style of the alternative manuscript figures (alt_figure_run.R): one typeface, four text sizes, one colour
+# Style of the alternative manuscript figures (alt_figure_run.R): one typeface, a fixed set of text sizes, one colour
 # map and one page grid, all at final print size. Nothing here changes the standard figures.
 #
 # Every page is ALT_WIDTH wide and at most ALT_PAGE_MAX high: the text area of a letter-size Word page with 0.5 in side
 # and 1 in top and bottom margins (7.5 x 9 in). Placed there at 100%, text prints at the sizes below. Text roles:
 #   tag 10.5 bold panel letters
 #   text 8.5 bold panel, block and strip titles, axis titles
-#   text 8.5      row and feature names, and names of groups of rows
-#   key 8         tick labels and keys
+#   key 8         numeric tick labels and keys
+#   row 7.5       names in place of numbers on a vertical axis: rows, features and groups of rows
+#   category 7    names in place of numbers under a horizontal axis, with their counts; names written across a plot
 #   small 7.5     values, counts and column heads (5.5 pt exponents)
 # Every panel with more than one colour or shape has its own key, except Figure 3a,b and 3c,d, which
 # share one key per pair, and Figure 5f-h, where the ticks name the groups.
@@ -22,7 +23,7 @@
 ALT_WIDTH <- 190.5; ALT_GAP <- 4; ALT_PAGE_MAX <- 228.6       # mm, page width, space between panels, greatest page height
 ALT_COLUMN <- (ALT_WIDTH - ALT_GAP) / 2; ALT_THIRD <- (ALT_WIDTH - 2 * ALT_GAP) / 3   # panel in a row of two and three
 ALT_BARS <- 53                                                # mm, height of a row of AUC bars with its letter
-ALT_PT <- c(text = 8.5, key = 8, small = 7.5, tag = 10.5); ALT_EXPONENT <- 5.5   # points
+ALT_PT <- c(text = 8.5, key = 8, small = 7.5, row = 7.5, category = 7, tag = 10.5); ALT_EXPONENT <- 5.5   # points
 ALT_STEP <- 4.7                                               # mm, between lines of a key
 ALT_INK <- "#15213A"; ALT_MUTED <- "#5D6880"; ALT_RULE <- "#C9D1DC"; ALT_BAND <- "#EDF2F7"
 ALT_LINE <- .5                                                # ggplot linewidth, axes and ticks (about 1 pt)
@@ -31,8 +32,8 @@ ALT_POINT <- 2.1; ALT_DOT <- 2.4                           # estimate with an in
 ALT_NAVY <- ALT_INK; ALT_NEUTRAL <- "#9AA6B8"; ALT_STEEL <- "#4377A4"; ALT_ORANGE <- "#D58213"; ALT_PALE <- "#BFD4E6"
 ALT_BLUE <- c(low = "#51B9F5", high = "#17699C"); ALT_INDIGO <- c(low = "#7F78DA", high = "#37308F"); ALT_INDIGO_PALE <- "#BDB9EC"
 ALT_SUBTYPE <- c(PRAD = ALT_PALE, AVPC = "#5A53C6", NEPC = "#37308F")
-ALT_LAB <- c("Androgen axis" = "#5A53C6", CBC = "#5E9C2B", LFT = ALT_ORANGE, CMP = "#F2B157", Vitals = "#8A5000",
-  Other = ALT_NEUTRAL)
+ALT_LAB <- c("Androgen axis" = "#5A53C6", CBC = "#2F888F", LFT = "#A42955", CMP = "#F2C690", Vitals = "#1B3361",
+  Other = "#9EA4AC")
 ALT_LAB_SHAPE <- c("Androgen axis" = 23, CBC = 21, LFT = 22, CMP = 24, Vitals = 25, Other = 21)
 ALT_SEQUENTIAL <- c("#FFFFFF", "#DCE7F1", ALT_STEEL, ALT_INK)
 # Lower and higher group of an endpoint: blue for platinum, indigo for AVPC and NEPC.
@@ -94,7 +95,7 @@ alt_theme <- function() {
 
 # Names of rows in place of a vertical axis.
 alt_named_rows <- function(...) ggplot2::theme(axis.line.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank(),
-  axis.text.y = ggplot2::element_text(size = ALT_PT[["text"]], ...))
+  axis.text.y = ggplot2::element_text(size = ALT_PT[["row"]], ...))
 
 # ---- Keys -------------------------------------------------------------------
 # One horizontal key for a panel; `marks` has label, colour and shape (NA draws a line). Squares stand for bars and
@@ -165,6 +166,8 @@ alt_inset_key <- function(labels, colours, x = .04, ...) ggplot2::annotation_cus
 #           `fit` holds entries of another panel that the column must also have room for, so that the two line up
 #   group_w, label_w  widths of the group names and row names, both to the left of the axes, level with their rows
 #   group_above  height, in rows, of a line for the group name in bold above its rows, not beside them (group_w is then 0)
+#   group_face, group_role  face and type size of those names
+#   block_titles  block names, on the line of the column heads
 #   bars    list(columns=, colours=): bars from the start of the axis, drawn in that order (longest first), for
 #           counts that nest; rows then need no estimate
 alt_axis <- function(limits, breaks, title, ref = NULL, log = FALSE, labels = NULL) list(limits = limits,
@@ -179,8 +182,8 @@ alt_p_parts <- function(value) {
     shift = ifelse(nzchar(exponent), (.584 + .556 * (nchar(exponent) - 1)) * ALT_EXPONENT * 25.4 / 72 + .1, 0))
 }
 alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap = 4, group_gap = .55,
-                       headers = TRUE, block_titles = TRUE, bottom = 10.6,
-                       italic = character(), bars = NULL, group_above = 0) {
+                       headers = TRUE, block_titles = TRUE, bottom = 8.9,
+                       italic = character(), bars = NULL, group_above = 0, group_face = "bold", group_role = "text") {
   factorise <- function(x) if (is.factor(x)) droplevels(x) else factor(x, unique(x))
   for (column in c("block", "group", "label")) d[[column]] <- factorise(if (is.null(d[[column]])) "" else d[[column]])
   if (is.null(d$filled)) d$filled <- TRUE
@@ -193,7 +196,8 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
   axes <- per_block(axes, !is.null(axes$limits)); text <- per_block(text, !is.null(text[[1]]$column))
   if (anyDuplicated(d[c("block", "group", "label")])) stop("alt_forest: repeated block/group/label row")
   rows <- unique(d[c("group", "label")]); rows <- rows[order(rows$group, rows$label), ]
-  top <- 5.5 * block_titles + 5.2 * headers + .8
+  if (block_titles && !headers) stop("alt_forest: block titles share the line of the column heads")
+  top <- 5.2 * headers + .8
   slots <- seq_len(nrow(rows)) - 1 + group_gap * (as.integer(rows$group) - 1) + group_above * as.integer(rows$group)
   pitch <- (H - top - bottom) / (max(slots) + 1)
   if (pitch < 3.6) stop(sprintf("alt_forest: rows are %.1f mm apart; give the panel more height", pitch))
@@ -223,12 +227,12 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
   bands$hi <- pmin(bands$hi, H - top + .3)
   p <- p + ggplot2::annotate("rect", xmin = 0, xmax = W, ymin = bands$lo, ymax = bands$hi, fill = ALT_BAND)
   # With a colour key, label still determines row order without taking up a text column.
-  if (label_w > 0) p <- p + put(left - label_w + 1, rows$y, as.character(rows$label), role = "text")
+  if (label_w > 0) p <- p + put(left - label_w + 1, rows$y, as.character(rows$label), role = "row")
   if (group_above > 0) for (g in groups)
-    p <- p + put(1, max(rows$y[rows$group == g]) + pitch * (.5 + group_above / 2), g, role = "text", face = "bold")
+    p <- p + put(1, max(rows$y[rows$group == g]) + pitch * (.5 + group_above / 2), g, role = group_role, face = group_face)
   if (group_w > 0) for (g in groups) {
     y <- rows$y[rows$group == g]
-    p <- p + put(1, mean(range(y)), g, role = "text", face = if (g %in% italic) "italic" else "plain")
+    p <- p + put(1, mean(range(y)), g, role = "row", face = if (g %in% italic) "italic" else "plain")
   }
   for (j in seq_along(blocks)) {
     b <- blocks[j]; ax <- axes[[j]]; columns <- text[[j]]; here <- d[d$block == b, ]
@@ -236,7 +240,7 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
     scale <- if (ax$log) log else identity
     x_of <- function(v) x0 + (scale(v) - scale(ax$limits[1])) / diff(scale(ax$limits)) * plot_w
     floor_y <- bottom - .4; ceiling_y <- H - top
-    if (block_titles) p <- p + put(x0, H - 2.5, b, role = "text", face = "bold")
+    if (block_titles) p <- p + put(x0, H - top + 2.8, b, role = "text", face = "bold")
     if (!is.null(ax$ref)) {
       # The reference line stops at group names written across the plot.
       ends <- if (group_above > 0) vapply(groups, function(g) max(rows$y[rows$group == g]) + pitch * .5, 0) else ceiling_y
@@ -244,8 +248,8 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
       p <- p + seg(x_of(ax$ref), unname(starts), x_of(ax$ref), unname(ends), ALT_MUTED, ALT_THIN, "22")
     }
     p <- p + seg(x0, floor_y, x0 + plot_w, floor_y) + seg(x_of(ax$breaks), floor_y, x_of(ax$breaks), floor_y - .9) +
-      put(x_of(ax$breaks), floor_y - 3.1, ax$labels, hjust = .5, role = "key") +
-      put(max(x0 + plot_w / 2, alt_text_width(ax$title, "text", fontface = "bold") / 2 + .5), floor_y - 7.8, ax$title, hjust = .5, role = "text", face = "bold")
+      put(x_of(ax$breaks), floor_y - 2.5, ax$labels, hjust = .5, role = "key") +
+      put(max(x0 + plot_w / 2, alt_text_width(ax$title, "text", fontface = "bold") / 2 + .5), floor_y - 6.8, ax$title, hjust = .5, role = "text", face = "bold")
     if (!is.null(bars)) for (k in seq_along(bars$columns)) { value <- here[[bars$columns[k]]]
       if (any(value < ax$limits[1] | value > ax$limits[2])) stop("alt_forest: a bar leaves the axis of ", b)
       p <- p + ggplot2::annotate("rect", xmin = x0, xmax = x_of(value), ymin = here$y - pitch * .3, ymax = here$y + pitch * .3,
@@ -355,9 +359,9 @@ alt_probability_points <- function(d, heads, ylab) {
     ggplot2::scale_y_continuous(breaks = ticks, expand = ggplot2::expansion(mult = c(.045, 0))) +
     ggplot2::coord_cartesian(ylim = c(0, top), clip = "off") +
     ggplot2::annotation_custom(grid::textGrob("\nEvents\nN", alt_mm(-1), alt_mm(-1), hjust = 1, vjust = 1,
-      gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = ALT_PT[["key"]], col = ALT_MUTED, lineheight = 1.05))) +
+      gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = ALT_PT[["category"]], col = ALT_MUTED, lineheight = 1.05))) +
     ggplot2::labs(x = NULL, y = ylab) + alt_theme() +
-    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(lineheight = 1.05),
+    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(size = ALT_PT[["category"]], lineheight = 1.05),
       axis.title.y = ggplot2::element_text(margin = ggplot2::margin(r = 7)))
 }
 
@@ -384,7 +388,7 @@ alt_auc_clusters <- function(d, title = NULL, ylab = "Mean AUC(t)", floor = .5) 
     ggplot2::scale_y_continuous(breaks = seq(floor, 1, .1), labels = function(x) formatC(x, format = "f", digits = 1), expand = c(0, 0)) +
     ggplot2::coord_cartesian(ylim = c(floor, 1), clip = "off") +   # a value above a high interval may pass 1.0
     ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
-    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(lineheight = 1.05))
+    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(size = ALT_PT[["category"]], lineheight = 1.05))
   if (nrow(empty)) p <- p + ggplot2::annotate("text", x = empty$x, y = floor, label = "n/e", vjust = -.6,
     size = alt_size("small"), family = FIGURE_FONT, colour = ALT_MUTED)
   if (headed) p <- p + ggplot2::annotate("text", x = heads$x, y = 1, label = heads$label, vjust = -1.6, size = alt_size("text"),
@@ -396,6 +400,11 @@ alt_auc_clusters <- function(d, title = NULL, ylab = "Mean AUC(t)", floor = .5) 
 # Panels are placed in millimetres from the top left. Only the panel letter sits above the plot.
 alt_panel <- function(plot, x, y, w, h, tag = NULL) list(plot = plot, x = x, y = y, w = w, h = h, tag = tag)
 ALT_HEAD <- 5.5
+# Rows of panels sit as close as their text allows. A letter shares the line of the plot's title or column heads, so the
+# plot starts at the letter (or ALT_DROP mm below it, where only an axis label is beside it). A key starts ALT_KEY_GAP
+# below its plot, and the next row ALT_KEY_ROW below the plot.
+ALT_DROP <- 1.5; ALT_KEY_GAP <- .3; ALT_KEY_ROW <- ALT_STEP + 2 * ALT_KEY_GAP
+alt_letter <- function(tag, x, y, w = 10) alt_panel(grid::nullGrob(), x, y, w, ALT_HEAD, tag)
 # Laid over a page drawn from an export marked synthetic.
 alt_synthetic_mark <- function(height, width = ALT_WIDTH) alt_panel(grid::textGrob("SYNTHETIC LAYOUT TEST - NOT RESULTS", rot = 30,
   gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = 28, col = paste0(ALT_ORANGE, "66"))), 0, 0, width, height)
