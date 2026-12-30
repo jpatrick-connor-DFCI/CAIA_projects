@@ -475,11 +475,11 @@ that group's cache under `previous_exports/`.
 
 ## Alternative figure set
 
-A second rendering of Figures 2–6, S1 and S3–S10 uses Arial, sentence case, 1 pt axis
-lines and the palette of the Figure 1 schematic. Panel letters are 11 pt bold; panel, endpoint and axis titles 9 pt bold;
-row and feature names 9 pt; tick labels and keys 8.5 pt; values and counts 8 pt; exponents 6 pt. Every page is 190.5 mm (7.5 in) wide and at
+A second rendering of Figures 2–6 and the supplement uses Arial, sentence case, 1 pt axis
+lines and the palette of the Figure 1 schematic. Panel letters are 10.5 pt bold; panel, endpoint and axis titles 8.5 pt bold;
+row and feature names 8.5 pt; tick labels and keys 8 pt; values and counts 7.5 pt; exponents 5.5 pt. Every page is 190.5 mm (7.5 in) wide and at
 most 228.6 mm (9 in) high: the text area of a letter-size Word page with 0.5 in side and 1 in top and bottom margins, so
-insert the figures at 100%. Each lettered panel has its own key, except Figure 5f–h, where the axis names the groups. Page width, panel widths, line weights and marker sizes are the `ALT_*` constants of
+insert the figures at 100%. Each lettered panel has its own key, except Figure 3a,b and 3c,d, which share one key per pair, and Figure 5f–h, where the axis names the groups. Page width, panel widths, line weights and marker sizes are the `ALT_*` constants of
 `alt_figure_style.R`. It reads the finished exports of the standard figures and does not change them, so render the standard set
 first:
 
@@ -490,7 +490,7 @@ Rscript COMPASS/notebooks/figures/alt_run_figure_render.R        # draws the PDF
 
 | Variable | Default |
 | --- | --- |
-| `COMPASS_ALT_FIGURES` | all; a comma-separated subset such as `figure5,S7` |
+| `COMPASS_ALT_FIGURES` | all; a comma-separated subset such as `figure5,S6` |
 | `COMPASS_ALT_SOURCE_ROOT` | `COMPASS_MANUSCRIPT_FIG_ROOT`, or `<COMPASS_FIG_ROOT>/ADT_figures` (its `manuscript_data/` is read) |
 | `COMPASS_ALT_FIG_ROOT` | `<COMPASS_FIG_ROOT>/ADT_figures_alt` with `main/`, `supplement/` and `manuscript_data/`. The preparation cache stays in `<root>_data`. |
 | `COMPASS_METASTATIC_TRANSFER_UNION_ROOT` | `<transfer no-DFCI>/metastatic_transfer_union` |
@@ -504,12 +504,17 @@ can run offline. Rerun preparation once for caches created before manuscript dat
 Rendering a subset keeps other published figures in the index.
 
 A figure whose source is missing is listed as "Not available" and the others are still drawn.
-The panel letters stand alone. Descriptions belong in the captions. S3 uses the standard S2 agreement table and
-the standard S3 counts and hazard ratios. Agreement and counts sit side by side above the forest
-plot. Rendering S3 and Figure 5 archives previous standalone S2 and S11 PDFs,
-respectively, in `<root>_data/retired`. The remaining supplement numbers are unchanged.
+The panel letters stand alone. Descriptions belong in the captions. S2 uses the standard S2 agreement table and
+the standard S3 platinum counts and hazard ratios (the NEPC counts are not shown). Agreement and counts sit side by side above the forest
+plot.
 
-The alternative S7 has its own input, written by the cell after the S7 cell in notebook 04 (`union_members`,
+The supplement is published as Extended Data Figs. 1–9: `supplement/extended_data_fig_<n>.pdf`, with its data in
+`manuscript_data/supplement/extended_data_fig_<n>/`. The code, `COMPASS_ALT_FIGURES` and this section call them S1–S9. From S2 on, each number is one lower than in the standard set, because the standard S2 and
+S3 are one figure here: S2 is the standard S3, and so on to S9, the standard S10. "Standard S9" below always means the
+standard set's number, as do the cells and toggles (`s7_alternative`, `s9_alternative`) of notebook 04. Rendering a figure
+moves the PDF and data published under its earlier names to `<root>_data/retired`; nothing is deleted.
+
+The alternative S6 has its own input, written by the cell after the S7 cell in notebook 04 (`union_members`,
 `score_detail` and `export_union` in `metastatic_transfer.py`). It shows the XGBoost score only (elastic-net Cox and
 dynamic DeepHit stay in the standard S7 and in the export), in all patients and two metastatic cohorts:
 
@@ -528,9 +533,9 @@ Its two panels read two tables in that folder:
 Notebook 04 also writes `metastatic_difference.csv` (paired change from all patients) and
 `metastatic_score_distribution.csv`; no figure draws them.
 
-The alternative S9 takes panels a and b from the standard S9 tables and panel c from notebook 04's
+The alternative S8 takes panels a and b from the standard S9 tables and panel c from notebook 04's
 `clinical_baselines_detail/` export (`run_detail` and `export_detail` in `clinical_baselines.py`, written by the S9
-cell). Without that export S9 is not prepared.
+cell). Without that export S8 is not prepared.
 
 | Panel | Source | Content |
 | --- | --- | --- |
@@ -559,7 +564,7 @@ Colours are those of Figure 1, and each has one meaning (`alt_figure_style.R`):
 | Indigo `#7F78DA` to `#37308F` | AVPC and NEPC, and groups of androgen-axis values (PSA, testosterone) |
 | Pale blue `#BFD4E6` | PRAD; patient counts and histograms |
 | Slate `#9AA6B8` | Reference series: age-only models, day 0 curves, "No platinum", not significant |
-| Orange `#D58213` | Missed cases (S10) |
+| Orange `#D58213` | Missed cases (S9) |
 | Six hues, each with its own point shape | Laboratory category: androgen axis, CBC, LFT, CMP, vitals, other |
 
 The score and its comparators have one name each, set in `alt_figure_data.R`: `ALT_SCORE` ("XGBoost score"),
@@ -571,26 +576,26 @@ Values come from the published tables; only the plot changes, apart from the Wil
 
 Each kind of result has its own display, following recent Nature Cancer and Nature Medicine AI papers:
 
-- **Discrimination of several models** (Figures 4a, S5a, S6): bars from 0.5 with 95% intervals and the value above. S6 has
+- **Discrimination of several models** (Figures 4a, S4a, S5): bars from 0.5 with 95% intervals and the value above. S5 has
   one cluster of three models per endpoint, with events/patients under it.
 - **Mean AUC(t)** (Figure 5a) uses paired bars for ADT days 0 and 180 with 95% intervals for each endpoint.
   Preparation checks the published means against the horizon grid, which remains in the manuscript data.
-- **Feature importance** (Figures 4b–c and S5b–c) uses horizontal lollipops with one laboratory colour key per panel, shared by its two landmarks.
+- **Feature importance** (Figures 4b–c and S4b–c) uses horizontal lollipops with one laboratory colour key per panel, shared by its two landmarks.
   Lines run from 1 to the hazard ratio or from 0 to the split gain.
   The 12 largest terms are ranked by absolute log hazard ratio for elastic-net Cox and by split gain for XGBoost.
-- **Time to event** (Figures 3d,f and 5b–d, S1b) uses Kaplan-Meier curves with intervals, log-rank P and events/patients.
+- **Time to event** (Figures 3e,f and 5b–d, S1b) uses Kaplan-Meier curves with intervals, log-rank P and events/patients.
 - **Classification agreement** (Figure 2b) shows one-vs-rest estimates on a 0.5–1 scale with a subtype key below the plot.
   Wilson intervals use the counts in
   `statistics/classification_by_class.csv`. Preparation checks that the counts reproduce the published metrics.
   Figure 2d shows the share given platinum as labelled bars with Wilson intervals.
 - **Risk by group** (Figures 5f–h) shows five-year probabilities as points with vertical 95% intervals and events/patients below.
-- **Hazard and odds ratios** (Figures 5e, 6a–b, S3, S7b, S8a, S9c) use forest plots with row names on the left and printed estimates on the right.
-  In the hazard-ratio and odds-ratio (Figure 6a–b) plots a circle marks P < 0.05 and a diamond P ≥ 0.05 (q in S3).
-  In Figures 5e, 6a–b, S8a and S9c, open and filled points distinguish day 0 and day 180. Figure 6c labels the days directly.
-- **Checklist AUC** (S4) uses vertical bars with events/patients per horizon. The scale extends below 0.5 to show
+- **Hazard and odds ratios** (Figures 5e, 6a–b, S2, S6b, S7a, S8c) use forest plots with row names on the left and printed estimates on the right.
+  In the hazard-ratio and odds-ratio (Figure 6a–b) plots a circle marks P < 0.05 and a diamond P ≥ 0.05 (q in S2).
+  In Figures 5e, 6a–b, S7a and S8c, open and filled points distinguish day 0 and day 180. Figure 6c labels the days directly.
+- **Checklist AUC** (S3) uses vertical bars with events/patients per horizon. The scale extends below 0.5 to show
   the lower bounds of the confidence intervals.
-- **Metastatic cohorts** (S7) use one colour per cohort in both forests (a, b) with a key under each.
-- **Clinical comparisons** (S9) retain all endpoint rows, including counts for unavailable estimates. Panels a and b
+- **Metastatic cohorts** (S6) use one colour per cohort in both forests (a, b) with a key under each.
+- **Clinical comparisons** (S8) retain all endpoint rows, including counts for unavailable estimates. Panels a and b
   use one colour for each of the score alone, the baseline and both together.
 
 Other differences from the standard set:

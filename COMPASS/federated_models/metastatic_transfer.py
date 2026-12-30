@@ -21,7 +21,7 @@ metastatic_mean_auc.csv, then figure_manifest.json, to ``<transfer no-DFCI>/meta
 figures/reviewer_supplements.R (group ``metastatic_transfer``) reads. No manuscript figure reads the
 testing notebooks.
 
-The alternative S7 (figures/alt_figure_run.R) uses two metastatic definitions instead of three, each the
+The alternative S6 (figures/alt_figure_run.R) uses two metastatic definitions instead of three, each the
 union of the LLM and the ADT-intent evidence (``union_members``, ``UNION_COHORTS``):
 
     Metastatic any            on either list above, or metastatic at a landmark: the whole record
@@ -30,7 +30,7 @@ union of the LLM and the ADT-intent evidence (``union_members``, ``UNION_COHORTS
 
 ``export_union`` writes that table to ``<transfer no-DFCI>/metastatic_transfer_union/``.
 
-The alternative S7 draws the XGBoost score only and adds three tables from ``score_detail``, written to the
+The alternative S6 draws the XGBoost score only and adds three tables from ``score_detail``, written to the
 same folder (``export_union(..., extra=...)``):
 
     metastatic_difference.csv           metastatic cohort minus all patients, paired mean AUC(t) difference
@@ -69,14 +69,14 @@ DEFAULT_LLM_ROOT = Path("/data/gusev/USERS/jpconnor/data/LLM_annotations")
 MCRPC_LABELS = "LLM_disease_course/mcrpc_labels.parquet"     # met_date, is_mcrpc, mcrpc_date
 AVPC_LABELS = "LLM_avpc/avpc_labels.parquet"                 # is_metastatic
 N_BOOTSTRAP = 1000
-# Alternative S7: two definitions, each LLM or ADT intent.
+# Alternative S6: two definitions, each LLM or ADT intent.
 UNION_FIGURE = "S7_metastatic_transfer_union"
 UNION_SUBDIR = "metastatic_transfer_union"
 ANY = "Metastatic any"
 UNION_COHORTS = (FULL, ANY, AT_LANDMARK)
 COLUMNS = ["model_family", "landmark_days", "endpoint", "cohort", "n", "events", "mean_auc", "lower", "upper",
            "uno_c"]
-# Alternative S7 detail: the XGBoost score only.
+# Alternative S6 detail: the XGBoost score only.
 DETAIL_FAMILY = "xgboost_cox"
 NOT_AT_LANDMARK = "Not metastatic at landmark"
 PERCENTILES = (5, 25, 50, 75, 95)
@@ -252,7 +252,7 @@ def _hazard_row(d, covariates, min_events) -> dict:
 
 def score_detail(scores, members, *, endpoints=ENDPOINTS, landmarks=LANDMARKS, family=DETAIL_FAMILY,
                  min_events=MIN_EVENTS, n_bootstrap=N_BOOTSTRAP, seed=0, cohorts=UNION_COHORTS) -> dict:
-    """The alternative S7 detail tables for one score family, keyed as ``DETAIL_FILES``.
+    """The alternative S6 detail tables for one score family, keyed as ``DETAIL_FILES``.
 
     The score is standardized in all scored patients of the endpoint x landmark risk set, so hazard
     ratios and percentiles are on one scale in every cohort. Event status is by the end of follow-up.

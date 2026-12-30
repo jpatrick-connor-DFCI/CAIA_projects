@@ -4,10 +4,14 @@
 # recalculated, except units stated on an axis (days to years, 0-1 to percent)
 # and the Wilson intervals of Figure 2b, which come from the published class counts.
 #
-# Three figures also read a notebook export: S7 the two-definition metastatic tables from notebook 04
-# (metastatic_transfer_union/), S9 its adjusted hazard ratios (clinical_baselines_detail/), and
+# Supplementary numbers are those of this set: S1 as in the standard set, then one lower than the standard number (S2 is
+# the standard S3 with the standard S2 as its first panel). `source` keeps the standard name.
+# S1-S9 are the short keys used in code; the published files are extended_data_fig_1 to extended_data_fig_9.
+#
+# Three figures also read a notebook export: S6 the two-definition metastatic tables from notebook 04
+# (metastatic_transfer_union/), S8 its adjusted hazard ratios (clinical_baselines_detail/), and
 # Figure 6 the tested-only and alteration odds ratios from notebook 05_NE_specificity (ne_specificity/).
-# Without the last, Figure 6 keeps the standard rows alone; S7 and S9 need theirs.
+# Without the last, Figure 6 keeps the standard rows alone; S6 and S8 need theirs.
 
 # One name each for the score and its two clinical comparators, in every figure.
 ALT_SCORE <- "XGBoost score"; ALT_GLEASON <- "Gleason score"; ALT_TSG <- "Altered TSGs"
@@ -79,29 +83,29 @@ ALT_FIGURES <- list(
       horizon = "statistics/source/05_transfer_survival/transfer_auc_t_no_dfci__platinum.csv")),
   figure6 = list(section = "main", source = "06_ihc_validation", file = "06_ihc_validation",
     tables = c(association = "statistics/shown_figure6_compiled_data.csv", roc = "statistics/shown_roc_points.csv")),
-  S1 = list(section = "supplement", source = "S1_cohort_overview", file = "S1_cohort_overview",
+  S1 = list(section = "supplement", source = "S1_cohort_overview", file = "extended_data_fig_1",
     tables = c(selection = alt_component(1), km = alt_component(2), span = alt_component(3, "bins_layer_1"),
       span_summary = alt_component(3, "distribution_summary"), to_adt = alt_component(4, "bins_layer_1"),
       to_adt_summary = alt_component(4, "distribution_summary"), to_platinum = alt_component(5, "bins_layer_1"),
       to_platinum_summary = alt_component(5, "distribution_summary"))),
-  S3 = list(section = "supplement", source = "S3_cohort_sensitivity", file = "S3_cohort_sensitivity",
+  S2 = list(section = "supplement", source = "S3_cohort_sensitivity", file = "extended_data_fig_2",
     tables = c(rate = alt_component(1), hazard = alt_component(3)),
     extra = list(source = "S2_llm_metastatic_vs_adt_intent",
       tables = c(agreement = alt_component(1), summary = "statistics/agreement.csv"))),
-  S4 = list(section = "supplement", source = "S4_checklist_supplement_platinum", file = "S4_checklist_supplement_platinum",
+  S3 = list(section = "supplement", source = "S4_checklist_supplement_platinum", file = "extended_data_fig_3",
     tables = c(auc = alt_component(1),
       items = "statistics/source/04_multivariate/federated/checklist_supplement_items__platinum.csv")),
-  S5 = list(section = "supplement", source = "S5_models_with_adjustment_terms", file = "S5_models_with_adjustment_terms",
+  S4 = list(section = "supplement", source = "S5_models_with_adjustment_terms", file = "extended_data_fig_4",
     tables = c(auc = alt_component(1), en0 = alt_component(2), en180 = alt_component(3), xgb0 = alt_component(4),
       xgb180 = alt_component(5))),
-  S6 = list(section = "supplement", source = "S6_transfer_model_comparison", file = "S6_transfer_model_comparison",
+  S5 = list(section = "supplement", source = "S6_transfer_model_comparison", file = "extended_data_fig_5",
     tables = c(auc = alt_component(1))),
-  S7 = list(section = "supplement", source = NA, file = "S7_metastatic_transfer"),
-  S8 = list(section = "supplement", source = "S8_nepc_tier_specificity", file = "S8_nepc_tier_specificity",
+  S6 = list(section = "supplement", source = NA, file = "extended_data_fig_6"),
+  S7 = list(section = "supplement", source = "S8_nepc_tier_specificity", file = "extended_data_fig_7",
     tables = c(hazard = alt_component(1), auc = alt_component(2))),
-  S9 = list(section = "supplement", source = "S9_clinical_increment_alternate", file = "S9_clinical_increment_alternate",
+  S8 = list(section = "supplement", source = "S9_clinical_increment_alternate", file = "extended_data_fig_8",
     tables = c(gleason = alt_component(1), tsg = alt_component(2))),
-  S10 = list(section = "supplement", source = "S10_score_drivers", file = "S10_score_drivers",
+  S9 = list(section = "supplement", source = "S10_score_drivers", file = "extended_data_fig_9",
     tables = c(shap = alt_component(1), gap = alt_component(2))))
 
 # "NA" is text in label columns only where a table says so; UTF-8 throughout.
@@ -111,9 +115,9 @@ alt_md5 <- function(path) unname(tools::md5sum(path))
 
 # Notebook exports: a folder with its own figure_manifest.json, written last.
 ALT_EXPORTS <- list(
-  S7 = list(root = "metastatic_union_root", figure = "S7_metastatic_transfer_union", notebook = "04_federated_transfer",
+  S6 = list(root = "metastatic_union_root", figure = "S7_metastatic_transfer_union", notebook = "04_federated_transfer",
     tables = c(auc = "metastatic_mean_auc.csv", hazard = "metastatic_hazard.csv")),
-  S9 = list(root = "clinical_detail_root", figure = "S9_clinical_baselines_detail", notebook = "04_federated_transfer",
+  S8 = list(root = "clinical_detail_root", figure = "S9_clinical_baselines_detail", notebook = "04_federated_transfer",
     tables = c(hazard = "clinical_adjusted_hazard.csv")),
   figure6 = list(root = "ne_specificity_root", figure = "06_ne_specificity", tables = c(specificity = "odds_ratios.csv"),
     notebook = "05_NE_specificity"))
@@ -292,7 +296,7 @@ ALT_TIDY <- list(
       summary = rbind(cbind(panel = "span", t$span_summary), cbind(panel = "to_adt", t$to_adt_summary),
         cbind(panel = "to_platinum", t$to_platinum_summary)))
   },
-  S3 = function(t) {
+  S2 = function(t) {
     cohort <- function(x) {
       x <- gsub("\\s+", " ", x); x <- sub("Metastatic (ADT intent)", "Metastatic by ADT intent", x, fixed = TRUE)
       x <- sub("Metastatic (LLM)", "Metastatic by LLM", x, fixed = TRUE)
@@ -306,58 +310,58 @@ ALT_TIDY <- list(
         statistic = t$hazard$feature_stat, n = t$hazard$n_patients_used, events = t$hazard$n_events_used,
         estimate = t$hazard$hazard_ratio_per_sd, lower = t$hazard$ci_lower, upper = t$hazard$ci_upper, q_value = t$hazard$q_value))
   },
-  S4 = function(t) list(
+  S3 = function(t) list(
     auc = data.frame(landmark = alt_landmark(t$auc$landmark_days), horizon = t$auc$horizon, checklist = t$auc$series,
       n = t$auc$n, events = t$auc$n_cases, estimate = t$auc$auc, lower = t$auc$auc_lower, upper = t$auc$auc_upper),
     items = data.frame(landmark = alt_landmark(t$items$landmark_days), horizon = ifelse(t$items$horizon_days == 365, "1-year", "5-year"),
       checklist = ifelse(t$items$config == "both", "Checklist", "Age-only checklist"), position = t$items$position,
       item = alt_threshold(t$items$display_item), needed = t$items$M, of = t$items$N)),
-  S5 = function(t) c(list(auc = alt_tidy_test_auc(t$auc)), alt_tidy_features(t)),
-  S6 = function(t) list(auc = alt_tidy_auc(t$auc)),
+  S4 = function(t) c(list(auc = alt_tidy_test_auc(t$auc)), alt_tidy_features(t)),
+  S5 = function(t) list(auc = alt_tidy_auc(t$auc)),
   # The XGBoost score only. Both tables must count the same patients.
-  S7 = function(t) {
+  S6 = function(t) {
     cohort <- function(x) alt_recode(x, c(Full = "All patients", "Metastatic any" = "Metastatic, any time",
       "Metastatic at landmark" = "Metastatic by landmark", "Not metastatic at landmark" = "Not metastatic by landmark"), "metastatic cohort")
     a <- t$auc[t$auc$model_family == "xgboost_cox", ]; h <- t$hazard
     cell <- function(x) paste(x$endpoint, x$landmark_days, x$cohort, x$n, x$events)
     if (!all(cell(h[h$adjusted_for == "none", ]) %in% cell(a)))
-      stop("S7: the hazard ratios and the mean AUC(t) table come from different runs; rerun the S7 cells of notebook 04")
+      stop("S6: the hazard ratios and the mean AUC(t) table come from different runs; rerun the S7 cells of notebook 04")
     h <- h[h$adjusted_for == "none", ]                                       # the adjusted rows stay in the export, undrawn
     key <- function(x) data.frame(landmark_days = x$landmark_days, endpoint = alt_endpoint(x$endpoint))
     list(auc = cbind(key(a), cohort = cohort(a$cohort), n = a$n, events = a$events, estimate = a$mean_auc, lower = a$lower, upper = a$upper),
       hazard = cbind(key(h), cohort = cohort(h$cohort), n = h$n, events = h$events,
         estimate = h$hazard_ratio, lower = h$lower, upper = h$upper, p_value = h$p_value, p_interaction = h$p_interaction))
   },
-  S8 = function(t) {
+  S7 = function(t) {
     outcome <- c(t1_t2_t3 = "Tiers 1\u20133", t2_t3_no_t1 = "Tiers 2\u20133, never tier 1", t3_no_t1_t2 = "Tier 3, never tier 1 or 2")
     one <- function(d) data.frame(outcome = alt_recode(d$outcome, outcome, "tier contrast"), landmark_days = d$landmark_days,
       n = d$n, events = d$events, estimate = d$value, lower = d$lo, upper = d$hi)
     list(hazard = cbind(one(t$hazard), p_value = t$hazard$p_wald), auc = one(t$auc))
   },
-  S9 = function(t) {
+  S8 = function(t) {
     one <- function(d, baseline, short) data.frame(baseline = baseline, endpoint = alt_endpoint(d$endpoint), landmark_days = d$landmark_days,
       model = alt_recode(d$model, c(baseline = paste("Age +", baseline), compass = ALT_SCORE, combined = paste("Age +", short, "+", ALT_SCORE)),
         "model"), n = d$n, events = d$events, estimate = d$mean_auc, lower = d$lower, upper = d$upper)
     if (any(grepl("^fewer than [0-9]+ events", c(t$gleason$note, t$tsg$note))))
-      warning("S9 source omitted low-event estimates. Rerun the clinical_baselines cell in notebook 04 and refresh standard S9.")
-    if (is.null(t$hazard)) stop("S9: no clinical_baselines_detail export; rerun the S9 cell of notebook 04")
+      warning("S8: the standard source omitted low-event estimates. Rerun the clinical_baselines cell in notebook 04 and refresh standard S9.")
+    if (is.null(t$hazard)) stop("S8: no clinical_baselines_detail export; rerun the S9 cell of notebook 04")
     baseline <- function(x) alt_recode(x, c(gleason = ALT_GLEASON, somatic = alt_inline(ALT_TSG)), "analysis set")
     # The hazard ratios are from the same analysis cells as the mean AUC(t) rows.
     cells <- function(d, set, n, events) paste(set, d$endpoint, d$landmark_days, n, events)
     if (!all(cells(t$hazard, t$hazard$analysis_set, t$hazard$n, t$hazard$events) %in%
         c(cells(t$gleason, "gleason", t$gleason$n, t$gleason$events), cells(t$tsg, "somatic", t$tsg$n, t$tsg$events))))
-      stop("S9: the detail export and the standard figure come from different runs; rerun the S9 cell of notebook 04, ",
+      stop("S8: the detail export and the standard figure come from different runs; rerun the S9 cell of notebook 04, ",
         "then final_figure_data_prep.R and run_figure_render.R")
     list(hazard = data.frame(baseline = baseline(t$hazard$analysis_set), endpoint = alt_endpoint(t$hazard$endpoint),
         landmark_days = t$hazard$landmark_days, n = t$hazard$n, events = t$hazard$events, estimate = t$hazard$hazard_ratio,
         lower = t$hazard$lower, upper = t$hazard$upper, p_value = t$hazard$p_lrt),
       auc = rbind(one(t$gleason, ALT_GLEASON, "Gleason"), one(t$tsg, alt_inline(ALT_TSG), "TSGs")))
   },
-  S10 = function(t) list(
+  S9 = function(t) list(
     shap = data.frame(endpoint = alt_endpoint(t$shap$endpoint), flagged = t$shap$n_flagged_cases, cases = t$shap$n_cases,
       rank = t$shap$rank, label = t$shap$label, estimate = t$shap$mean_abs_shap),
     gap = data.frame(endpoint = alt_endpoint(t$gap$endpoint), group = t$gap$group, n = t$gap$n_group, row_type = t$gap$row_type,
-      label = sub("Score gap (total)", "Total score gap", t$gap$label, fixed = TRUE), estimate = t$gap$difference,
+      label = sub("All other inputs", "Other inputs", sub("Score gap (total)", "Total score gap", t$gap$label, fixed = TRUE), fixed = TRUE), estimate = t$gap$difference,
       lower = t$gap$ci_lo, upper = t$gap$ci_hi, all_cases = sub('.*"All cases ([^"]*)".*', "\\1", t$gap$strip))))
 
 # ---- Prepare and load -------------------------------------------------------
@@ -400,6 +404,30 @@ alt_load_figure <- function(figure, config) {
     stop(figure, ": missing or changed manuscript inputs; rerun alt_final_figure_data_prep.R")
   tables <- stats::setNames(lapply(file.path(out, manifest$tables$file), alt_read), sub("\\.csv$", "", manifest$tables$file))
   c(tables, list(manifest = manifest))
+}
+
+# Earlier file names of a figure in this set, before the supplement was numbered without a gap.
+ALT_RETIRED <- list(S1 = "S1_cohort_overview",
+  S2 = c("S2_cohort_sensitivity", "S2_llm_metastatic_vs_adt_intent", "S3_cohort_sensitivity"),
+  S3 = c("S3_checklist_supplement_platinum", "S4_checklist_supplement_platinum"),
+  S4 = c("S4_models_with_adjustment_terms", "S5_models_with_adjustment_terms"),
+  S5 = c("S5_transfer_model_comparison", "S6_transfer_model_comparison"),
+  S6 = c("S6_metastatic_transfer", "S7_metastatic_transfer"), S7 = c("S7_nepc_tier_specificity", "S8_nepc_tier_specificity"),
+  S8 = c("S8_clinical_increment_alternate", "S9_clinical_increment_alternate"), S9 = c("S9_score_drivers", "S10_score_drivers"),
+  figure5 = "S11_transfer_follow_up_and_quartiles")
+# Move those PDFs and their published data out of the active set, into <root>_data/retired. Nothing is deleted.
+alt_retire <- function(figure, config) {
+  archive <- file.path(config$data_root, "retired")
+  for (name in ALT_RETIRED[[figure]]) {
+    old <- file.path(config$fig_root, c("supplement", "manuscript_data/supplement"), paste0(name, c(".pdf", "")))
+    for (path in old[file.exists(old)]) {
+      dir.create(archive, recursive = TRUE, showWarnings = FALSE)
+      mark <- alt_md5(if (dir.exists(path)) file.path(path, "manifest.csv") else path)
+      to <- file.path(archive, paste0(mark, "_", basename(path)))
+      if (dir.exists(to)) to <- tempfile(paste0(basename(to), "_"), archive)   # the same data, archived before
+      if (!file.rename(path, to)) stop("Could not archive ", path)
+    }
+  }
 }
 
 # Publish the exact CSVs read by the renderer. Leave machine-specific paths in the cache.

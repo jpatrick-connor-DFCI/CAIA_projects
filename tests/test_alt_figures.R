@@ -6,7 +6,7 @@ fails <- function(expr, pattern) { message <- tryCatch({ force(expr); NA_charact
   !is.na(message) && grepl(pattern, message) }
 
 # Type: three sizes; a colour has one meaning.
-stopifnot(identical(ALT_PT, c(text = 9, key = 8.5, small = 8, tag = 11)), ALT_WIDTH == 7.5 * 25.4, ALT_PAGE_MAX == 9 * 25.4, ALT_COLUMN == 93.25,
+stopifnot(identical(ALT_PT, c(text = 8.5, key = 8, small = 7.5, tag = 10.5)), ALT_WIDTH == 7.5 * 25.4, ALT_PAGE_MAX == 9 * 25.4, ALT_COLUMN == 93.25,
   identical(alt_pair("Platinum"), unname(ALT_BLUE)), identical(alt_pair("AVPC"), unname(ALT_INDIGO)),
   identical(alt_pair("NEPC tiers 1\u20133"), unname(ALT_INDIGO)),
   !anyDuplicated(ALT_LAB), !anyDuplicated(c(ALT_SUBTYPE, ALT_BLUE)), setequal(names(ALT_LAB), names(ALT_LAB_SHAPE)),
@@ -86,9 +86,12 @@ local({
 auc$value[1] <- .95
 stopifnot(fails(alt_tidy_horizons(horizon, auc, endpoints, "Figure 5"), "different runs"))
 
-# S3 takes data from both published figures. Neither the standalone S2 nor S11 is rendered.
-stopifnot(!any(c("S2", "S11") %in% names(ALT_FIGURES)),
-  identical(names(ALT_FIGURES$S3$extra$tables), c("agreement", "summary")), !"title" %in% names(formals(alt_panel)))
+# The supplement runs S1 to S9 without a gap; files are extended_data_fig_<n>, sources keep the standard number.
+stopifnot(identical(grep("^S", names(ALT_FIGURES), value = TRUE), paste0("S", 1:9)),
+  identical(unname(vapply(ALT_FIGURES[paste0("S", 1:9)], `[[`, "", "file")), paste0("extended_data_fig_", 1:9)),
+  startsWith(ALT_FIGURES$S9$source, "S10_"), all(names(ALT_RETIRED) %in% names(ALT_FIGURES)),
+  !any(unlist(ALT_RETIRED) %in% vapply(ALT_FIGURES, `[[`, "", "file")),
+  identical(names(ALT_FIGURES$S2$extra$tables), c("agreement", "summary")), !"title" %in% names(formals(alt_panel)))
 # Forest rows sorted by the hidden label retain both marks but no row text.
 local({
   d <- data.frame(label = factor(c("late", "early"), c("early", "late")), est = c(.8, .7),
@@ -155,7 +158,7 @@ local({
   stopifnot(nrow(layers[[1]]) == 3, sum(text == "n/e") == 1, all(c("A", "B") %in% text))
 })
 
-# S7: the XGBoost score alone, AUC and hazard ratio. S9: bars per clinical baseline and adjusted hazard ratios.
+# S6: the XGBoost score alone, AUC and hazard ratio. S8: bars per clinical baseline and adjusted hazard ratios.
 local({
   grDevices::cairo_pdf(tempfile(fileext = ".pdf"), family = FIGURE_FONT); on.exit(grDevices::dev.off())   # text is measured on the device
   cells <- expand.grid(landmark_days = c(0, 180), endpoint = c("platinum", "nepc_t1_t2_t3", "avpc"), stringsAsFactors = FALSE)
@@ -167,31 +170,31 @@ local({
     data.frame(cells, cohort = "Full", n = 900, events = 60, adjusted_for = "metastatic at landmark"))
   hazard <- data.frame(hazard, hazard_ratio = 2, lower = 1.5, upper = c(40, rep(2.7, nrow(hazard) - 1)), p_value = 1e-6, p_interaction = .3)
   source <- list(auc = rbind(auc, transform(auc, model_family = "elastic_net_cox")), hazard = hazard)
-  t <- ALT_TIDY$S7(source)
+  t <- ALT_TIDY$S6(source)
   stopifnot(nrow(t$auc) == 18, !"model" %in% names(t$auc), nrow(t$hazard) == 18, !"adjusted" %in% names(t$hazard))
   moved <- source; moved$hazard$n[1] <- moved$hazard$n[1] - 1
-  stopifnot(fails(ALT_TIDY$S7(moved), "different runs"))
-  s7 <- alt_figure_S7(c(t, list(manifest = list(n_bootstrap = 1000, min_events = 10))))
-  stopifnot(inherits(s7$page, "alt_page"), s7$page$height <= ALT_PAGE_MAX, !grepl("\\((c|d)\\)", s7$caption),
-    !grepl("elastic-net Cox \\(a\\)", s7$caption))
+  stopifnot(fails(ALT_TIDY$S6(moved), "different runs"))
+  s6 <- alt_figure_S6(c(t, list(manifest = list(n_bootstrap = 1000, min_events = 10))))
+  stopifnot(inherits(s6$page, "alt_page"), s6$page$height <= ALT_PAGE_MAX, !grepl("\\((c|d)\\)", s6$caption),
+    !grepl("elastic-net Cox \\(a\\)", s6$caption))
 
   std <- function(shift) data.frame(merge(cells, data.frame(model = c("compass", "baseline", "combined"), mean_auc = c(.75, .62, .78) + shift)),
     n = 500, events = 40, lower = .45, upper = .9, note = NA)
   chz <- data.frame(analysis_set = rep(c("gleason", "somatic"), each = 6), cells, n = 500, events = 40, hazard_ratio = 1.8, lower = 1.3,
     upper = 2.5, p_lrt = 1e-4)
   source <- list(gleason = std(0), tsg = std(.02), hazard = chz)
-  t <- ALT_TIDY$S9(source)
-  stopifnot(fails(ALT_TIDY$S9(source[c("gleason", "tsg")]), "clinical_baselines_detail"),
-    fails(ALT_TIDY$S9(replace(source, "hazard", list(transform(chz, n = 499)))), "different runs"), nrow(t$hazard) == 12)
-  s9 <- alt_figure_S9(t)
-  stopifnot(inherits(s9$page, "alt_page"), s9$page$height <= ALT_PAGE_MAX)
+  t <- ALT_TIDY$S8(source)
+  stopifnot(fails(ALT_TIDY$S8(source[c("gleason", "tsg")]), "clinical_baselines_detail"),
+    fails(ALT_TIDY$S8(replace(source, "hazard", list(transform(chz, n = 499)))), "different runs"), nrow(t$hazard) == 12)
+  s8 <- alt_figure_S8(t)
+  stopifnot(inherits(s8$page, "alt_page"), s8$page$height <= ALT_PAGE_MAX)
   for (name in unique(t$auc$baseline)) {
     bars <- ggplot2::ggplot_build(alt_baseline_bars(t$auc[t$auc$baseline == name, ]))$data[[1]]
     stopifnot(nrow(bars) == 18, setequal(bars$fill, ALT_BASELINE_COLOURS), all(bars$ymin == .5))
   }
 })
-stopifnot(identical(names(ALT_EXPORTS), c("S7", "S9", "figure6")), length(ALT_EXPORTS$S7$tables) == 2,
-  identical(unname(ALT_EXPORTS$S9$tables), "clinical_adjusted_hazard.csv"))
+stopifnot(identical(names(ALT_EXPORTS), c("S6", "S8", "figure6")), length(ALT_EXPORTS$S6$tables) == 2,
+  identical(unname(ALT_EXPORTS$S8$tables), "clinical_adjusted_hazard.csv"))
 
 # The publication bundle travels with the PDF, even with the standard source offline.
 local({
@@ -199,20 +202,20 @@ local({
   on.exit(unlink(root, recursive = TRUE))
   config <- list(fig_root = file.path(root, "custom"), data_root = file.path(root, "custom_data"),
     source_root = file.path(root, "standard"))
-  spec <- ALT_FIGURES$S6
+  spec <- ALT_FIGURES$S5
   standard <- file.path(config$source_root, "manuscript_data", spec$section, spec$source)
   src <- file.path(standard, spec$tables[["auc"]])
   dir.create(dirname(src), recursive = TRUE)
   write.csv(auc, src, row.names = FALSE)
   write.csv(data.frame(file = unname(spec$tables), md5 = alt_md5(src)), file.path(standard, "manifest.csv"), row.names = FALSE)
-  stopifnot(alt_prepare_figure("S6", config), file.rename(standard, paste0(standard, "-offline")))
-  t <- alt_load_figure("S6", config)
-  cache <- alt_table_dir("S6", config)
+  stopifnot(alt_prepare_figure("S5", config), file.rename(standard, paste0(standard, "-offline")))
+  t <- alt_load_figure("S5", config)
+  cache <- alt_table_dir("S5", config)
   writeLines("Synthetic caption", file.path(cache, "caption.txt"))
   pdf <- file.path(config$fig_root, spec$section, paste0(spec$file, ".pdf"))
   dir.create(dirname(pdf), recursive = TRUE)
   alt_save_page(alt_page(20, list(alt_panel(grid::textGrob("Test"), 0, 0, 20, 20))), pdf)
-  bundle <- alt_publish_manuscript("S6", config, t$manifest)
+  bundle <- alt_publish_manuscript("S5", config, t$manifest)
   index <- alt_read(file.path(config$fig_root, "manuscript_data", "index.csv"))
   meta <- jsonlite::fromJSON(file.path(bundle, "provenance.json"))
   stopifnot(identical(sort(index$role), c("documentation", "plot_data", "statistics")),
@@ -222,9 +225,24 @@ local({
     identical(alt_md5(file.path(bundle, "statistics", "auc.csv")), t$manifest$sources$md5),
     identical(readLines(file.path(bundle, "caption.txt")), "Synthetic caption"))
   writeLines("changed", file.path(cache, "statistics", "auc.csv"))
-  stopifnot(fails(alt_load_figure("S6", config), "changed manuscript inputs"))
+  stopifnot(fails(alt_load_figure("S5", config), "changed manuscript inputs"))
 })
 
+
+# Files under an earlier number are archived with their data, also when the same data was archived before.
+local({
+  root <- tempfile("retired-"); on.exit(unlink(root, recursive = TRUE))
+  config <- list(fig_root = file.path(root, "set"), data_root = file.path(root, "set_data"))
+  name <- ALT_RETIRED$S9[1]; pdf <- file.path(config$fig_root, "supplement", paste0(name, ".pdf"))
+  data <- file.path(config$fig_root, "manuscript_data/supplement", name)
+  for (k in 1:2) {
+    dir.create(dirname(pdf), recursive = TRUE, showWarnings = FALSE); dir.create(data, recursive = TRUE)
+    writeLines("x", pdf); writeLines("y", file.path(data, "manifest.csv"))
+    alt_retire("S9", config); stopifnot(!file.exists(pdf), !dir.exists(data))
+  }
+  kept <- list.files(file.path(config$data_root, "retired"))
+  stopifnot(length(kept) == 3, sum(grepl("[.]pdf$", kept)) == 1)
+})
 
 # The XGBoost score keeps one colour wherever it is compared, and no figure sets its own page width or type size.
 stopifnot(ALT_BASELINE_COLOURS[["score"]] == ALT_MODEL_COLOURS[["XGBoost"]])

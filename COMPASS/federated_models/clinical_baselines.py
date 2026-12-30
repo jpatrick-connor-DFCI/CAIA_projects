@@ -23,7 +23,7 @@ Notebook 04 calls ``run`` with the scores and clinical frames it already holds
 aggregate table and figure_manifest.json that figures/reviewer_supplements.R
 renders.
 
-The alternative S9 (figures/alt_figure_run.R) adds two tables from ``run_detail``,
+The alternative S8 (figures/alt_figure_run.R) adds two tables from ``run_detail``,
 written by ``export_detail`` to their own folder (``clinical_baselines_detail/``):
 
     clinical_adjusted_hazard.csv   hazard ratio per SD of the transferred score in a
@@ -65,7 +65,7 @@ SETS = {
     "somatic": {"clock": "sequencing", "baseline": "Age + TSG count", "inputs": ("age", "tsg_count")},
 }
 MODELS = ("compass", "baseline", "combined")
-# Alternative S9 detail.
+# Alternative S8 detail.
 DETAIL_FIGURE = "S9_clinical_baselines_detail"
 DETAIL_SUBDIR = "clinical_baselines_detail"
 HAZARD_FILE, GRID_FILE = "clinical_adjusted_hazard.csv", "clinical_risk_grid.csv"
@@ -255,7 +255,7 @@ def run(scores_adt: pd.DataFrame, scores_seq: pd.DataFrame, clinical: pd.DataFra
 
 
 # --------------------------------------------------------------------------- #
-# Alternative S9 detail: adjusted hazard ratio and risk grid
+# Alternative S8 detail: adjusted hazard ratio and risk grid
 # --------------------------------------------------------------------------- #
 def adjusted_hazard(d: pd.DataFrame, inputs) -> dict:
     """Hazard ratio per SD of the transferred score, adjusted for the baseline's inputs.

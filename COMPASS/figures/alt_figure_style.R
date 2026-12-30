@@ -3,12 +3,13 @@
 #
 # Every page is ALT_WIDTH wide and at most ALT_PAGE_MAX high: the text area of a letter-size Word page with 0.5 in side
 # and 1 in top and bottom margins (7.5 x 9 in). Placed there at 100%, text prints at the sizes below. Text roles:
-#   tag 11 bold   panel letters
-#   text 9 bold   panel, block and strip titles, axis titles
-#   text 9        row and feature names, and names of groups of rows
-#   key 8.5       tick labels and keys
-#   small 8       values, counts and column heads (6 pt exponents)
-# Every panel with more than one colour or shape has its own key, except Figure 5f-h, where the ticks name the groups.
+#   tag 10.5 bold panel letters
+#   text 8.5 bold panel, block and strip titles, axis titles
+#   text 8.5      row and feature names, and names of groups of rows
+#   key 8         tick labels and keys
+#   small 7.5     values, counts and column heads (5.5 pt exponents)
+# Every panel with more than one colour or shape has its own key, except Figure 3a,b and 3c,d, which
+# share one key per pair, and Figure 5f-h, where the ticks name the groups.
 # The colours are those of Figure 1 (read from the drawing commands of its PDF) and keep the meaning they have there:
 #   ink        text, axes and model estimates; an open point is ADT day 0, a filled point ADT day 180
 #   blue       platinum treatment; the lighter blue is the lower-score group, the darker the higher
@@ -21,7 +22,7 @@
 ALT_WIDTH <- 190.5; ALT_GAP <- 4; ALT_PAGE_MAX <- 228.6       # mm, page width, space between panels, greatest page height
 ALT_COLUMN <- (ALT_WIDTH - ALT_GAP) / 2; ALT_THIRD <- (ALT_WIDTH - 2 * ALT_GAP) / 3   # panel in a row of two and three
 ALT_BARS <- 53                                                # mm, height of a row of AUC bars with its letter
-ALT_PT <- c(text = 9, key = 8.5, small = 8, tag = 11); ALT_EXPONENT <- 6   # points
+ALT_PT <- c(text = 8.5, key = 8, small = 7.5, tag = 10.5); ALT_EXPONENT <- 5.5   # points
 ALT_STEP <- 4.7                                               # mm, between lines of a key
 ALT_INK <- "#15213A"; ALT_MUTED <- "#5D6880"; ALT_RULE <- "#C9D1DC"; ALT_BAND <- "#EDF2F7"
 ALT_LINE <- .5                                                # ggplot linewidth, axes and ticks (about 1 pt)
@@ -289,9 +290,9 @@ ALT_STAT <- c(mean = "Mean", min = "Minimum", max = "Maximum", last = "Last", de
 # ---- Kaplan-Meier curves ----------------------------------------------------
 # Kaplan-Meier curves in percent. `d` has stratum, time (days), survival, lower, upper; `groups` maps strata to
 # labels and colours. The axis ends at a round value below the curves, low enough that the key fits under the
-# first 8.5 years of them at the bottom left.
+# first 8.5 years of them at the bottom left. `from` sets the start of the axis instead, unless a curve or band goes below it.
 alt_km <- function(d, groups, ylab = "Event-free (%)", p_value = NULL, xlab = "Years from ADT day 180",
-                   title = NULL) {
+                   title = NULL, from = NULL) {
   d <- d[order(d$stratum, d$time), ]; d$years <- d$time / 365.25
   d$free <- 100 * d$survival; d$low <- 100 * d$lower; d$high <- 100 * d$upper
   # The band follows the steps of the curve.
@@ -299,6 +300,7 @@ alt_km <- function(d, groups, ylab = "Event-free (%)", p_value = NULL, xlab = "Y
     out <- s[rep(seq_len(n), each = 2)[-1], ]; out[c("low", "high")] <- s[rep(seq_len(n), each = 2)[-(2 * n)], c("low", "high")]; out }))
   early <- d$years <= 8.5; trough <- function(rows) min(d$low[rows], d$free[rows], 100, na.rm = TRUE)
   breaks <- pretty(c(max(0, min(trough(TRUE), (trough(early) - 44) / .56)), 100), n = 4)
+  if (!is.null(from) && trough(TRUE) >= from) breaks <- pretty(c(from, 100), n = 4)
   breaks <- breaks[breaks >= 0 & breaks <= 100]; bottom <- min(breaks)
   colours <- stats::setNames(groups$colour, groups$stratum)
   p <- ggplot2::ggplot(d, ggplot2::aes(x = years, group = stratum)) +
