@@ -13,7 +13,7 @@ alt_figure_S1 <- function(t) {
     hjust = hjust, size = alt_size(role), family = FIGURE_FONT, colour = colour)
   a <- ggplot2::ggplot() + ggplot2::coord_cartesian(xlim = c(0, W), ylim = c(0, H), expand = FALSE, clip = "off") + ggplot2::theme_void() +
     ggplot2::annotate("rect", xmin = 0, xmax = bar * s$n / max(s$n), ymin = y - 3.9, ymax = y - 1.7, fill = ALT_NAVY) +
-    text(0, y + 1.2, s$label, role = "row") + text(W - 16, y + 1.2, alt_count(s$n), 1, role = "small") +
+    text(0, y + 1.2, s$label, role = "name") + text(W - 16, y + 1.2, alt_count(s$n), 1, role = "small") +
     text(W - 1, y[-1] + 1.2, paste0("\u2212", alt_count(s$removed[-1])), 1, ALT_MUTED, "small") +
     text(W - 16, H + 2.2, "Patients", 1, ALT_MUTED, "small") + text(W - 1, H + 2.2, "Excluded", 1, ALT_MUTED, "small")
   km <- data.frame(stratum = "All", time = t$km$time, survival = t$km$surv, lower = t$km$lower, upper = t$km$upper)

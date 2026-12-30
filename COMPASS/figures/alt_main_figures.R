@@ -23,7 +23,7 @@ alt_heatmap <- function(d, x, y, xlab, ylab, x_levels, y_levels, label, small = 
     ggplot2::scale_x_discrete(expand = c(0, 0)) + ggplot2::scale_y_discrete(expand = c(0, 0)) +
     ggplot2::labs(x = xlab, y = ylab) + alt_theme() +
     ggplot2::theme(axis.line = ggplot2::element_blank(), axis.ticks = ggplot2::element_blank(),
-      axis.text = ggplot2::element_text(size = ALT_PT[["category"]]))
+      axis.text.x = ggplot2::element_text(size = ALT_PT[["name"]]), axis.text.y = ggplot2::element_text(size = ALT_PT[["name"]]))
 }
 alt_figure2 <- function(t) {
   classes <- c("PRAD", "AVPC", "NEPC T1", "NEPC T2", "NEPC T3"); names <- c("PRAD", "AVPC", "NEPC\ntier 1", "NEPC\ntier 2", "NEPC\ntier 3")
@@ -273,7 +273,7 @@ alt_figure5 <- function(t) {
     W, e_h, alt_axis(c(.9, 5), c(1, 2, 4), "Hazard ratio", ref = 1, log = TRUE),
     list(list(column = "ci", head = "HR (95% CI)"), list(column = "p", head = "italic(P)", parse = TRUE, parse_head = TRUE)),
     label_w = 0, block_gap = 3, group_gap = .3, group_above = .85,
-    group_face = "plain", group_role = "category")
+    group_face = "plain", group_role = "name")
   # Every stratifier splits all patients in two, so the three contrasts are like for like.
   p <- t$probability; strata <- c(score_half = ALT_SCORE, gleason_group = ALT_GLEASON, trio_group = ALT_TSG)
   short <- c("Lower half" = "Low", "Upper half" = "High"); p$name <- ifelse(p$group %in% names(short), short[p$group], p$group)

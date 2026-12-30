@@ -477,7 +477,7 @@ that group's cache under `previous_exports/`.
 
 A second rendering of Figures 2–6 and the supplement uses Arial, sentence case, 1 pt axis
 lines and the palette of the Figure 1 schematic. Panel letters are 10.5 pt bold; panel, endpoint and axis titles 8.5 pt bold;
-numeric tick labels and keys 8 pt; row and feature names 7.5 pt; names under a horizontal axis 7 pt; values and counts 7.5 pt; exponents 5.5 pt. Every page is 190.5 mm (7.5 in) wide and at
+numeric tick labels and keys 8 pt; names on either axis and the row names of odds and hazard ratio plots 8.5 pt; values and counts 7.5 pt; exponents 5.5 pt. Every page is 190.5 mm (7.5 in) wide and at
 most 228.6 mm (9 in) high: the text area of a letter-size Word page with 0.5 in side and 1 in top and bottom margins, so
 insert the figures at 100%. Rows sit as close as their text allows: panel letters share a line with titles and column heads
 (`alt_letter`), and keys sit directly under their plots (`ALT_KEY_GAP`, `ALT_KEY_ROW`). Each lettered panel has its own key, except Figure 3a,b and 3c,d, which share one key per pair, and Figure 5f–h, where the axis names the groups. Page width, panel widths, line weights and marker sizes are the `ALT_*` constants of

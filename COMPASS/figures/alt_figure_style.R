@@ -6,8 +6,8 @@
 #   tag 10.5 bold panel letters
 #   text 8.5 bold panel, block and strip titles, axis titles
 #   key 8         numeric tick labels and keys
-#   row 7.5       names in place of numbers on a vertical axis: rows, features and groups of rows
-#   category 7    names in place of numbers under a horizontal axis, with their counts; names written across a plot
+#   name 8.5      every name in place of a number: ticks of either axis, features, and rows and row groups of
+#                 odds and hazard ratio plots, with their counts; 0.5 above the keys
 #   small 7.5     values, counts and column heads (5.5 pt exponents)
 # Every panel with more than one colour or shape has its own key, except Figure 3a,b and 3c,d, which
 # share one key per pair, and Figure 5f-h, where the ticks name the groups.
@@ -23,7 +23,7 @@
 ALT_WIDTH <- 190.5; ALT_GAP <- 4; ALT_PAGE_MAX <- 228.6       # mm, page width, space between panels, greatest page height
 ALT_COLUMN <- (ALT_WIDTH - ALT_GAP) / 2; ALT_THIRD <- (ALT_WIDTH - 2 * ALT_GAP) / 3   # panel in a row of two and three
 ALT_BARS <- 53                                                # mm, height of a row of AUC bars with its letter
-ALT_PT <- c(text = 8.5, key = 8, small = 7.5, row = 7.5, category = 7, tag = 10.5); ALT_EXPONENT <- 5.5   # points
+ALT_PT <- c(text = 8.5, key = 8, small = 7.5, name = 8.5, tag = 10.5); ALT_EXPONENT <- 5.5   # points
 ALT_STEP <- 4.7                                               # mm, between lines of a key
 ALT_INK <- "#15213A"; ALT_MUTED <- "#5D6880"; ALT_RULE <- "#C9D1DC"; ALT_BAND <- "#EDF2F7"
 ALT_LINE <- .5                                                # ggplot linewidth, axes and ticks (about 1 pt)
@@ -95,7 +95,7 @@ alt_theme <- function() {
 
 # Names of rows in place of a vertical axis.
 alt_named_rows <- function(...) ggplot2::theme(axis.line.y = ggplot2::element_blank(), axis.ticks.y = ggplot2::element_blank(),
-  axis.text.y = ggplot2::element_text(size = ALT_PT[["row"]], ...))
+  axis.text.y = ggplot2::element_text(size = ALT_PT[["name"]], ...))
 
 # ---- Keys -------------------------------------------------------------------
 # One horizontal key for a panel; `marks` has label, colour and shape (NA draws a line). Squares stand for bars and
@@ -227,12 +227,12 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
   bands$hi <- pmin(bands$hi, H - top + .3)
   p <- p + ggplot2::annotate("rect", xmin = 0, xmax = W, ymin = bands$lo, ymax = bands$hi, fill = ALT_BAND)
   # With a colour key, label still determines row order without taking up a text column.
-  if (label_w > 0) p <- p + put(left - label_w + 1, rows$y, as.character(rows$label), role = "row")
+  if (label_w > 0) p <- p + put(left - label_w + 1, rows$y, as.character(rows$label), role = "name")
   if (group_above > 0) for (g in groups)
     p <- p + put(1, max(rows$y[rows$group == g]) + pitch * (.5 + group_above / 2), g, role = group_role, face = group_face)
   if (group_w > 0) for (g in groups) {
     y <- rows$y[rows$group == g]
-    p <- p + put(1, mean(range(y)), g, role = "row", face = if (g %in% italic) "italic" else "plain")
+    p <- p + put(1, mean(range(y)), g, role = "name", face = if (g %in% italic) "italic" else "plain")
   }
   for (j in seq_along(blocks)) {
     b <- blocks[j]; ax <- axes[[j]]; columns <- text[[j]]; here <- d[d$block == b, ]
@@ -359,9 +359,9 @@ alt_probability_points <- function(d, heads, ylab) {
     ggplot2::scale_y_continuous(breaks = ticks, expand = ggplot2::expansion(mult = c(.045, 0))) +
     ggplot2::coord_cartesian(ylim = c(0, top), clip = "off") +
     ggplot2::annotation_custom(grid::textGrob("\nEvents\nN", alt_mm(-1), alt_mm(-1), hjust = 1, vjust = 1,
-      gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = ALT_PT[["category"]], col = ALT_MUTED, lineheight = 1.05))) +
+      gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = ALT_PT[["name"]], col = ALT_MUTED, lineheight = 1.05))) +
     ggplot2::labs(x = NULL, y = ylab) + alt_theme() +
-    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(size = ALT_PT[["category"]], lineheight = 1.05),
+    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(size = ALT_PT[["name"]], lineheight = 1.05),
       axis.title.y = ggplot2::element_text(margin = ggplot2::margin(r = 7)))
 }
 
@@ -388,7 +388,7 @@ alt_auc_clusters <- function(d, title = NULL, ylab = "Mean AUC(t)", floor = .5) 
     ggplot2::scale_y_continuous(breaks = seq(floor, 1, .1), labels = function(x) formatC(x, format = "f", digits = 1), expand = c(0, 0)) +
     ggplot2::coord_cartesian(ylim = c(floor, 1), clip = "off") +   # a value above a high interval may pass 1.0
     ggplot2::labs(x = NULL, y = ylab, title = title) + alt_theme() +
-    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(size = ALT_PT[["category"]], lineheight = 1.05))
+    ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(size = ALT_PT[["name"]], lineheight = 1.05))
   if (nrow(empty)) p <- p + ggplot2::annotate("text", x = empty$x, y = floor, label = "n/e", vjust = -.6,
     size = alt_size("small"), family = FIGURE_FONT, colour = ALT_MUTED)
   if (headed) p <- p + ggplot2::annotate("text", x = heads$x, y = 1, label = heads$label, vjust = -1.6, size = alt_size("text"),
