@@ -1,12 +1,13 @@
-# Style of the alternative manuscript figures (alt_figure_run.R): one typeface, three text sizes, one colour
+# Style of the alternative manuscript figures (alt_figure_run.R): one typeface, four text sizes, one colour
 # map and one page grid, all at final print size. Nothing here changes the standard figures.
 #
 # Every page is ALT_WIDTH wide and at most ALT_PAGE_MAX high: the text area of a letter-size Word page with 0.5 in side
 # and 1 in top and bottom margins (7.5 x 9 in). Placed there at 100%, text prints at the sizes below. Text roles:
-#   tag 12 bold   panel letters
-#   text 10 bold  panel, block and strip titles, axis titles
-#   text 10       row and feature names, and names of groups of rows
-#   small 9       ticks, values, counts, column heads and keys (7 pt exponents)
+#   tag 11 bold   panel letters
+#   text 9 bold   panel, block and strip titles, axis titles
+#   text 9        row and feature names, and names of groups of rows
+#   key 8.5       tick labels and keys
+#   small 8       values, counts and column heads (6 pt exponents)
 # Every panel with more than one colour or shape has its own key, except Figure 5f-h, where the ticks name the groups.
 # The colours are those of Figure 1 (read from the drawing commands of its PDF) and keep the meaning they have there:
 #   ink        text, axes and model estimates; an open point is ADT day 0, a filled point ADT day 180
@@ -20,7 +21,7 @@
 ALT_WIDTH <- 190.5; ALT_GAP <- 4; ALT_PAGE_MAX <- 228.6       # mm, page width, space between panels, greatest page height
 ALT_COLUMN <- (ALT_WIDTH - ALT_GAP) / 2; ALT_THIRD <- (ALT_WIDTH - 2 * ALT_GAP) / 3   # panel in a row of two and three
 ALT_BARS <- 53                                                # mm, height of a row of AUC bars with its letter
-ALT_PT <- c(text = 9, small = 8, tag = 11); ALT_EXPONENT <- 6   # points
+ALT_PT <- c(text = 9, key = 8.5, small = 8, tag = 11); ALT_EXPONENT <- 6   # points
 ALT_STEP <- 4.7                                               # mm, between lines of a key
 ALT_INK <- "#15213A"; ALT_MUTED <- "#5D6880"; ALT_RULE <- "#C9D1DC"; ALT_BAND <- "#EDF2F7"
 ALT_LINE <- .5                                                # ggplot linewidth, axes and ticks (about 1 pt)
@@ -80,7 +81,7 @@ alt_theme <- function() {
     face = face, lineheight = 1, ...)
   line <- ggplot2::element_line(colour = ALT_INK, linewidth = ALT_LINE)
   ggplot2::theme_classic(base_size = ALT_PT[["text"]], base_family = FIGURE_FONT) + ggplot2::theme(
-    text = text("text"), axis.title = text("text", "bold"), axis.text = text("small"),
+    text = text("text"), axis.title = text("text", "bold"), axis.text = text("key"),
     axis.line = line, axis.ticks = line, axis.ticks.length = alt_mm(1),
     axis.title.x = text("text", "bold", margin = ggplot2::margin(t = 3)),
     axis.title.y = text("text", "bold", angle = 90, margin = ggplot2::margin(r = 3)),
@@ -98,7 +99,7 @@ alt_named_rows <- function(...) ggplot2::theme(axis.line.y = ggplot2::element_bl
 # One horizontal key for a panel; `marks` has label, colour and shape (NA draws a line). Squares stand for bars and
 # cells, circles for points. With `parse`, labels are plotmath source. A key wider than W continues on a second line, in
 # columns; attribute "height" gives its height in mm.
-alt_key_grob <- function(marks, W, gap = 6, role = "small") {
+alt_key_grob <- function(marks, W, gap = 6, role = "key") {
   text <- lapply(marks$label, function(s) if (!isTRUE(marks$parse[1])) s else
     if (grepl("^'[^']*'$", s)) gsub("'", "", s) else parse(text = s))   # plain text sits at the height of its mark
   label_w <- vapply(text, alt_text_width, numeric(1), role = role)
@@ -140,7 +141,7 @@ alt_lab_key <- function(present) {
   data.frame(label = present, colour = unname(ALT_LAB[present]), shape = unname(ALT_LAB_SHAPE[present]))
 }
 # Line key: one line per label, stacked down from `top` (mm below the top edge) or up from `y` (npc).
-alt_line_key <- function(labels, colours, x = grid::unit(.04, "npc"), y = .05, step = ALT_STEP, top = NULL, role = "small") {
+alt_line_key <- function(labels, colours, x = grid::unit(.04, "npc"), y = .05, step = ALT_STEP, top = NULL, role = "key") {
   n <- length(labels)
   grid::gTree(children = do.call(grid::gList, unlist(lapply(seq_len(n), function(i) {
     at <- if (is.null(top)) grid::unit(y, "npc") + alt_mm(step * (n - i) + 1) else grid::unit(1, "npc") - alt_mm(top + step * (i - 1))
@@ -242,7 +243,7 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
       p <- p + seg(x_of(ax$ref), unname(starts), x_of(ax$ref), unname(ends), ALT_MUTED, ALT_THIN, "22")
     }
     p <- p + seg(x0, floor_y, x0 + plot_w, floor_y) + seg(x_of(ax$breaks), floor_y, x_of(ax$breaks), floor_y - .9) +
-      put(x_of(ax$breaks), floor_y - 3.1, ax$labels, hjust = .5) +
+      put(x_of(ax$breaks), floor_y - 3.1, ax$labels, hjust = .5, role = "key") +
       put(max(x0 + plot_w / 2, alt_text_width(ax$title, "text", fontface = "bold") / 2 + .5), floor_y - 7.8, ax$title, hjust = .5, role = "text", face = "bold")
     if (!is.null(bars)) for (k in seq_along(bars$columns)) { value <- here[[bars$columns[k]]]
       if (any(value < ax$limits[1] | value > ax$limits[2])) stop("alt_forest: a bar leaves the axis of ", b)
@@ -311,7 +312,7 @@ alt_km <- function(d, groups, ylab = "Event-free (%)", p_value = NULL, xlab = "Y
   lines <- nrow(groups) > 1L
   if (lines) p <- p + alt_inset_key(groups$label, groups$colour)
   if (!is.null(p_value)) p <- p + ggplot2::annotation_custom(grid::textGrob(parse(text = paste0("'Log-rank '*", alt_p(p_value, TRUE))),
-    x = grid::unit(.04, "npc"), y = grid::unit(.05, "npc") + alt_mm(1 + ALT_STEP * lines * nrow(groups)), hjust = 0, gp = alt_gp("small")))
+    x = grid::unit(.04, "npc"), y = grid::unit(.05, "npc") + alt_mm(1 + ALT_STEP * lines * nrow(groups)), hjust = 0, gp = alt_gp("key")))
   p
 }
 
@@ -352,7 +353,7 @@ alt_probability_points <- function(d, heads, ylab) {
     ggplot2::scale_y_continuous(breaks = ticks, expand = ggplot2::expansion(mult = c(.045, 0))) +
     ggplot2::coord_cartesian(ylim = c(0, top), clip = "off") +
     ggplot2::annotation_custom(grid::textGrob("\nEvents\nN", alt_mm(-1), alt_mm(-1), hjust = 1, vjust = 1,
-      gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = ALT_PT[["small"]], col = ALT_MUTED, lineheight = 1.05))) +
+      gp = grid::gpar(fontfamily = FIGURE_FONT, fontsize = ALT_PT[["key"]], col = ALT_MUTED, lineheight = 1.05))) +
     ggplot2::labs(x = NULL, y = ylab) + alt_theme() +
     ggplot2::theme(axis.ticks.x = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(lineheight = 1.05),
       axis.title.y = ggplot2::element_text(margin = ggplot2::margin(r = 7)))

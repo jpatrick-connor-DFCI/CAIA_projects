@@ -477,7 +477,7 @@ that group's cache under `previous_exports/`.
 
 A second rendering of Figures 2–6, S1 and S3–S10 uses Arial, sentence case, 1 pt axis
 lines and the palette of the Figure 1 schematic. Panel letters are 11 pt bold; panel, endpoint and axis titles 9 pt bold;
-row and feature names 9 pt; ticks, values, counts and keys 8 pt; exponents 6 pt. Every page is 190.5 mm (7.5 in) wide and at
+row and feature names 9 pt; tick labels and keys 8.5 pt; values and counts 8 pt; exponents 6 pt. Every page is 190.5 mm (7.5 in) wide and at
 most 228.6 mm (9 in) high: the text area of a letter-size Word page with 0.5 in side and 1 in top and bottom margins, so
 insert the figures at 100%. Each lettered panel has its own key, except Figure 5f–h, where the axis names the groups. Page width, panel widths, line weights and marker sizes are the `ALT_*` constants of
 `alt_figure_style.R`. It reads the finished exports of the standard figures and does not change them, so render the standard set
