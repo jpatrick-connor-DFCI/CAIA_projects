@@ -6,7 +6,7 @@ fails <- function(expr, pattern) { message <- tryCatch({ force(expr); NA_charact
   !is.na(message) && grepl(pattern, message) }
 
 # Type: three sizes; a colour has one meaning.
-stopifnot(identical(ALT_PT, c(text = 8.5, small = 7.5, tag = 10)), ALT_WIDTH == 210, ALT_COLUMN == 103,
+stopifnot(identical(ALT_PT, c(text = 11, small = 10, tag = 13)), ALT_WIDTH == 210, ALT_COLUMN == 103,
   identical(alt_pair("Platinum"), unname(ALT_BLUE)), identical(alt_pair("AVPC"), unname(ALT_INDIGO)),
   identical(alt_pair("NEPC tiers 1\u20133"), unname(ALT_INDIGO)),
   !anyDuplicated(ALT_LAB), !anyDuplicated(c(ALT_SUBTYPE, ALT_BLUE)), setequal(names(ALT_LAB), names(ALT_LAB_SHAPE)),
@@ -99,6 +99,22 @@ local({
   # A circle passes the test, a diamond does not, and an estimate without a P value has no shape.
   forest <- function(keep) alt_forest(data.frame(d, significant = keep), 90, 30, ALT_AUC_AXIS, list(list(column = "est", head = "AUC", width = 12)), label_w = 0, block_titles = FALSE)
   stopifnot(identical(tail(ggplot2::ggplot_build(forest(c(TRUE, FALSE)))$data, 3)[[1]]$shape, c(21, 23)), fails(forest(c(TRUE, NA)), "no P value"))
+  # Row names keep their own width when the group name is written above the rows.
+  g <- data.frame(d, group = factor("All")); named <- ggplot2::ggplot_build(alt_forest(g, 90, 40, ALT_AUC_AXIS,
+    list(list(column = "est", head = "AUC", width = 12)), label_w = 20, block_titles = FALSE, group_above = TRUE))$data
+  stopifnot(all(c("All", "early", "late") %in% unlist(lapply(named, `[[`, "label"))), min(tail(named, 3)[[1]]$x) > 20)
+  # Odds ratios use the same shapes.
+  or <- data.frame(population = "sequenced", outcome = "TP53_ANY", landmark_days = c(0, 180), odds_ratio = c(1.5, 1.1), or_low = c(1.2, .9),
+    or_high = c(1.8, 1.4), p_lrt = c(.049, .05), events = 20, n = 100, high_n = 8, high_N = 20, high_pct = 40, low_n = 2, low_N = 20, low_pct = 10)
+  shapes <- unlist(lapply(ggplot2::ggplot_build(alt_or_forest(or, ALT_GENE_ROWS["sequenced TP53_ANY"], 40, alt_or_axis(or$odds_ratio)))$data, `[[`, "shape"))
+  stopifnot(identical(as.numeric(intersect(shapes, c(21, 23))), c(21, 23)))
+})
+# A key that is too wide for its panel takes a second line, then stops.
+local({
+  grDevices::cairo_pdf(tempfile(fileext = ".pdf"), family = FIGURE_FONT); on.exit(grDevices::dev.off())
+  marks <- data.frame(label = paste("Model number", 1:4), colour = ALT_NAVY, shape = 22)
+  stopifnot(attr(alt_key_grob(marks, 200), "height") == ALT_STEP, attr(alt_key_grob(marks, 70), "height") == 2 * ALT_STEP,
+    fails(alt_key_grob(marks, 30), "does not fit"))
 })
 
 # Every figure has a source entry, a tidy step and a drawing function.
@@ -115,10 +131,12 @@ local({
   checklist <- ggplot2::ggplot_build(alt_auc_clusters(d, floor = .4))
   stopifnot(min(checklist$data[[3]]$ymin) == .45, all(checklist$data[[1]]$ymin == .5))
   # The point at zero remains visible, with vertical intervals for every group.
-  q <- data.frame(x = 1:4, label = paste0("Q", 1:4), est = c(0, 4, 16, 34), lo = c(0, 1, 9, 22), hi = c(0, 10, 26, 47), colour = "#000000")
+  q <- data.frame(x = 1:4, label = paste0("Q", 1:4), est = c(0, 4, 16, 34), lo = c(0, 1, 9, 22), hi = c(0, 10, 26, 47),
+    events = c(0, 2, 8, 17), n = 1050, colour = "#000000")
   risk <- ggplot2::ggplot_build(alt_probability_points(q, data.frame(label = c("A", "B"), x = c(1.5, 3.5)), "Risk (%)"))
   stopifnot(identical(risk$data[[1]]$ymin, q$lo), identical(risk$data[[1]]$ymax, q$hi),
-    identical(risk$data[[2]]$y, q$est), risk$layout$panel_params[[1]]$y.range[1] < 0)
+    identical(risk$data[[2]]$y, q$est), risk$layout$panel_params[[1]]$y.range[1] < 0,
+    identical(risk$layout$panel_params[[1]]$x$get_labels(), paste0("Q", 1:4, "\n", c(0, 2, 8, 17), "\n1,050")))
 })
 
 # Figure 4a: one shared plot with a cluster per landmark; bars keep the model order and colours.
@@ -153,7 +171,7 @@ local({
   moved <- source; moved$hazard$n[1] <- moved$hazard$n[1] - 1
   stopifnot(fails(ALT_TIDY$S7(moved), "different runs"))
   s7 <- alt_figure_S7(c(t, list(manifest = list(n_bootstrap = 1000, min_events = 10))))
-  stopifnot(inherits(s7$page, "alt_page"), s7$page$height < 247, !grepl("\\((c|d)\\)", s7$caption),
+  stopifnot(inherits(s7$page, "alt_page"), s7$page$height <= ALT_PAGE_MAX, !grepl("\\((c|d)\\)", s7$caption),
     !grepl("elastic-net Cox \\(a\\)", s7$caption))
 
   std <- function(shift) data.frame(merge(cells, data.frame(model = c("compass", "baseline", "combined"), mean_auc = c(.75, .62, .78) + shift)),
@@ -165,7 +183,7 @@ local({
   stopifnot(fails(ALT_TIDY$S9(source[c("gleason", "tsg")]), "clinical_baselines_detail"),
     fails(ALT_TIDY$S9(replace(source, "hazard", list(transform(chz, n = 499)))), "different runs"), nrow(t$hazard) == 12)
   s9 <- alt_figure_S9(t)
-  stopifnot(inherits(s9$page, "alt_page"), s9$page$height < 247)
+  stopifnot(inherits(s9$page, "alt_page"), s9$page$height <= ALT_PAGE_MAX)
   for (name in unique(t$auc$baseline)) {
     bars <- ggplot2::ggplot_build(alt_baseline_bars(t$auc[t$auc$baseline == name, ]))$data[[1]]
     stopifnot(nrow(bars) == 18, setequal(bars$fill, ALT_BASELINE_COLOURS), all(bars$ymin == .5))

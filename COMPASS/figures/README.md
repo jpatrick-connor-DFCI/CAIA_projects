@@ -476,10 +476,10 @@ that group's cache under `previous_exports/`.
 ## Alternative figure set
 
 A second rendering of Figures 2–6, S1 and S3–S10 uses Arial, sentence case, 1 pt axis
-lines and the palette of the Figure 1 schematic. Panel letters are 10 pt bold; panel, endpoint and axis titles 8.5 pt bold;
-row and feature names 8.5 pt; ticks, values, counts and keys 7.5 pt; exponents 6 pt. Every page is 210 mm wide, so text and
-marks keep one relative size when the figures are placed at one width (at 183 mm the 7.5 pt text prints at 6.5 pt and the
-exponents at 5.2 pt). Page width, panel widths, line weights and marker sizes are the `ALT_*` constants of
+lines and the palette of the Figure 1 schematic. Panel letters are 13 pt bold; panel, endpoint and axis titles 11 pt bold;
+row and feature names 11 pt; ticks, values, counts and keys 10 pt; exponents 8 pt. Every page is 210 mm wide and at most 283 mm high, so text and
+marks keep one relative size when the figures are placed at one width (at 183 mm the 10 pt text prints at 8.7 pt and the
+exponents at 7 pt). Each lettered panel has its own key. Page width, panel widths, line weights and marker sizes are the `ALT_*` constants of
 `alt_figure_style.R`. It reads the finished exports of the standard figures and does not change them, so render the standard set
 first:
 
@@ -575,7 +575,7 @@ Each kind of result has its own display, following recent Nature Cancer and Natu
   one cluster of three models per endpoint, with events/patients under it.
 - **Mean AUC(t)** (Figure 5a) uses paired bars for ADT days 0 and 180 with 95% intervals for each endpoint.
   Preparation checks the published means against the horizon grid, which remains in the manuscript data.
-- **Feature importance** (Figures 4b–c and S5b–c) uses horizontal lollipops with one laboratory colour key for both models.
+- **Feature importance** (Figures 4b–c and S5b–c) uses horizontal lollipops with a laboratory colour key under each model.
   Lines run from 1 to the hazard ratio or from 0 to the split gain.
   The 12 largest terms are ranked by absolute log hazard ratio for elastic-net Cox and by split gain for XGBoost.
 - **Time to event** (Figures 3d,f and 5b–d, S1b) uses Kaplan-Meier curves with intervals, log-rank P and events/patients.
@@ -585,11 +585,11 @@ Each kind of result has its own display, following recent Nature Cancer and Natu
   Figure 2d shows the share given platinum as labelled bars with Wilson intervals.
 - **Risk by group** (Figures 5f–h) shows five-year probabilities as points with vertical 95% intervals and events/patients below.
 - **Hazard and odds ratios** (Figures 5e, 6a–b, S3, S7b, S8a, S9c) use forest plots with printed estimates.
-  In the hazard-ratio plots a circle marks P < 0.05 and a diamond P ≥ 0.05 (q in S3).
-  In Figures 5e, 6a–b, S8a and S9c, open and filled points distinguish day 0 and day 180; the odds ratios of 6a–b are all circles. Figure 6c labels the days directly.
+  In the hazard-ratio and odds-ratio (Figure 6a–b) plots a circle marks P < 0.05 and a diamond P ≥ 0.05 (q in S3).
+  In Figures 5e, 6a–b, S8a and S9c, open and filled points distinguish day 0 and day 180. Figure 6c labels the days directly.
 - **Checklist AUC** (S4) uses vertical bars with events/patients per horizon. The scale extends below 0.5 to show
   the lower bounds of the confidence intervals.
-- **Metastatic cohorts** (S7) use one colour per cohort in both forests (a, b) with one key under them.
+- **Metastatic cohorts** (S7) use one colour per cohort in both forests (a, b) with a key under each.
 - **Clinical comparisons** (S9) retain all endpoint rows, including counts for unavailable estimates. Panels a and b
   use one colour for each of the score alone, the baseline and both together.
 

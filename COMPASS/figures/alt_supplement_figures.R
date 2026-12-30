@@ -1,24 +1,24 @@
 # Alternative supplementary figures S1-S10; same contract as alt_main_figures.R.
 
 alt_two_landmarks <- function(days) alt_order(alt_landmark(days), unname(ALT_LANDMARKS))
-ALT_AUC_COLUMNS <- list(list(column = "counts", head = "Events/N", width = 16), list(column = "ci", head = "AUC(t) (95% CI)", width = 24))
+ALT_AUC_COLUMNS <- list(list(column = "counts", head = "Events/N", width = ALT_COL[["counts"]]), list(column = "ci", head = "AUC(t) (95% CI)", width = 30))
 
 # ---- S1 ---------------------------------------------------------------------
 alt_figure_S1 <- function(t) {
-  s <- t$selection; H <- 74; W <- ALT_COLUMN; row_h <- H / nrow(s); y <- H - (seq_len(nrow(s)) - .5) * row_h; bar <- 68
+  s <- t$selection; H <- 86; W <- ALT_COLUMN; row_h <- H / nrow(s); y <- H - (seq_len(nrow(s)) - .5) * row_h; bar <- 68
   s$label <- sub("No bladder, lung, head and neck, or testicular cancer after first ADT",
-    "No other platinum-treated cancer after ADT", s$label, fixed = TRUE)
+    "No other platinum-treated cancer", s$label, fixed = TRUE)
   s$label <- sub("\u22655 PSA tests", "At least 5 PSA tests", s$label, fixed = TRUE)
   text <- function(x, y, label, hjust = 0, colour = ALT_INK, role = "text") ggplot2::annotate("text", x = x, y = y, label = label,
     hjust = hjust, size = alt_size(role), family = FIGURE_FONT, colour = colour)
   a <- ggplot2::ggplot() + ggplot2::coord_cartesian(xlim = c(0, W), ylim = c(0, H), expand = FALSE, clip = "off") + ggplot2::theme_void() +
-    ggplot2::annotate("rect", xmin = 0, xmax = bar * s$n / max(s$n), ymin = y - 2.9, ymax = y - 1.1, fill = ALT_NAVY) +
-    text(0, y + 1.2, s$label) + text(W - 14, y + 1.2, alt_count(s$n), 1) +
+    ggplot2::annotate("rect", xmin = 0, xmax = bar * s$n / max(s$n), ymin = y - 3.9, ymax = y - 1.7, fill = ALT_NAVY) +
+    text(0, y + 1.2, s$label) + text(W - 17.5, y + 1.2, alt_count(s$n), 1) +
     text(W - 1, y[-1] + 1.2, paste0("\u2212", alt_count(s$removed[-1])), 1, ALT_MUTED, "small") +
-    text(W - 14, H + 1.9, "Patients", 1, ALT_MUTED, "small") + text(W - 1, H + 1.9, "Excluded", 1, ALT_MUTED, "small")
+    text(W - 17.5, H + 2.2, "Patients", 1, ALT_MUTED, "small") + text(W - 1, H + 2.2, "Excluded", 1, ALT_MUTED, "small")
   km <- data.frame(stratum = "All", time = t$km$time, survival = t$km$surv, lower = t$km$lower, upper = t$km$upper)
   b <- alt_km(km, data.frame(stratum = "All", label = "All", colour = ALT_NAVY), ylab = "Platinum-free (%)", xlab = "Years from ADT start")
-  histogram <- function(panel, title) {
+  histogram <- function(panel, title, room = .05) {
     d <- t$histogram[t$histogram$panel == panel, ]; q <- t$summary[t$summary$panel == panel, ]; year <- 365.25
     ggplot2::ggplot(d) + ggplot2::geom_rect(ggplot2::aes(xmin = pmax(xmin, 0) / year, xmax = xmax / year, ymin = 0, ymax = count),
         fill = ALT_PALE, colour = "white", linewidth = .1) +
@@ -26,13 +26,13 @@ alt_figure_S1 <- function(t) {
       ggplot2::annotation_custom(grid::textGrob(sprintf("n = %s\nMedian %s years\n(IQR %s\u2013%s)", alt_count(q$n), alt_fixed(q$median / year, 1),
         alt_fixed(q$q25 / year, 1), alt_fixed(q$q75 / year, 1)), .98, .97, hjust = 1, vjust = 1, gp = alt_gp("small"))) +
       ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0, .02))) +
-      ggplot2::scale_y_continuous(breaks = function(x) unique(round(pretty(x, 4))), labels = alt_count, expand = ggplot2::expansion(mult = c(0, .05))) + ggplot2::labs(x = title, y = "Patients") + alt_theme()
+      ggplot2::scale_y_continuous(breaks = function(x) unique(round(pretty(x, 4))), labels = alt_count, expand = ggplot2::expansion(mult = c(0, room))) + ggplot2::labs(x = title, y = "Patients") + alt_theme()
   }
   h <- alt_align(list(histogram("span", "Years of laboratory records"), histogram("to_adt", "Years from diagnosis to ADT"),
-    histogram("to_platinum", "Years from ADT to platinum")), "heights")
-  page <- alt_page(145, c(list(alt_panel(a, 0, 0, W, 82, "a"),
-    alt_panel(b, W + ALT_GAP, 0, W, 82, "b")),
-    lapply(1:3, function(i) alt_panel(h[[i]], (i - 1) * (ALT_THIRD + ALT_GAP), 86, ALT_THIRD, 59, letters[i + 2]))))
+    histogram("to_platinum", "Years from ADT to platinum", room = .4)), "heights")
+  page <- alt_page(166, c(list(alt_panel(a, 0, 0, W, 95, "a"),
+    alt_panel(b, W + ALT_GAP, 0, W, 95, "b")),
+    lapply(1:3, function(i) alt_panel(h[[i]], (i - 1) * (ALT_THIRD + ALT_GAP), 99, ALT_THIRD, 67, letters[i + 2]))))
   list(page = page, caption = paste0("Supplementary Figure 1. Cohort assembly, follow-up and platinum treatment.\n\n(a) Cumulative ",
     "selection of the PROFILE prostate cancer cohort, with patients remaining and excluded at each step. Other platinum-treated ",
     "cancers are bladder, lung, head and neck, and testicular cancer after first ADT. (b) Kaplan-Meier curve of freedom from platinum ",
@@ -46,7 +46,7 @@ alt_figure_S1 <- function(t) {
 # ---- S3 (includes the agreement table from standard S2) ----------------------
 alt_figure_S3 <- function(t) {
   if (is.null(t$agreement) || is.null(t$summary)) stop("S3 needs standard S2 as well. Rerun alt_final_figure_data_prep.R.")
-  W <- ALT_WIDTH; right <- 60
+  W <- ALT_WIDTH; right <- 62
   d <- t$agreement; levels <- c("Local", "Metastatic")
   a <- alt_heatmap(d, "second", "first", "LLM", "ADT intent", levels, levels,
     paste0(alt_count(d$n), "\n", alt_fixed(100 * d$fraction, 1), "%"))
@@ -62,25 +62,25 @@ alt_figure_S3 <- function(t) {
   b <- ggplot2::ggplot(bars, ggplot2::aes(n, cohort)) + ggplot2::geom_col(ggplot2::aes(fill = what), position = "identity", width = .38) +
     ggplot2::geom_text(data = labels, ggplot2::aes(label = text), hjust = 0, nudge_x = 40, size = alt_size("small"), family = FIGURE_FONT, colour = ALT_INK) +
     ggplot2::facet_wrap(~endpoint) + ggplot2::scale_fill_manual(values = colours) +
-    ggplot2::scale_x_continuous(breaks = seq(0, 2000, 1000), labels = alt_count, limits = c(0, 3300), expand = ggplot2::expansion(0)) +
+    ggplot2::scale_x_continuous(breaks = c(0, 2000), labels = alt_count, limits = c(0, 5200), expand = ggplot2::expansion(0)) +
     ggplot2::labs(x = "Patients", y = NULL) + alt_theme() +
     alt_named_rows(hjust = 0, margin = ggplot2::margin(r = 3, unit = "mm")) + ggplot2::theme(panel.spacing.x = alt_mm(6))
   h <- t$hazard; statistic <- c("Mean", "Minimum", "Maximum", "Last"); keep <- h$q_value < .05
-  wrapped <- function(x) sub(", ", ",\n", x, fixed = TRUE)
-  c_panel <- alt_forest(data.frame(block = factor(h$analyte, c("Higher PSA", "Lower testosterone")), group = factor(wrapped(h$cohort), wrapped(cohorts)),
+  c_h <- 26 + 4.3 * length(cohorts) * (length(statistic) + 1.3)
+  c_panel <- alt_forest(data.frame(block = factor(h$analyte, c("Higher PSA", "Lower testosterone")), group = factor(h$cohort, cohorts),
       label = factor(h$statistic, statistic), est = h$estimate, lo = h$lower, hi = h$upper, colour = ifelse(keep, ALT_NAVY, ALT_NEUTRAL), significant = keep,
-      ci = alt_ci(h$estimate, h$lower, h$upper), q = alt_p(h$q_value)), W, 122,
-    alt_axis(range(.85, 1.8, h$lower, h$upper, finite = TRUE), c(.9, 1, 1.2, 1.5, 1.8),
+      ci = alt_ci(h$estimate, h$lower, h$upper), q = alt_p(h$q_value)), W, c_h,
+    alt_axis(range(.85, 1.8, h$lower, h$upper, finite = TRUE), c(1, 1.2, 1.5, 1.8),
       "Hazard ratio per SD", ref = 1, log = TRUE),
-    list(list(column = "ci", head = "HR (95% CI)", width = 22), list(column = "q", head = "italic(q)", width = 16, parse = TRUE, parse_head = TRUE)),
-    group_w = 42, label_w = 18, block_gap = 6, group_gap = .3)
+    list(list(column = "ci", head = "HR (95% CI)", width = ALT_COL[["ci"]]), list(column = "q", head = "italic(q)", width = ALT_COL[["p"]], parse = TRUE, parse_head = TRUE)),
+    label_w = 24, block_gap = 6, group_gap = .3, group_above = TRUE)
   key <- data.frame(label = names(colours), colour = unname(colours), shape = 22)
   sig <- data.frame(label = c("italic(q)*' < 0.05'", "'Not significant'"), colour = c(ALT_NAVY, ALT_NEUTRAL), shape = unname(ALT_TEST_SHAPES), parse = TRUE)
-  page <- alt_page(192, list(alt_panel(a, 0, 0, 55, 55, "a"),
-    alt_panel(b, right, 0, W - right, 55, "b"),
-    alt_panel(alt_key_grob(key, W - right), right, 55, W - right, 4),
-    alt_panel(c_panel, 0, 60, W, 122 + ALT_HEAD, "c"),
-    alt_panel(alt_key_grob(sig, W), 0, 187.5, W, 4)))
+  page <- alt_page(80 + c_h, list(alt_panel(a, 0, 0, 58, 62, "a"),
+    alt_panel(b, right, 0, W - right, 62, "b"),
+    alt_key_panel(key, right, 62, W - right),
+    alt_panel(c_panel, 0, 68, W, c_h + ALT_HEAD, "c"),
+    alt_key_panel(sig, 0, 68 + c_h + ALT_HEAD + .5, W)))
   list(page = page, caption = paste0("Supplementary Figure 3. Metastatic status, cohort size and laboratory associations at Dana-Farber.\n\n",
     "(a) ADT treatment intent and the large language model (LLM) agreed on metastatic status for ",
     alt_fixed(100 * t$summary$agreement, 1), "% of ", alt_count(t$summary$n_paired), " patients using the whole record. ",
@@ -93,17 +93,17 @@ alt_figure_S3 <- function(t) {
 # ---- S4 ---------------------------------------------------------------------
 # One checklist per landmark: the rule, then the items with empty boxes to tick.
 alt_checklist_card <- function(d, W, H) {
-  d <- d[order(d$position), ]; at <- H - 10.8 - (seq_len(nrow(d)) - 1) * 5
+  d <- d[order(d$position), ]; at <- H - 13.6 - (seq_len(nrow(d)) - 1) * 6.4
   put <- function(x, y, label, role = "text", face = "plain", colour = ALT_INK) ggplot2::annotate("text", x = x, y = y, label = label,
     hjust = 0, size = alt_size(role), family = FIGURE_FONT, fontface = face, colour = colour)
   ggplot2::ggplot() + ggplot2::coord_cartesian(xlim = c(0, W), ylim = c(0, H), expand = FALSE, clip = "off") + ggplot2::theme_void() +
     ggplot2::annotate("rect", xmin = .2, xmax = W - .2, ymin = .2, ymax = H - .2, fill = NA, colour = ALT_RULE, linewidth = .25) +
-    put(3, H - 3.6, paste0(d$landmark[1], ", ", d$horizon[1], " horizon"), face = "bold") +
-    ggplot2::annotate("text", x = W - 3, y = H - 3.6, label = paste0("Flag if at least ", d$needed[1], " of ", d$of[1]), hjust = 1,
+    put(3, H - 4.6, paste0(d$landmark[1], ", ", d$horizon[1], " horizon"), face = "bold") +
+    ggplot2::annotate("text", x = W - 3, y = H - 4.6, label = paste0("Flag if at least ", d$needed[1], " of ", d$of[1]), hjust = 1,
       size = alt_size("text"), family = FIGURE_FONT, colour = ALT_INK) +
-    ggplot2::annotate("segment", x = 3, xend = W - 3, y = H - 6.6, yend = H - 6.6, colour = ALT_RULE, linewidth = .25) +
-    ggplot2::annotate("rect", xmin = 3, xmax = 5.4, ymin = at - 1.2, ymax = at + 1.2, fill = "white", colour = ALT_NAVY, linewidth = .3) +
-    put(8, at, d$item)
+    ggplot2::annotate("segment", x = 3, xend = W - 3, y = H - 8.6, yend = H - 8.6, colour = ALT_RULE, linewidth = .25) +
+    ggplot2::annotate("rect", xmin = 3, xmax = 6, ymin = at - 1.5, ymax = at + 1.5, fill = "white", colour = ALT_NAVY, linewidth = .3) +
+    put(9, at, d$item)
 }
 alt_figure_S4 <- function(t) {
   a <- t$auc; a$checklist <- factor(a$checklist, c("Checklist", "Age-only checklist"))
@@ -117,13 +117,13 @@ alt_figure_S4 <- function(t) {
   }), "heights")
   key <- data.frame(label = c("Laboratory items", "Age only"), colour = unname(colours), shape = 22)
   items <- t$items[t$items$checklist == "Checklist", ]; W <- ALT_COLUMN; x2 <- W + ALT_GAP
-  height <- function(h) 9.5 + 5 * max(table(items$landmark[items$horizon == h]))
+  height <- function(h) 11 + 6.4 * max(table(items$landmark[items$horizon == h]))
   card <- function(day, horizon) alt_checklist_card(items[items$landmark == day & items$horizon == horizon, ], W, height(horizon))
-  y1 <- ALT_BARS + 7; y2 <- y1 + ALT_HEAD + height("1-year") + 4
+  y1 <- ALT_BARS + 9; y2 <- y1 + ALT_HEAD + height("1-year") + 4
   page <- alt_page(y2 + ALT_HEAD + height("5-year") + .5, list(
     alt_panel(bars[[1]], 0, 0, W, ALT_BARS, "a"),
     alt_panel(bars[[2]], x2, ALT_HEAD, W, ALT_BARS - ALT_HEAD),
-    alt_panel(alt_key_grob(key, ALT_WIDTH), 0, ALT_BARS + .5, ALT_WIDTH, 4),
+    alt_key_panel(key, 0, ALT_BARS + .5, W), alt_key_panel(key, x2, ALT_BARS + .5, W),
     alt_panel(card("ADT day 0", "1-year"), 0, y1, W, ALT_HEAD + height("1-year"), "b"),
     alt_panel(card("ADT day 180", "1-year"), x2, y1 + ALT_HEAD, W, height("1-year")),
     alt_panel(card("ADT day 0", "5-year"), 0, y2, W, ALT_HEAD + height("5-year"), "c"),
@@ -158,9 +158,10 @@ alt_figure_S6 <- function(t) {
       label = factor(d$model, shown_models), est = d$estimate, lo = d$lower, hi = d$upper, colour = unname(models[d$model])),
       title = unname(ALT_LANDMARKS[as.character(day)])) }), "widths")
   key <- data.frame(label = names(models), colour = unname(models), shape = 22)
-  page <- alt_page(2 * ALT_BARS + 6.5, list(alt_panel(bars[[1]], 0, 0, ALT_WIDTH, ALT_BARS, "a"),
-    alt_panel(bars[[2]], 0, ALT_BARS + 2, ALT_WIDTH, ALT_BARS, "b"),
-    alt_panel(alt_key_grob(key, ALT_WIDTH), 0, 2 * ALT_BARS + 2.5, ALT_WIDTH, 4)))
+  page <- alt_page(2 * ALT_BARS + 15, list(alt_panel(bars[[1]], 0, 0, ALT_WIDTH, ALT_BARS, "a"),
+    alt_key_panel(key, 0, ALT_BARS + .5, ALT_WIDTH),
+    alt_panel(bars[[2]], 0, ALT_BARS + 9, ALT_WIDTH, ALT_BARS, "b"),
+    alt_key_panel(key, 0, 2 * ALT_BARS + 9.5, ALT_WIDTH)))
   list(page = page, caption = paste0(
     "Supplementary Figure 6. Transfer of the three platinum-trained federated models to Dana-Farber.\n\nMean AUC(t) with 95% ",
     "confidence intervals at ADT day 0 (a) and day 180 (b), with events/patients under each endpoint. The models were trained on platinum ",
@@ -182,17 +183,18 @@ alt_figure_S7 <- function(t) {
   forest <- function(d, H, axis, columns, ...) alt_forest(data.frame(
       block = alt_two_landmarks(d$landmark_days), group = alt_order(d$endpoint, ALT_ENDPOINT_ORDER), label = factor(d$cohort, cohorts),
       est = d$estimate, lo = d$lower, hi = d$upper, colour = alt_recode(d$cohort, colours, "metastatic cohort"), ...),
-    ALT_WIDTH, H, axis, columns, group_w = 27, label_w = 0, block_gap = 6)
+    ALT_WIDTH, H, axis, columns, group_w = 31, label_w = 0, block_gap = 6)
   a <- t$auc; h <- t$hazard
   panels <- list(
-    forest(a, 78, ALT_AUC_AXIS, ALT_AUC_COLUMNS, counts = alt_events(a$events, a$n), ci = alt_ci(a$estimate, a$lower, a$upper)),
-    forest(h, 78, alt_hr_axis(h$estimate), list(list(column = "ci", head = "HR (95% CI)", width = 23),
-        list(column = "p", head = "italic(P)", width = 16.5, parse = TRUE, parse_head = TRUE)),
+    forest(a, 95, ALT_AUC_AXIS, ALT_AUC_COLUMNS, counts = alt_events(a$events, a$n), ci = alt_ci(a$estimate, a$lower, a$upper)),
+    forest(h, 95, alt_hr_axis(h$estimate), list(list(column = "ci", head = "HR (95% CI)", width = ALT_COL[["ci"]]),
+        list(column = "p", head = "italic(P)", width = ALT_COL[["p"]], parse = TRUE, parse_head = TRUE)),
       significant = h$p_value < .05, ci = alt_ci(h$estimate, h$lower, h$upper), p = alt_p(h$p_value)))
-  heights <- c(78, 78) + ALT_HEAD; y <- c(0, heights[1] + 2.5); height <- sum(heights) + 7.5
-  panels <- lapply(seq_along(panels), function(i) alt_panel(panels[[i]], 0, y[i], ALT_WIDTH, heights[i], letters[i]))
-  cohort_key <- alt_test_key(data.frame(label = cohorts, colour = unname(colours), shape = 21), fill = "white")
-  panels <- c(panels, list(alt_panel(alt_key_grob(cohort_key, ALT_WIDTH), 0, height - 4.5, ALT_WIDTH, 4)))
+  high <- 95 + ALT_HEAD; y <- c(0, high + 9); height <- y[2] + high + 6
+  panels <- lapply(seq_along(panels), function(i) alt_panel(panels[[i]], 0, y[i], ALT_WIDTH, high, letters[i]))
+  cohort_key <- data.frame(label = cohorts, colour = unname(colours), shape = 21)
+  panels <- c(panels, list(alt_key_panel(cohort_key, 0, y[1] + high + .5, ALT_WIDTH),
+    alt_key_panel(alt_test_key(cohort_key, fill = "white"), 0, y[2] + high + .5, ALT_WIDTH)))
   if (isTRUE(t$manifest$synthetic)) panels <- c(panels, list(alt_synthetic_mark(height)))
   list(page = alt_page(height, panels), caption = paste0(
     "Supplementary Figure 7. Transfer of the platinum-trained XGBoost score to Dana-Farber in metastatic disease.\n\n",
@@ -212,25 +214,25 @@ alt_figure_S7 <- function(t) {
 
 # ---- S8 ---------------------------------------------------------------------
 alt_figure_S8 <- function(t) {
-  h <- t$hazard; outcomes <- unique(h$outcome); wide <- 128; narrow <- ALT_WIDTH - wide - ALT_GAP; high <- 50
+  h <- t$hazard; outcomes <- unique(h$outcome); wide <- 128; narrow <- ALT_WIDTH - wide - ALT_GAP; high <- 62
   if (!identical(alt_events(h$events, h$n), alt_events(t$auc$events, t$auc$n)[match(paste(h$outcome, h$landmark_days),
       paste(t$auc$outcome, t$auc$landmark_days))])) stop("S8: the two panels count different patients")
   short <- function(x) sub(", ", ",\n", x, fixed = TRUE)
   a <- alt_forest(data.frame(group = factor(short(h$outcome), short(outcomes)), label = factor(h$landmark_days, c(0, 180)), est = h$estimate,
       lo = h$lower, hi = h$upper, filled = h$landmark_days == 180, significant = h$p_value < .05,
       colour = unname(ALT_DAY_COLOURS[as.character(h$landmark_days)]), counts = alt_events(h$events, h$n), ci = alt_ci(h$estimate, h$lower, h$upper), p = alt_p(h$p_value)),
-    wide, high, alt_axis(c(.9, 8), c(1, 2, 4, 8), paste("Hazard ratio per SD of", ALT_SCORE), ref = 1, log = TRUE),
-    list(list(column = "counts", head = "Events/N", width = 16), list(column = "ci", head = "HR (95% CI)", width = 23),
-      list(column = "p", head = "italic(P)", width = 16.5, parse = TRUE, parse_head = TRUE)),
-    group_w = 27, label_w = 0, block_titles = FALSE)
-  d <- t$auc
-  b <- alt_auc_clusters(data.frame(group = factor(short(d$outcome), short(outcomes)), label = factor(d$landmark_days, c(0, 180)),
+    wide, high, alt_axis(c(.9, 8), c(1, 2, 4, 8), "Hazard ratio per SD", ref = 1, log = TRUE),
+    list(list(column = "counts", head = "Events/N", width = ALT_COL[["counts"]]), list(column = "ci", head = "HR (95% CI)", width = ALT_COL[["ci"]]),
+      list(column = "p", head = "italic(P)", width = ALT_COL[["p"]], parse = TRUE, parse_head = TRUE)),
+    group_w = 31, label_w = 0, block_titles = FALSE)
+  d <- t$auc; tick <- function(x) sub("never tier", "never\ntier", short(x), fixed = TRUE)
+  b <- alt_auc_clusters(data.frame(group = factor(tick(d$outcome), tick(outcomes)), label = factor(d$landmark_days, c(0, 180)),
     est = d$estimate, lo = d$lower, hi = d$upper, colour = unname(ALT_DAY_COLOURS[as.character(d$landmark_days)])))
   key <- data.frame(label = c("Day 0", "Day 180"), colour = unname(ALT_DAY_COLOURS), shape = 22)
-  page <- alt_page(high + ALT_HEAD + 4.5, list(alt_panel(a, 0, 0, wide, high + ALT_HEAD, "a"),
-    alt_panel(alt_key_grob(alt_test_key(ALT_LANDMARK_KEY), wide), 0, high + ALT_HEAD + .5, wide, 4),
+  page <- alt_page(high + ALT_HEAD + 6, list(alt_panel(a, 0, 0, wide, high + ALT_HEAD, "a"),
+    alt_key_panel(alt_test_key(ALT_LANDMARK_KEY), 0, high + ALT_HEAD + .5, wide),
     alt_panel(b, wide + ALT_GAP, 0, narrow, high + ALT_HEAD, "b"),
-    alt_panel(alt_key_grob(key, narrow), wide + ALT_GAP, high + ALT_HEAD + .5, narrow, 4)))
+    alt_key_panel(key, wide + ALT_GAP, high + ALT_HEAD + .5, narrow)))
   list(page = page, caption = paste0("Supplementary Figure 8. Specificity of the transferred XGBoost score across NEPC tiers.\n\n",
     "Three contrasts against patients without any recorded NEPC: tiers 1\u20133; tiers 2\u20133 without patients who ever had tier 1; and tier 3 ",
     "without patients who ever had tier 1 or 2. (a) Cox hazard ratio per standard deviation of the score with 95% Wald intervals and ",
@@ -264,19 +266,19 @@ alt_figure_S9 <- function(t) {
   bars <- alt_align(lapply(baselines, function(b) alt_baseline_bars(t$auc[t$auc$baseline == b, ])))
   key <- function(name) data.frame(label = c(paste(ALT_SCORE, "alone"), paste("Age +", name), paste("Age +", name, "+", ALT_SCORE)),
     colour = unname(ALT_BASELINE_COLOURS), shape = 22)
-  h <- t$hazard; head <- function(b) paste("Adjusted for age +", b)
+  h <- t$hazard; c_h <- 57; head <- function(b) paste("Adjusted for age +", b)
   hazard <- alt_forest(data.frame(block = factor(head(h$baseline), head(baselines)), group = factor(h$endpoint, shown),
       label = factor(h$landmark_days, c(0, 180)), est = h$estimate, lo = h$lower, hi = h$upper, filled = h$landmark_days == 180,
       significant = h$p_value < .05, colour = unname(ALT_DAY_COLOURS[as.character(h$landmark_days)]), ci = alt_ci(h$estimate, h$lower, h$upper), p = alt_p(h$p_value)),
-    ALT_WIDTH, 49, alt_hr_axis(h$estimate), list(list(column = "ci", head = "HR (95% CI)", width = 23),
-      list(column = "p", head = "italic(P)", width = 16.5, parse = TRUE, parse_head = TRUE)),
-    group_w = 27, label_w = 0, block_gap = 5)
-  bar_h <- ALT_BARS + 6; y <- c(0, bar_h + 6, 2 * (bar_h + 6))
-  page <- alt_page(y[3] + 49 + ALT_HEAD + 5, list(
-    alt_panel(bars[[1]], 0, y[1], ALT_WIDTH, bar_h, "a"), alt_panel(alt_key_grob(key("Gleason score"), ALT_WIDTH), 0, y[1] + bar_h + .5, ALT_WIDTH, 4),
-    alt_panel(bars[[2]], 0, y[2], ALT_WIDTH, bar_h, "b"), alt_panel(alt_key_grob(key(tsg), ALT_WIDTH), 0, y[2] + bar_h + .5, ALT_WIDTH, 4),
-    alt_panel(hazard, 0, y[3], ALT_WIDTH, 49 + ALT_HEAD, "c"),
-    alt_panel(alt_key_grob(alt_test_key(ALT_LANDMARK_KEY), ALT_WIDTH), 0, y[3] + 49 + ALT_HEAD + .5, ALT_WIDTH, 4)))
+    ALT_WIDTH, c_h, alt_hr_axis(h$estimate), list(list(column = "ci", head = "HR (95% CI)", width = ALT_COL[["ci"]]),
+      list(column = "p", head = "italic(P)", width = ALT_COL[["p"]], parse = TRUE, parse_head = TRUE)),
+    group_w = 31, label_w = 0, block_gap = 5)
+  bar_h <- ALT_BARS + 8; y <- c(0, 1, 2) * (bar_h + 9)
+  page <- alt_page(y[3] + c_h + ALT_HEAD + 6, list(
+    alt_panel(bars[[1]], 0, y[1], ALT_WIDTH, bar_h, "a"), alt_key_panel(key("Gleason score"), 0, y[1] + bar_h + .5, ALT_WIDTH),
+    alt_panel(bars[[2]], 0, y[2], ALT_WIDTH, bar_h, "b"), alt_key_panel(key(tsg), 0, y[2] + bar_h + .5, ALT_WIDTH),
+    alt_panel(hazard, 0, y[3], ALT_WIDTH, c_h + ALT_HEAD, "c"),
+    alt_key_panel(alt_test_key(ALT_LANDMARK_KEY), 0, y[3] + c_h + ALT_HEAD + .5, ALT_WIDTH)))
   list(page = page, caption = paste0("Supplementary Figure 9. What the ", ALT_SCORE, " adds to clinical baselines at Dana-Farber.\n\n",
     "The XGBoost score was trained on platinum at the other three institutions and applied unchanged. Each baseline is compared with ",
     "the score in the same patients within each endpoint and landmark. (a) Mean AUC(t) of the score alone, of age and Gleason score, ",
@@ -298,7 +300,7 @@ alt_figure_S10 <- function(t) {
   shown <- c("Platinum", "NEPC tiers 1\u20133", "AVPC")
   # Endpoint in bold as the strip, with `note` under it in plain text.
   strip <- function(note) list(ggplot2::facet_wrap(~panel, nrow = 1), ggplot2::coord_cartesian(clip = "off"), alt_named_rows(),
-    ggplot2::theme(panel.spacing.x = alt_mm(5), strip.text = ggplot2::element_text(margin = ggplot2::margin(2, 0, 12.5, 0)), strip.clip = "off"),
+    ggplot2::theme(panel.spacing.x = alt_mm(5), strip.text = ggplot2::element_text(margin = ggplot2::margin(2, 0, 16, 0)), strip.clip = "off"),
     ggplot2::geom_text(data = data.frame(panel = factor(shown, shown), note = note), ggplot2::aes(x = -Inf, y = Inf, label = note),
       hjust = 0, vjust = -.7, size = alt_size("small"), family = FIGURE_FONT, colour = ALT_INK, inherit.aes = FALSE))
   s <- t$shap; s$row <- factor(s$label, rev(unique(s$label[order(s$rank)])))
@@ -308,7 +310,7 @@ alt_figure_S10 <- function(t) {
     ggplot2::geom_segment(ggplot2::aes(x = 0, xend = estimate, yend = row), colour = ALT_NAVY, linewidth = ALT_CI) +
     ggplot2::geom_vline(xintercept = 0, colour = ALT_INK, linewidth = ALT_LINE) +
     ggplot2::geom_point(colour = ALT_NAVY, size = ALT_DOT, shape = 16) +
-    ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0, .05))) +
+    ggplot2::scale_x_continuous(breaks = seq(0, 2, .2), expand = ggplot2::expansion(mult = c(0, .05))) +
     ggplot2::labs(x = "Mean |SHAP| (log hazard)", y = NULL) + alt_theme() +
     strip(paste0(head$flagged, " flagged of ", head$cases, " cases"))
   g <- t$gap; group <- c("Caught cases" = ALT_NAVY, "Missed cases" = ALT_ORANGE, "Flagged without event" = ALT_NEUTRAL)
@@ -326,11 +328,11 @@ alt_figure_S10 <- function(t) {
     ggplot2::scale_x_continuous(labels = alt_minus) +
     ggplot2::scale_y_continuous(breaks = at, labels = rows, expand = ggplot2::expansion(add = c(.35, .1))) +
     ggplot2::labs(x = "Difference in mean contribution from event-free patients (log hazard)", y = NULL) + alt_theme() +
-    strip(paste("All cases", gsub("-", "\u2212", all$all_cases, fixed = TRUE)))
+    strip(paste("All", gsub("-", "\u2212", all$all_cases, fixed = TRUE)))
   p <- alt_align(list(a, b)); key <- data.frame(label = names(group), colour = unname(group), shape = 21)
-  page <- alt_page(192, list(alt_panel(p[[1]], 0, 0, W, 82, "a"),
-    alt_panel(p[[2]], 0, 85, W, 102, "b"),
-    alt_panel(alt_key_grob(key, W), 0, 187.5, W, 4)))
+  page <- alt_page(228, list(alt_panel(p[[1]], 0, 0, W, 98, "a"),
+    alt_panel(p[[2]], 0, 101, W, 121, "b"),
+    alt_key_panel(key, 0, 222.5, W)))
   list(page = page, caption = paste0("Supplementary Figure 10. Inputs that drive the transferred XGBoost score at Dana-Farber.\n\n",
     "TreeSHAP contributions (log hazard) of the platinum-trained XGBoost model at ADT day 180, in the Figure 5b-d risk sets. Flagged ",
     "patients have a score in the top 20% for the endpoint. (a) Mean absolute contribution of each input among flagged patients with the ",

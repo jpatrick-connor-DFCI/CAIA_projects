@@ -34,9 +34,9 @@ alt_figure2 <- function(t) {
       label = factor(s$class, names(ALT_SUBTYPE)), colour = unname(ALT_SUBTYPE[s$class]),
       est = s$estimate, lo = s$lower, hi = s$upper, counts = alt_events(s$events, s$n),
       ci = alt_ci(s$estimate, s$lower, s$upper)),
-    115, 68, alt_axis(c(.5, 1), seq(.5, 1, .1), "One-vs-rest estimate"),
-    list(list(column = "counts", head = "n/N", width = 15), list(column = "ci", head = "Estimate (95% CI)", width = 25)),
-    group_w = 20, label_w = 0, block_titles = FALSE)
+    115, 78, alt_axis(c(.5, 1), seq(.5, 1, .1), "One-vs-rest estimate"),
+    list(list(column = "counts", head = "n/N", width = 16), list(column = "ci", head = "Estimate (95% CI)", width = 34)),
+    group_w = 21, label_w = 0, block_titles = FALSE)
   k <- t$composition; k$subtype <- factor(k$subtype, rev(names(ALT_SUBTYPE)))
   totals <- tapply(k$n, k$platinum, sum)
   rows <- c(positive = paste0("Platinum\n(n = ", alt_count(totals[["positive"]]), ")"),
@@ -65,18 +65,18 @@ alt_figure2 <- function(t) {
       colour = ALT_INK, family = FIGURE_FONT) +
     ggplot2::scale_x_continuous(breaks = seq(0, .5, .1), labels = function(x) paste0(100 * x, "%"), expand = c(0, 0)) +
     ggplot2::coord_cartesian(xlim = c(0, .5), clip = "off") +
-    ggplot2::labs(x = "Patients given platinum", y = NULL) + alt_theme() + alt_named_rows() + ggplot2::theme(plot.margin = ggplot2::margin(1, 20, 1, 0, unit = "mm"))
+    ggplot2::labs(x = "Patients given platinum", y = NULL) + alt_theme() + alt_named_rows() + ggplot2::theme(plot.margin = ggplot2::margin(1, 25, 1, 0, unit = "mm"))
   odds <- grid::textGrob(parse(text = paste0("'Odds ratio ", alt_fixed(t$enrichment$OR, 1), ", '*", alt_p(t$enrichment$p_value, TRUE))),
     gp = alt_gp("text"))
   key <- data.frame(label = names(ALT_SUBTYPE), colour = unname(ALT_SUBTYPE), shape = 22)
-  page <- alt_page(147, list(
-    alt_panel(a, 0, 0, 88, 78, "a"),
-    alt_panel(b, 95, 0, 115, 73, "b"),
-    alt_panel(alt_key_grob(transform(key, shape = 21), 115), 95, 73.5, 115, 4),
-    alt_panel(c_panel, 0, 81, 97, 61, "c"),
-    alt_panel(alt_key_grob(key, 97), 0, 142.5, 97, 4),
-    alt_panel(d, 104, 81, 106, 61, "d"),
-    alt_panel(odds, 104, 142.5, 106, 4)))
+  page <- alt_page(168, list(
+    alt_panel(a, 0, 0, 90, 90, "a"),
+    alt_panel(b, 95, 0, 115, 84, "b"),
+    alt_key_panel(transform(key, shape = 21), 95, 84.5, 115),
+    alt_panel(c_panel, 0, 94, 99, 68, "c"),
+    alt_key_panel(key, 0, 162.5, 99),
+    alt_panel(d, 104, 94, 106, 68, "d"),
+    alt_panel(odds, 104, 162.5, 106, ALT_STEP)))
   list(page = page, caption = paste0("Figure 2. Large language model (LLM) classification of prostate cancer subtypes in the ",
     "DFCI analysis cohort.\n\n(a) LLM labels against manual chart review among ", sum(m$n), " reviewed patients; cells give ",
     "patients and shading the share of each chart-review row. (b) One-vs-rest accuracy, precision, recall and specificity by subtype. ",
@@ -93,10 +93,12 @@ alt_volcano <- function(d, landmark, ylab = TRUE) {
   d <- d[d$landmark == landmark, ]; d <- d[order(d$q_value), ]
   # Labelled: the eight smallest q values, and PSA, testosterone and alkaline phosphatase wherever they fall.
   d$text <- ifelse(seq_len(nrow(d)) <= 8 | d$lab %in% c("PSA", "Testosterone") | grepl("alkaline phosphatase", d$label), d$label, "")
-  d$text <- sub("alkaline phosphatase", "alkaline\nphosphatase", d$text)
+  d$text <- sub("alkaline phosphatase", "ALP", sub("body temperature", "temperature", d$text))
+  # On two lines at day 0, where the leader of ALP passes beside it.
+  if (landmark == "ADT day 0") d$text <- sub("^(\\w+) PSA$", "\\1\nPSA", d$text)
   # Labels of points in the dense corner start above it.
   corner <- nzchar(d$text) & d$y < 9 & d$hazard_ratio < 1.25; psa <- corner & d$lab == "PSA"
-  lift <- ifelse(psa, 3, ifelse(corner, 5.5, 0)); shift <- ifelse(psa, .02, 0)
+  lift <- ifelse(psa, 4.5, ifelse(corner, 5.5, 0)); shift <- ifelse(psa, .02, 0)
   lift[corner & grepl("alkaline", d$label)] <- 11
   shift[corner & d$lab == "Platelets"] <- .055
   d$category <- factor(d$category, names(ALT_LAB)); q_line <- -log10(.05)
@@ -105,7 +107,7 @@ alt_volcano <- function(d, landmark, ylab = TRUE) {
     ggplot2::annotate("text", x = 1.78, y = q_line + .9, label = "italic(q)*' = 0.05'", parse = TRUE, hjust = 1,
       size = alt_size("small"), family = FIGURE_FONT, colour = ALT_MUTED) +
     ggrepel::geom_text_repel(ggplot2::aes(label = text), size = alt_size("text"), family = FIGURE_FONT, colour = ALT_INK,
-      segment.size = .15, segment.colour = ALT_MUTED, min.segment.length = .1, box.padding = .22, point.padding = .12,
+      lineheight = .9, segment.size = .15, segment.colour = ALT_MUTED, min.segment.length = .1, box.padding = .22, point.padding = .12,
       max.overlaps = Inf, seed = 1, force = 2, nudge_x = shift, nudge_y = lift, max.time = 3, max.iter = 50000) +
     ggplot2::geom_point(ggplot2::aes(fill = category, shape = category), colour = "white", size = 2.4, stroke = .2) +
     ggplot2::scale_fill_manual(values = ALT_LAB) + ggplot2::scale_shape_manual(values = ALT_LAB_SHAPE) +
@@ -118,12 +120,12 @@ alt_volcano <- function(d, landmark, ylab = TRUE) {
 }
 # What the horizontal axis of both volcano plots means, as in the standard figure: an arrow away from 1.
 alt_direction_guide <- function(x = c(.22, .78)) grid::gTree(children = grid::gList(
-  grid::segmentsGrob(x[1], alt_mm(5.2), x[2], alt_mm(5.2), arrow = grid::arrow(length = alt_mm(1.6), type = "closed"),
+  grid::segmentsGrob(x[1], alt_mm(6.6), x[2], alt_mm(6.6), arrow = grid::arrow(length = alt_mm(1.6), type = "closed"),
     gp = grid::gpar(col = ALT_INK, fill = ALT_INK, lwd = 1.1)),
-  grid::segmentsGrob(x[1], alt_mm(4.4), x[1], alt_mm(6), gp = grid::gpar(col = ALT_INK, lwd = 1.1)),
-  grid::textGrob("1", grid::unit(x[1], "npc") - alt_mm(1.8), alt_mm(5.2), gp = alt_gp("text")),
-  grid::textGrob("Larger association with platinum hazard in the labeled direction", .5, alt_mm(1.8), gp = alt_gp("text"))))
-alt_trajectory <- function(d, ylab) {
+  grid::segmentsGrob(x[1], alt_mm(5.7), x[1], alt_mm(7.5), gp = grid::gpar(col = ALT_INK, lwd = 1.1)),
+  grid::textGrob("1", grid::unit(x[1], "npc") - alt_mm(2.2), alt_mm(6.6), gp = alt_gp("text")),
+  grid::textGrob("Larger association with platinum hazard in the labeled direction", .5, alt_mm(2.2), gp = alt_gp("text"))))
+alt_trajectory <- function(d, ylab, title) {
   d$status <- ifelse(d$stratum == 1, "Platinum", "No platinum"); d$months <- d$t_mid / 30.4375
   colours <- c("No platinum" = ALT_NEUTRAL, Platinum = ALT_BLUE[["high"]])
   ggplot2::ggplot(d, ggplot2::aes(months, mean, colour = status, fill = status)) +
@@ -132,30 +134,31 @@ alt_trajectory <- function(d, ylab) {
     ggplot2::geom_line(linewidth = ALT_CURVE) + ggplot2::geom_point(size = .9, shape = 16) +
     ggplot2::scale_colour_manual(values = colours) + ggplot2::scale_fill_manual(values = colours) +
     ggplot2::scale_x_continuous(breaks = seq(-24, 60, 12), labels = alt_minus) +
-    ggplot2::labs(x = "Months from ADT start", y = ylab) + alt_theme()
+    ggplot2::labs(x = "Months from ADT start", y = ylab, title = title) + alt_theme()
 }
 alt_figure3 <- function(t) {
   trajectory <- function(lab, unit) alt_trajectory(t$trajectory[t$trajectory$lab == lab, ],
-    parse(text = sprintf("bold('Mean '*log[10]*'(1 + %s)')", unit)))
+    parse(text = sprintf("bold('Mean '*log[10]*'(1 + %s)')", unit)), lab)
   # PSA and testosterone are androgen-axis values, so their groups take that colour: lighter bottom, darker top 20%.
   km <- function(lab) { s <- t$km_stats[t$km_stats$lab == lab, ]
     alt_km(t$km[t$km$lab == lab, ], alt_quintile_groups(c(s$n_bottom, s$n_top), c(s$events_bottom, s$events_top), unname(ALT_INDIGO)),
-      ylab = "Platinum-free (%)", p_value = s$logrank_p) }
+      ylab = "Platinum-free (%)", p_value = s$logrank_p, title = lab) }
   left <- alt_align(list(alt_volcano(t$volcano, "ADT day 0"), trajectory("PSA", "PSA"), trajectory("Testosterone", "testosterone")))
   right <- alt_align(list(alt_volcano(t$volcano, "ADT day 180", ylab = FALSE), km("PSA"), km("Testosterone")))
   status <- data.frame(label = c("No platinum", "Platinum"), colour = c(ALT_NEUTRAL, ALT_BLUE[["high"]]), shape = NA)
-  W <- ALT_COLUMN; x2 <- W + ALT_GAP; top <- 84; lower <- 60
-  y2 <- top + 16; y3 <- y2 + lower + 2
-  page <- alt_page(y3 + lower + 4.5, list(
+  W <- ALT_COLUMN; x2 <- W + ALT_GAP; top <- 94; lower <- 66
+  y2 <- top + 23; y3 <- y2 + lower + 8
+  category <- function(landmark) alt_lab_key(t$volcano$category[t$volcano$landmark == landmark])
+  page <- alt_page(y3 + lower + 6, list(
     alt_panel(left[[1]], 0, 0, W, top, "a"),
     alt_panel(right[[1]], x2, 0, W, top, "b"),
-    alt_panel(alt_key_grob(alt_lab_key(t$volcano$category), ALT_WIDTH), 0, top + .5, ALT_WIDTH, 4),
-    alt_panel(alt_direction_guide(), 0, top + 5.5, ALT_WIDTH, 8),
+    alt_key_panel(category("ADT day 0"), 0, top + .5, W), alt_key_panel(category("ADT day 180"), x2, top + .5, W),
+    alt_panel(alt_direction_guide(), 0, top + 11.5, ALT_WIDTH, 9.5),
     alt_panel(left[[2]], 0, y2, W, lower, "c"),
     alt_panel(right[[2]], x2, y2, W, lower, "d"),
     alt_panel(left[[3]], 0, y3, W, lower, "e"),
     alt_panel(right[[3]], x2, y3, W, lower, "f"),
-    alt_panel(alt_key_grob(status, W), 0, y3 + lower + .5, W, 4)))
+    alt_key_panel(status, 0, y2 + lower + .5, W), alt_key_panel(status, 0, y3 + lower + .5, W)))
   n <- table(t$volcano$landmark)
   list(page = page, caption = paste0("Figure 3. Pooled laboratory associations with platinum treatment across four sites.\n\n",
     "(a,b) Federated univariable Cox associations of pre-landmark mean laboratory values at ADT day 0 (a; ", n[["ADT day 0"]],
@@ -168,7 +171,7 @@ alt_figure3 <- function(t) {
     "treatment from ADT day 180 for the bottom (lighter) and top (darker) 20% of mean PSA (d) and testosterone (f), with ",
     "pointwise 95% confidence intervals and log-rank P values; keys give events/patients and the vertical axes do not start at zero. The middle 60% is not shown.\n\nCohorts included ",
     "22,140 patients (665 platinum events) at day 0 and 21,215 (565) at day 180, from Dana-Farber, Fred Hutch, Johns Hopkins and ",
-    "Memorial Sloan Kettering. Site counts are rounded to the nearest 5. ADT, androgen-deprivation therapy; CBC, complete blood ",
+    "Memorial Sloan Kettering. Site counts are rounded to the nearest 5. ADT, androgen-deprivation therapy; ALP, alkaline phosphatase; CBC, complete blood ",
     "count; CMP, comprehensive metabolic panel; LFT, liver function test; PSA, prostate-specific antigen; SD, standard deviation."))
 }
 
@@ -179,19 +182,22 @@ alt_feature_panels <- function(t) {
   days <- unname(ALT_LANDMARKS)
   top <- function(d, far) do.call(rbind, lapply(days, function(day) { x <- d[d$landmark == day, ]
     x[order(-far(x$value)), ][seq_len(min(ALT_TOP, nrow(x))), ] }))
+  # Long names are shortened here so that the text can be large; the caption spells them out.
+  short <- function(d) { d$label <- sub("Alkaline phosphatase", "ALP", sub("blood pressure", "BP", d$label)); d }
+  t$elastic_net <- short(t$elastic_net); t$xgboost <- short(t$xgboost)
   en <- top(t$elastic_net, function(v) abs(log(v))); gain <- top(t$xgboost, identity)
   en$colour <- alt_recode(en$category, ALT_LAB, "laboratory category")
   gain$colour <- alt_recode(gain$category, ALT_LAB, "laboratory category")
   rows <- function(d) max(table(d$landmark))
   stretch <- range(en$value); limits <- exp(1.08 * c(min(log(stretch[1]), -.01), max(log(stretch[2]), .01)))
-  breaks <- c(.7, .8, .9, 1, 1.1, 1.2, 1.3, 1.4); breaks <- breaks[breaks >= limits[1] & breaks <= limits[2]]
+  breaks <- c(.6, .8, 1, 1.2, 1.4); breaks <- breaks[breaks >= limits[1] & breaks <= limits[2]]
   hazard <- lapply(days, function(day) alt_importance_lollipops(en[en$landmark == day, ], "Elastic-net HR per SD", day, ref = 1,
     log = TRUE, limits = limits, breaks = breaks, labels = format(breaks, trim = TRUE), rows = rows(en)))
   gains <- lapply(days, function(day) alt_importance_lollipops(gain[gain$landmark == day, ], "XGBoost split gain", day,
     limits = c(0, max(gain$value)), rows = rows(gain)))
   left <- alt_align(list(hazard[[1]], gains[[1]])); right <- alt_align(list(hazard[[2]], gains[[2]]))
   list(en = list(left[[1]], right[[1]]), gain = list(left[[2]], right[[2]]), rows = c(en = rows(en), gain = rows(gain)),
-    categories = c(en$category, gain$category))
+    en_category = split(en$category, en$landmark)[days], gain_category = split(gain$category, gain$landmark)[days])
 }
 # Bars from chance, one cluster per landmark: age-only baselines in grey, XGBoost (the model carried to Figures 5 and 6)
 # dark, and the other models in the colours of S6.
@@ -200,20 +206,22 @@ ALT_MODEL_COLOURS <- c("Age-only Cox" = ALT_NEUTRAL, "Age-only XGBoost" = ALT_RU
 alt_test_auc <- function(a) alt_auc_clusters(data.frame(group = factor(a$landmark, unname(ALT_LANDMARKS)),
   label = alt_order(a$model, ALT_MODEL_ORDER), est = a$estimate, lo = a$lower, hi = a$upper,
   colour = alt_recode(a$model, ALT_MODEL_COLOURS, "model")))
-alt_model_figure <- function(t, pitch = 4.3) {
+alt_model_figure <- function(t, pitch = 5.1) {
   auc_h <- ALT_BARS; width <- ALT_WIDTH; W <- ALT_COLUMN; x2 <- W + ALT_GAP
   f <- alt_feature_panels(t); models <- levels(alt_order(t$auc$model, ALT_MODEL_ORDER))
-  h <- ALT_HEAD + 13.5 + pitch * f$rows; y <- auc_h + 5; y2 <- y + h[["en"]] + .5; y3 <- y2 + h[["gain"]] + .3
-  category <- alt_lab_key(f$categories); category$shape <- 21
+  # Each plot has a key of the laboratory categories it shows.
+  category <- function(present, x) { key <- alt_lab_key(present); key$shape <- 21; alt_key_panel(key, x, 0, W, gap = 5) }
+  en_key <- Map(category, f$en_category, c(0, x2)); gain_key <- Map(category, f$gain_category, c(0, x2))
+  tall <- function(keys) max(vapply(keys, `[[`, numeric(1), "h")); at <- function(keys, y) lapply(unname(keys), function(k) { k$y <- y; k })
+  h <- ALT_HEAD + 18 + pitch * f$rows; y <- auc_h + 8; key_y <- y + h[["en"]] + .3; y2 <- key_y + tall(en_key) + 2; y3 <- y2 + h[["gain"]] + .3
   model <- data.frame(label = models, colour = unname(ALT_MODEL_COLOURS[models]), shape = 22)
-  alt_page(y3 + 4, list(
+  alt_page(y3 + tall(gain_key) + .3, c(at(en_key, key_y), at(gain_key, y3), list(
     alt_panel(alt_test_auc(t$auc), 0, 0, width, auc_h, "a"),
-    alt_panel(alt_key_grob(model, width), 0, auc_h + .2, width, 4),
+    alt_key_panel(model, 0, auc_h + .5, width),
     alt_panel(f$en[[1]], 0, y, W, h[["en"]], "b"),
     alt_panel(f$en[[2]], x2, y + ALT_HEAD, W, h[["en"]] - ALT_HEAD),
     alt_panel(f$gain[[1]], 0, y2, W, h[["gain"]], "c"),
-    alt_panel(f$gain[[2]], x2, y2 + ALT_HEAD, W, h[["gain"]] - ALT_HEAD),
-    alt_panel(alt_key_grob(category, width), 0, y3, width, 4)))
+    alt_panel(f$gain[[2]], x2, y2 + ALT_HEAD, W, h[["gain"]] - ALT_HEAD))))
 }
 ALT_FEATURE_NOTE <- paste("In b and c, each dot represents a laboratory input. Parentheses identify the summary of results",
   "before the landmark. Colour indicates laboratory category. Lines extend from 1 for hazard ratios and 0 for split gain.",
@@ -221,7 +229,7 @@ ALT_FEATURE_NOTE <- paste("In b and c, each dot represents a laboratory input. P
 ALT_MODEL_NOTE <- paste("Models were trained on pooled Dana-Farber, Fred Hutch, Johns Hopkins and Memorial Sloan Kettering data;",
   "test sets held 4,429 patients (133 events) at day 0 and 4,245 (113) at day 180. Gains measure split improvement and have no",
   "direction. ADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic curve;",
-  "CBC, complete blood count; CMP, comprehensive metabolic panel; HR, hazard ratio; LFT, liver function test; SD, standard deviation.")
+  "ALP, alkaline phosphatase; BP, blood pressure; CBC, complete blood count; CMP, comprehensive metabolic panel; HR, hazard ratio; LFT, liver function test; SD, standard deviation.")
 alt_figure4 <- function(t) list(page = alt_model_figure(t), caption = paste0(
   "Figure 4. Federated multivariable laboratory models of platinum treatment.\n\n(a) Mean AUC(t) in held-out test patients at ADT ",
   "days 0 and 180, for models trained on all four sites and an age-only baseline (grey); XGBoost, the model carried forward, is dark. ",
@@ -247,30 +255,32 @@ alt_figure5 <- function(t) {
     alt_km(t$km[t$km$endpoint == shown[i], ], alt_quintile_groups(s$n, s$events, alt_pair(shown[i])),
       ylab = paste0(sub(" .*", "", shown[i]), "-free (%)"), p_value = s$logrank_p[1]) }))
   h <- t$hazard
-  predictor <- c(score = paste0(ALT_SCORE, ",\nper SD"), gleason = paste0(ALT_GLEASON, ",\nper point"), tsg_count = paste0(ALT_TSG, ",\nper gene"))
+  predictor <- c(score = paste0(ALT_SCORE, ", per SD"), gleason = paste0(ALT_GLEASON, ", per point"), tsg_count = paste0(ALT_TSG, ", per gene"))
   e <- alt_forest(data.frame(block = factor(h$endpoint, shown), group = factor(predictor[h$predictor], predictor),
       label = factor(h$landmark_days, c(0, 180)), colour = ALT_DAY_COLOURS[as.character(h$landmark_days)],
       est = h$estimate, lo = h$lower, hi = h$upper,
       filled = h$landmark_days == 180, significant = h$p_value < .05, ci = alt_ci(h$estimate, h$lower, h$upper), p = alt_p(h$p_value)),
-    W, 47, alt_axis(c(.75, 6), c(1, 2, 4), "Hazard ratio", ref = 1, log = TRUE),
-    list(list(column = "ci", head = "HR (95% CI)", width = 21.5), list(column = "p", head = "italic(P)", width = 15.5, parse = TRUE, parse_head = TRUE)),
-    group_w = 25, label_w = 0, block_gap = 4.5, group_gap = .4)
+    W, 66, alt_axis(c(.75, 6), c(1, 2, 4), "Hazard ratio", ref = 1, log = TRUE),
+    list(list(column = "ci", head = "HR (95% CI)", width = 28), list(column = "p", head = "italic(P)", width = 20, parse = TRUE, parse_head = TRUE)),
+    label_w = 0, block_gap = 3, group_gap = .3, group_above = TRUE)
   # Every stratifier splits all patients in two, so the three contrasts are like for like.
   p <- t$probability; strata <- c(score_half = ALT_SCORE, gleason_group = ALT_GLEASON, trio_group = ALT_TSG)
-  short <- c("Lower half" = "Lower", "Upper half" = "Upper"); p$name <- ifelse(p$group %in% names(short), short[p$group], p$group)
+  short <- c("Lower half" = "Low", "Upper half" = "High"); p$name <- ifelse(p$group %in% names(short), short[p$group], p$group)
   p$x <- 3 * (match(p$stratifier, names(strata)) - 1) + 1.5 + ifelse(p$tier == "high", .75, -.75)
   heads <- data.frame(label = sub(" ", "\n", unname(strata)), x = 3 * (0:2) + 1.5)
   points <- alt_align(lapply(shown, function(endpoint) { d <- p[p$endpoint == endpoint, ]; d <- d[order(d$x), ]
-    alt_probability_points(data.frame(x = d$x, label = paste0(d$name, "\n", alt_events(d$events, d$n)), est = 100 * d$probability,
+    alt_probability_points(data.frame(x = d$x, label = d$name, events = d$events, n = d$n, est = 100 * d$probability,
       lo = 100 * d$probability_lo, hi = 100 * d$probability_hi, colour = alt_pair(endpoint)[1 + (d$tier == "high")]), heads,
       ylab = paste("5-year", sub("Platinum", "platinum", sub(" .*", "", endpoint)), "risk (%)")) }), "heights")
   w <- ALT_THIRD; x <- (0:2) * (w + ALT_GAP)
-  page <- alt_page(224, c(list(alt_panel(discrimination, 0, 0, W, ALT_BARS, "a"),
-      alt_panel(alt_key_grob(auc_key, W), 0, 50.5, W, 4)),
-    lapply(1:3, function(i) alt_panel(km[[i]], x[i], 57, w, 54, letters[i + 1])),
-    list(alt_panel(e, 0, 113, W, 52, "e"),
-      alt_panel(alt_key_grob(alt_test_key(ALT_LANDMARK_KEY), W), 0, 165.5, W, 4)),
-    lapply(1:3, function(i) alt_panel(points[[i]], x[i], 172, w, 52, letters[i + 5]))))
+  risk_key <- function(endpoint) data.frame(label = c("Lower risk", "Higher risk"), colour = alt_pair(endpoint), shape = 21)
+  page <- alt_page(281, c(list(alt_panel(discrimination, 0, 0, W, ALT_BARS - 4, "a"),
+      alt_key_panel(auc_key, 0, ALT_BARS - 3.5, W)),
+    lapply(1:3, function(i) alt_panel(km[[i]], x[i], 62, w, 62, letters[i + 1])),
+    list(alt_panel(e, 0, 127, W, 66 + ALT_HEAD, "e"),
+      alt_key_panel(alt_test_key(ALT_LANDMARK_KEY), 0, 199.5, W)),
+    lapply(1:3, function(i) alt_panel(points[[i]], x[i], 208, w, 67, letters[i + 5])),
+    lapply(1:3, function(i) alt_key_panel(risk_key(shown[i]), x[i], 275.5, w))))
   list(page = page, caption = paste0("Figure 5. Transfer of the platinum-trained federated XGBoost model to Dana-Farber.\n\n",
     "The model was trained at Fred Hutch, Johns Hopkins and Memorial Sloan Kettering and applied unchanged. (a) Mean AUC(t) ",
     "for each endpoint at ADT day 0 and day 180. Bars start at 0.5 and vertical lines show 95% confidence intervals. ",
@@ -282,7 +292,7 @@ alt_figure5 <- function(t) {
     "Gleason score) and number of altered TP53, RB1 and PTEN genes (sequenced patients). ", ALT_LANDMARK_NOTE, " For tumor suppressor ",
     "genes (TSGs) the clock starts at the sequencing report. (f-h) Five-year event probability (1 - Kaplan-Meier) from 180 days ",
     "after the sequencing report in two groups for each predictor: scores below and above the median, ",
-    "Gleason score \u22647 and \u22658, and no or any TSG alteration (lighter, lower-risk group; darker, higher-risk group). Events/patients ",
+    "Gleason score \u22647 and \u22658, and no or any TSG alteration (lighter, lower-risk group; darker, higher-risk group). Events and patients (N) ",
     "are under each point. Vertical lines show 95% confidence intervals. The score is recomputed from laboratory values before each landmark. ",
     ALT_NO_ADJUSTMENT, "\n\nADT, androgen-deprivation therapy; AUC(t), time-dependent area under the receiver-operating-characteristic ",
     "curve; AVPC, aggressive-variant prostate cancer; HR, hazard ratio; NEPC, neuroendocrine prostate cancer; SD, standard deviation."))
@@ -306,8 +316,8 @@ alt_roc <- function(t, outcome) {
     ggplot2::coord_fixed(xlim = c(0, 1), ylim = c(0, 1), clip = "off") +
     ggplot2::labs(x = "1 \u2212 specificity", y = if (outcome == "ihc_tested") "IHC testing sensitivity" else "NE-positive sensitivity") + alt_theme() +
     ggplot2::theme(plot.margin = ggplot2::margin(2, 6, 1, 1))
-  list(plot = plot, key = alt_line_key(paste0("Day ", days, "   AUC ", alt_ci(s$auc, s$auc_low, s$auc_high)), unname(colours),
-    x = alt_mm(3), top = 2))
+  list(plot = plot, key = alt_line_key(c("AUC (95% CI)", paste0("Day ", days, "  ", alt_ci(s$auc, s$auc_low, s$auc_high))), c(NA, unname(colours)),
+    x = alt_mm(2), top = 2.6))
 }
 # NE staining in the bottom and top 20% of scores. The bar is the share of the group with an NE stain and its dark
 # part the share with a positive stain, so testing and positivity are read apart.
@@ -318,8 +328,8 @@ alt_staining <- function(d, W, H) {
       est = NA_real_, lo = NA_real_, hi = NA_real_, stained_pct = 100 * d$stained / d$n, positive_pct = 100 * d$positive / d$n,
       stained = share(d$stained, d$n), positive = share(d$positive, d$stained)),
     W, H, alt_axis(range(ticks), ticks, "NE-stained (%)"),
-    list(list(column = "stained", head = "Stained/N", width = 14), list(column = "positive", head = "Positive/stained", width = 21)),
-    group_w = 14, label_w = 18, block_titles = FALSE, group_gap = .4,
+    list(list(column = "stained", head = "Stained", width = 18), list(column = "positive", head = "Positive", width = 17)),
+    label_w = 23, block_titles = FALSE, group_gap = .3, group_above = TRUE,
     bars = list(columns = c("stained_pct", "positive_pct"), colours = c(ALT_INDIGO_PALE, ALT_SUBTYPE[["NEPC"]])))
 }
 # What the NE-stained rows say about testing, for the caption: an interval that holds 1 cannot be told from testing.
@@ -333,9 +343,9 @@ alt_staining_note <- function(d, staining) {
   paste0(paste0("At day ", x$landmark_days, " the top 20% of scores were ", ratio, " as the bottom 20%, and the odds ratio among ",
     "NE-stained patients was ", alt_ci(x$odds_ratio, x$or_low, x$or_high), ": ", reading, ".", collapse = " "), " ")
 }
-ALT_IHC_ROWS <- c("all_scored ihc_tested" = "Lineage-panel IHC testing", "all_scored ne_ihc_positive" = "NE-positive IHC",
+ALT_IHC_ROWS <- c("all_scored ihc_tested" = "Lineage-panel\nIHC testing", "all_scored ne_ihc_positive" = "NE-positive IHC",
   "ihc_tested ne_ihc_positive" = "NE-positive IHC,\namong IHC-tested", "ne_tested ne_ihc_positive" = "NE-positive IHC,\namong NE-stained",
-  "all_scored pr_loss" = "Prostate-lineage loss", "all_scored ar_loss" = "AR loss")
+  "all_scored pr_loss" = "Prostate-lineage\nloss", "all_scored ar_loss" = "AR loss")
 ALT_GENE_ROWS <- c("sequenced TP53_ANY" = "TP53", "sequenced RB1_ANY" = "RB1", "sequenced PTEN_ANY" = "PTEN",
   "sequenced two_of_three" = "Two or more\nof the three")
 # One axis for both odds-ratio panels, wide enough for every estimate; intervals beyond it end in an arrow.
@@ -350,34 +360,33 @@ alt_or_forest <- function(d, rows, height, axis) {
   alt_forest(data.frame(group = factor(alt_recode(paste(d$population, d$outcome), rows, "Figure 6 row"), rows),
       label = factor(d$landmark_days, c(0, 180)), colour = ALT_DAY_COLOURS[as.character(d$landmark_days)],
       est = d$odds_ratio, lo = d$or_low, hi = d$or_high,
-      filled = d$landmark_days == 180, counts = alt_events(d$events, d$n), high = percent(d$high_n, d$high_N, d$high_pct),
+      filled = d$landmark_days == 180, significant = d$p_lrt < .05, counts = alt_events(d$events, d$n), high = percent(d$high_n, d$high_N, d$high_pct),
       low = percent(d$low_n, d$low_N, d$low_pct), ci = alt_ci(d$odds_ratio, d$or_low, d$or_high), p = alt_p(d$p_lrt)),
     ALT_WIDTH, height, axis,
-    list(list(column = "ci", head = "OR (95% CI)", width = 23), list(column = "p", head = "italic(P)", width = 16.5, parse = TRUE, parse_head = TRUE),
-      list(column = "counts", head = "Events/N", width = 17), list(column = "low", head = "Bottom 20%", width = 25),
-      list(column = "high", head = "Top 20%", width = 25)),
-    group_w = 43, label_w = 0, block_titles = FALSE, group_gap = .4, italic = c("TP53", "RB1", "PTEN"))
+    list(list(column = "ci", head = "OR (95% CI)", width = ALT_COL[["ci"]]), list(column = "p", head = "italic(P)", width = ALT_COL[["p"]], parse = TRUE, parse_head = TRUE),
+      list(column = "counts", head = "Events/N", width = ALT_COL[["counts"]]), list(column = "low", head = "Bottom 20%", width = 31),
+      list(column = "high", head = "Top 20%", width = 31)),
+    group_w = 35, label_w = 0, block_titles = FALSE, group_gap = .4, italic = c("TP53", "RB1", "PTEN"))
 }
 alt_figure6 <- function(t) {
   d <- t$association; ihc <- d[d$clock == "adt", ]; genes <- d[d$clock == "sequencing", ]; full <- nrow(genes) > 0
   axis <- alt_or_axis(d$odds_ratio); synthetic <- isTRUE(t$manifest$synthetic)
-  roc_w <- 53; roc_h <- 57
+  roc_w <- 56; roc_h <- 62
   roc <- function(outcome, x, y, tag) { r <- alt_roc(t, outcome)
-    list(alt_panel(r$plot, x, y, roc_w, roc_h, tag), alt_panel(r$key, x, y + roc_h, roc_w, 9)) }
+    list(alt_panel(r$plot, x, y, roc_w, roc_h, tag), alt_panel(r$key, x, y + roc_h, roc_w, 16)) }
   stain <- data.frame(label = c("NE-positive", "NE-stained, negative"), colour = c(ALT_SUBTYPE[["NEPC"]], ALT_INDIGO_PALE), shape = 22)
-  # The day key sits immediately below the odds-ratio plots. Staining and ROC rows name each day.
-  key_y <- if (full) 134 else 62
-  y <- key_y + 6
+  # Both odds-ratio plots have the day and test key; staining and ROC rows name each day.
+  test_key <- function(y) alt_key_panel(alt_test_key(ALT_LANDMARK_KEY), 0, y, ALT_WIDTH)
+  a_h <- 84 + ALT_HEAD; b_h <- 60 + ALT_HEAD; b_y <- a_h + 8; y <- if (full) b_y + b_h + 8 else a_h + 8
   panels <- if (full) c(list(
-    alt_panel(alt_or_forest(ihc, ALT_IHC_ROWS, 71, axis), 0, 0, ALT_WIDTH, 76, "a"),
-    alt_panel(alt_or_forest(genes, ALT_GENE_ROWS, 50, axis), 0, 78, ALT_WIDTH, 55, "b"),
-    alt_panel(alt_staining(t$staining, 94, 51), 0, y, 94, 51 + ALT_HEAD, "c"),
-    alt_panel(alt_key_grob(stain, 94), 0, y + 51 + ALT_HEAD + .5, 94, 4)),
-    roc("ihc_tested", 100, y, "d"), roc("ne_ihc_positive", 157, y, "e")) else c(list(
-    alt_panel(alt_or_forest(ihc, ALT_IHC_ROWS, 56, axis), 0, 0, ALT_WIDTH, 61, "a")),
+    alt_panel(alt_or_forest(ihc, ALT_IHC_ROWS, a_h - ALT_HEAD, axis), 0, 0, ALT_WIDTH, a_h, "a"), test_key(a_h + .5),
+    alt_panel(alt_or_forest(genes, ALT_GENE_ROWS, b_h - ALT_HEAD, axis), 0, b_y, ALT_WIDTH, b_h, "b"), test_key(b_y + b_h + .5),
+    alt_panel(alt_staining(t$staining, 94, 74), 0, y, 94, 74 + ALT_HEAD, "c"),
+    alt_key_panel(stain, 0, y + 74 + ALT_HEAD + .5, 94)),
+    roc("ihc_tested", 98, y, "d"), roc("ne_ihc_positive", 154, y, "e")) else c(list(
+    alt_panel(alt_or_forest(ihc, ALT_IHC_ROWS, a_h - ALT_HEAD, axis), 0, 0, ALT_WIDTH, a_h, "a"), test_key(a_h + .5)),
     roc("ihc_tested", 25, y, "b"), roc("ne_ihc_positive", 132, y, "c"))
-  height <- y + roc_h + 9.5
-  panels <- c(panels, list(alt_panel(alt_key_grob(ALT_LANDMARK_KEY, ALT_WIDTH), 0, key_y, ALT_WIDTH, 4)))
+  height <- y + roc_h + if (full) 24 else 16
   if (synthetic) panels <- c(panels, list(alt_synthetic_mark(height)))
   curves <- if (full) c("d,e", "d", "e") else c("b,c", "b", "c")
   list(page = alt_page(height, panels), caption = paste0(if (synthetic) "SYNTHETIC DATA.\n\n",
@@ -385,7 +394,7 @@ alt_figure6 <- function(t) {
     "(a) Odds ratios per standard deviation of the platinum-trained XGBoost score with 95% Wald intervals and nominal two-sided ",
     "likelihood-ratio P values, in all scored patients", if (full) paste0(" unless a row names a tested group: patients with any ",
       "lineage-panel IHC result, or with an NE stain result, in the same report window. Clinicians choose who is stained, so ",
-      "the odds ratios among tested patients can be biased in either direction"), ". Open grey circles indicate day 0 and filled dark circles day 180. The last two columns ",
+      "the odds ratios among tested patients can be biased in either direction"), ". ", ALT_LANDMARK_NOTE, " The last two columns ",
     "give patients with the finding among the bottom and top 20% of scores at each landmark. ", if (full) paste0("(b) The same ",
       "odds ratios for alterations in TP53, RB1 and PTEN and in two or more of the three, in scored patients with an OncoPanel ",
       "report (the report closest to ADT start). Here day 0 and day 180 count from the sequencing report, and the score uses ",
