@@ -475,9 +475,12 @@ that group's cache under `previous_exports/`.
 
 ## Alternative figure set
 
-A second rendering of Figures 2–6, S1 and S3–S10 uses Arial, 7 pt text with 6 pt tables and
-ticks, 5 pt exponents, bold 8 pt panel letters and bold axis titles (no other bold text), 1 pt axis lines, sentence case, and the palette of the Figure 1
-schematic. It reads the finished exports of the standard figures and does not change them, so render the standard set
+A second rendering of Figures 2–6, S1 and S3–S10 uses Arial, sentence case, 1 pt axis
+lines and the palette of the Figure 1 schematic. Panel letters are 8 pt bold; panel, endpoint and axis titles 7 pt bold;
+row and feature names 7 pt; ticks, values, counts and keys 6 pt; exponents 5 pt. Every page is 210 mm wide, so text and
+marks keep one relative size when the figures are placed at one width (at 183 mm the 6 pt text prints at 5.2 pt and the
+exponents at 4.4 pt). Page width, panel widths, line weights and marker sizes are the `ALT_*` constants of
+`alt_figure_style.R`. It reads the finished exports of the standard figures and does not change them, so render the standard set
 first:
 
 ```sh
@@ -502,8 +505,8 @@ Rendering a subset keeps other published figures in the index.
 
 A figure whose source is missing is listed as "Not available" and the others are still drawn.
 The panel letters stand alone. Descriptions belong in the captions. S3 uses the standard S2 agreement table and
-the standard S3 counts and hazard ratios. Its 224 mm page fits agreement and counts side by side above the forest
-plot. Figures 4 and S5 are 160 mm wide, Figure 5 is 210 mm and S10 is 201 mm. The remaining figures are 183 mm wide. Rendering S3 and Figure 5 archives previous standalone S2 and S11 PDFs,
+the standard S3 counts and hazard ratios. Agreement and counts sit side by side above the forest
+plot. Rendering S3 and Figure 5 archives previous standalone S2 and S11 PDFs,
 respectively, in `<root>_data/retired`. The remaining supplement numbers are unchanged.
 
 The alternative S7 has its own input, written by the cell after the S7 cell in notebook 04 (`union_members`,

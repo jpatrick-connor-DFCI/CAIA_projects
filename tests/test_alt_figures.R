@@ -6,11 +6,11 @@ fails <- function(expr, pattern) { message <- tryCatch({ force(expr); NA_charact
   !is.na(message) && grepl(pattern, message) }
 
 # Type: three sizes; a colour has one meaning.
-stopifnot(identical(ALT_PT, c(text = 7, small = 6, tag = 8)), ALT_WIDTH == 183, ALT_COLUMN == 89,
+stopifnot(identical(ALT_PT, c(text = 7, small = 6, tag = 8)), ALT_WIDTH == 210, ALT_COLUMN == 103,
   identical(alt_pair("Platinum"), unname(ALT_BLUE)), identical(alt_pair("AVPC"), unname(ALT_INDIGO)),
   identical(alt_pair("NEPC tiers 1\u20133"), unname(ALT_INDIGO)),
   !anyDuplicated(ALT_LAB), !anyDuplicated(c(ALT_SUBTYPE, ALT_BLUE)), setequal(names(ALT_LAB), names(ALT_LAB_SHAPE)),
-  alt_theme()$plot.title$face == "plain", alt_theme()$axis.title.x$face == "bold", alt_theme()$axis.title.y$face == "bold")
+  alt_theme()$plot.title$face == "bold", alt_theme()$strip.text$face == "bold", alt_theme()$axis.title.x$face == "bold", alt_theme()$axis.title.y$face == "bold")
 
 # Names: one for the score and each comparator; abbreviations survive inside a sentence.
 stopifnot(ALT_SCORE == "XGBoost score", alt_inline(ALT_TSG) == "altered TSGs", alt_inline(ALT_GLEASON) == "gleason score")
@@ -51,7 +51,7 @@ local({
   stopifnot(identical(hr$data$label, c("B", "A", "C")), identical(gain$data$label, c("B", "C", "A")))
   for (plot in list(hr, gain)) {
     layers <- ggplot2::ggplot_build(plot)$data
-    stems <- layers[[1]]; dots <- layers[[2]]
+    stems <- layers[[1]]; dots <- layers[[3]]   # the baseline at the origin lies between them
     # The origins are log10(1) for hazard ratios and zero for gains.
     stopifnot(all(stems$xend == 0), identical(stems$x, dots$x), identical(stems$y, dots$y),
       identical(stems$colour, dots$colour), identical(dots$colour, plot$data$colour))
@@ -201,5 +201,11 @@ local({
   writeLines("changed", file.path(cache, "statistics", "auc.csv"))
   stopifnot(fails(alt_load_figure("S6", config), "changed manuscript inputs"))
 })
+
+
+# The XGBoost score keeps one colour wherever it is compared, and no figure sets its own page width or type size.
+stopifnot(ALT_BASELINE_COLOURS[["score"]] == ALT_MODEL_COLOURS[["XGBoost"]])
+source_text <- unlist(lapply(c("alt_main_figures.R", "alt_supplement_figures.R"), function(f) readLines(file.path("COMPASS/figures", f))))
+stopifnot(!any(grepl("\\)\\), width = |element_text\\(size = [0-9]|fontsize = [0-9]", source_text)))
 
 cat("test_alt_figures: OK\n")
