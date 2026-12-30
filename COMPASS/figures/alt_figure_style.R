@@ -159,9 +159,10 @@ alt_inset_key <- function(labels, colours, x = .04, ...) ggplot2::annotation_cus
 #           plus the columns named in `text`.
 #   axes    one axis, or a list named by block: limits, breaks, labels, log, ref, title.
 #   italic  groups set in italics (gene symbols)
-#   text    columns to the right of each block's axis, sized to their entries: list(column=, head=, parse=, parse_head=)
+#   text    columns to the right of each block's axis, sized to their entries: list(column=, head=, parse=, parse_head=, fit=);
+#           `fit` holds entries of another panel that the column must also have room for, so that the two line up
 #   group_w, label_w  widths of the group names and row names, both to the left of the axes, level with their rows
-#   group_above  group names in bold above their rows, not beside them (group_w is then 0)
+#   group_above  height, in rows, of a line for the group name in bold above its rows, not beside them (group_w is then 0)
 #   bars    list(columns=, colours=): bars from the start of the axis, drawn in that order (longest first), for
 #           counts that nest; rows then need no estimate
 alt_axis <- function(limits, breaks, title, ref = NULL, log = FALSE, labels = NULL) list(limits = limits,
@@ -177,7 +178,7 @@ alt_p_parts <- function(value) {
 }
 alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap = 4, group_gap = .55,
                        headers = TRUE, block_titles = TRUE, bottom = 10.6,
-                       italic = character(), bars = NULL, group_above = FALSE) {
+                       italic = character(), bars = NULL, group_above = 0) {
   factorise <- function(x) if (is.factor(x)) droplevels(x) else factor(x, unique(x))
   for (column in c("block", "group", "label")) d[[column]] <- factorise(if (is.null(d[[column]])) "" else d[[column]])
   if (is.null(d$filled)) d$filled <- TRUE
@@ -189,10 +190,9 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
   per_block <- function(x, shared) unname(if (shared) rep(list(x), length(blocks)) else x[blocks])
   axes <- per_block(axes, !is.null(axes$limits)); text <- per_block(text, !is.null(text[[1]]$column))
   if (anyDuplicated(d[c("block", "group", "label")])) stop("alt_forest: repeated block/group/label row")
-  heading <- if (group_above) .55 else 0                                       # height of a group name, in rows
   rows <- unique(d[c("group", "label")]); rows <- rows[order(rows$group, rows$label), ]
   top <- 5.5 * block_titles + 5.2 * headers + .8
-  slots <- seq_len(nrow(rows)) - 1 + group_gap * (as.integer(rows$group) - 1) + heading * as.integer(rows$group)
+  slots <- seq_len(nrow(rows)) - 1 + group_gap * (as.integer(rows$group) - 1) + group_above * as.integer(rows$group)
   pitch <- (H - top - bottom) / (max(slots) + 1)
   if (pitch < 3.6) stop(sprintf("alt_forest: rows are %.1f mm apart; give the panel more height", pitch))
   rows$y <- H - top - (slots + .5) * pitch
@@ -201,7 +201,7 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
   # Widths are taken over all blocks, so that their axes stay the same length.
   widths <- lapply(text, function(columns) vapply(seq_along(columns), function(k) {
     column <- columns[[k]]
-    values <- as.character(d[[column$column]])
+    values <- as.character(c(d[[column$column]], column$fit))
     entry <- if (isTRUE(column$parse)) alt_p_parts(values) else list(value = values, shift = 0)
     head <- if (!headers) 0 else alt_text_width(if (isTRUE(column$parse_head)) parse(text = column$head) else column$head)
     max(head, vapply(entry$value, alt_text_width, numeric(1)) + entry$shift) + ALT_COLUMN_GAP[[min(k, 2)]]
@@ -216,14 +216,14 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
       linetype = linetype)
   # Alternate groups (or rows, without groups) carry a faint band that ties the text columns to their marks.
   bands <- if (length(groups) > 1L) do.call(rbind, lapply(groups[seq_along(groups) %% 2 == 1], function(g) {
-    y <- rows$y[rows$group == g]; data.frame(lo = min(y) - pitch * (.5 + group_gap / 2.4), hi = max(y) + pitch * (.5 + heading + group_gap / 2.4))
+    y <- rows$y[rows$group == g]; data.frame(lo = min(y) - pitch * (.5 + group_gap / 2.4), hi = max(y) + pitch * (.5 + group_above + group_gap / 2.4))
   })) else { y <- rows$y[seq_len(nrow(rows)) %% 2 == 1]; data.frame(lo = y - pitch / 2, hi = y + pitch / 2) }
   bands$hi <- pmin(bands$hi, H - top + .3)
   p <- p + ggplot2::annotate("rect", xmin = 0, xmax = W, ymin = bands$lo, ymax = bands$hi, fill = ALT_BAND)
   # With a colour key, label still determines row order without taking up a text column.
   if (label_w > 0) p <- p + put(left - label_w + 1, rows$y, as.character(rows$label), role = "text")
-  if (group_above) for (g in groups)
-    p <- p + put(1, max(rows$y[rows$group == g]) + pitch * (.5 + heading / 2), g, role = "text", face = "bold")
+  if (group_above > 0) for (g in groups)
+    p <- p + put(1, max(rows$y[rows$group == g]) + pitch * (.5 + group_above / 2), g, role = "text", face = "bold")
   if (group_w > 0) for (g in groups) {
     y <- rows$y[rows$group == g]
     p <- p + put(1, mean(range(y)), g, role = "text", face = if (g %in% italic) "italic" else "plain")
@@ -235,7 +235,12 @@ alt_forest <- function(d, W, H, axes, text, group_w = 0, label_w = 26, block_gap
     x_of <- function(v) x0 + (scale(v) - scale(ax$limits[1])) / diff(scale(ax$limits)) * plot_w
     floor_y <- bottom - .4; ceiling_y <- H - top
     if (block_titles) p <- p + put(x0, H - 2.5, b, role = "text", face = "bold")
-    if (!is.null(ax$ref)) p <- p + seg(x_of(ax$ref), floor_y, x_of(ax$ref), ceiling_y, ALT_MUTED, ALT_THIN, "22")
+    if (!is.null(ax$ref)) {
+      # The reference line stops at group names written across the plot.
+      ends <- if (group_above > 0) vapply(groups, function(g) max(rows$y[rows$group == g]) + pitch * .5, 0) else ceiling_y
+      starts <- if (group_above > 0) c(vapply(groups, function(g) min(rows$y[rows$group == g]) - pitch * .5, 0)[-length(groups)], floor_y) else floor_y
+      p <- p + seg(x_of(ax$ref), unname(starts), x_of(ax$ref), unname(ends), ALT_MUTED, ALT_THIN, "22")
+    }
     p <- p + seg(x0, floor_y, x0 + plot_w, floor_y) + seg(x_of(ax$breaks), floor_y, x_of(ax$breaks), floor_y - .9) +
       put(x_of(ax$breaks), floor_y - 3.1, ax$labels, hjust = .5) +
       put(max(x0 + plot_w / 2, alt_text_width(ax$title, "text", fontface = "bold") / 2 + .5), floor_y - 7.8, ax$title, hjust = .5, role = "text", face = "bold")
