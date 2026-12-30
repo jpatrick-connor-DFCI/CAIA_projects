@@ -6,7 +6,7 @@ fails <- function(expr, pattern) { message <- tryCatch({ force(expr); NA_charact
   !is.na(message) && grepl(pattern, message) }
 
 # Type: three sizes; a colour has one meaning.
-stopifnot(identical(ALT_PT, c(text = 11, small = 10, tag = 13)), ALT_WIDTH == 210, ALT_COLUMN == 103,
+stopifnot(identical(ALT_PT, c(text = 10, small = 9, tag = 12)), ALT_WIDTH == 7.5 * 25.4, ALT_PAGE_MAX == 9 * 25.4, ALT_COLUMN == 93.25,
   identical(alt_pair("Platinum"), unname(ALT_BLUE)), identical(alt_pair("AVPC"), unname(ALT_INDIGO)),
   identical(alt_pair("NEPC tiers 1\u20133"), unname(ALT_INDIGO)),
   !anyDuplicated(ALT_LAB), !anyDuplicated(c(ALT_SUBTYPE, ALT_BLUE)), setequal(names(ALT_LAB), names(ALT_LAB_SHAPE)),
@@ -99,10 +99,11 @@ local({
   # A circle passes the test, a diamond does not, and an estimate without a P value has no shape.
   forest <- function(keep) alt_forest(data.frame(d, significant = keep), 90, 30, ALT_AUC_AXIS, list(list(column = "est", head = "AUC", width = 12)), label_w = 0, block_titles = FALSE)
   stopifnot(identical(tail(ggplot2::ggplot_build(forest(c(TRUE, FALSE)))$data, 3)[[1]]$shape, c(21, 23)), fails(forest(c(TRUE, NA)), "no P value"))
-  # Row names keep their own width when the group name is written above the rows.
+  # Group names and row names stand left of the axis, the group name level with the middle of its rows.
   g <- data.frame(d, group = factor("All")); named <- ggplot2::ggplot_build(alt_forest(g, 90, 40, ALT_AUC_AXIS,
-    list(list(column = "est", head = "AUC", width = 12)), label_w = 20, block_titles = FALSE, group_above = TRUE))$data
-  stopifnot(all(c("All", "early", "late") %in% unlist(lapply(named, `[[`, "label"))), min(tail(named, 3)[[1]]$x) > 20)
+    list(list(column = "est", head = "AUC", width = 12)), group_w = 15, label_w = 20, block_titles = FALSE))$data
+  stopifnot(all(c("All", "early", "late") %in% unlist(lapply(named, `[[`, "label"))), min(tail(named, 3)[[1]]$x) > 35,
+    abs(Filter(function(l) identical(as.character(l$label), "All"), named)[[1]]$y - mean(tail(named, 3)[[1]]$y)) < 1e-9)
   # Odds ratios use the same shapes.
   or <- data.frame(population = "sequenced", outcome = "TP53_ANY", landmark_days = c(0, 180), odds_ratio = c(1.5, 1.1), or_low = c(1.2, .9),
     or_high = c(1.8, 1.4), p_lrt = c(.049, .05), events = 20, n = 100, high_n = 8, high_N = 20, high_pct = 40, low_n = 2, low_N = 20, low_pct = 10)
